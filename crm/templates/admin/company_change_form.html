@@ -1,0 +1,13 @@
+{% extends "admin/change_form.html" %}
+
+{% block submit_buttons_bottom %}
+    {{ block.super }}
+    
+    <!-- Наша кастомная кнопка -->
+    <div class="submit-row" style="margin-top: 10px; padding: 10px; background: #f8f8f8; border: 1px solid #ddd;">
+        <input type="submit" value="🔍 Загрузить данные по ИНН" name="_fetch_inn">
+        <span style="margin-left: 10px; color: #666; font-size: 12px;">
+            (Введите ИНН в поле выше, сохраните, а затем нажмите эту кнопку)
+        </span>
+    </div>
+{% endblock %}

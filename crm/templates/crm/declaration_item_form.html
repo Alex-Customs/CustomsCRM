@@ -1,0 +1,26 @@
+{% extends 'crm/base.html' %}
+{% block title %}{% if item %}Редактирование товара{% else %}Новый товар{% endif %}{% endblock %}
+
+{% block content %}
+<div style="max-width: 800px; margin: 0 auto; background: var(--bg-panel); padding: 30px; border-radius: 10px; border: 1px solid var(--border-color);">
+    <h2 style="margin-top: 0;">{% if item %}✏️ Редактирование товара{% else %}➕ Новый товар{% endif %}</h2>
+    <p style="color: var(--text-muted);">Декларация: <b>{{ declaration.index }}</b></p>
+
+    <form method="POST">
+        {% csrf_token %}
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+            {% for field in form %}
+                <div style="{% if field.name == 'description' %}grid-column: 1 / -1;{% endif %}">
+                    <label style="display: block; margin-bottom: 5px; color: var(--text-muted); font-size: 13px;">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.errors %}<div style="color: var(--danger); font-size: 12px;">{{ field.errors }}</div>{% endif %}
+                </div>
+            {% endfor %}
+        </div>
+        <div style="display: flex; gap: 10px; margin-top: 20px;">
+            <button type="submit" class="btn" style="flex: 1; background: var(--accent); padding: 14px;">💾 Сохранить</button>
+            <a href="{% url 'declaration_detail' declaration.id %}" class="btn" style="padding: 14px 25px; background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color);">Отмена</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

@@ -1,0 +1,1204 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Макет Декларации — CustomsCRM</title>
+    <style>
+        /* ================= ЦВЕТОВЫЕ ПЕРЕМЕННЫЕ (как в вашем base.html) ================= */
+        :root {
+            --accent: #4CAF50;
+            --bg-main: #1a1a24;
+            --bg-panel: #26263a;
+            --bg-hover: #2c2c3e;
+            --text-main: #e0e0e0;
+            --text-muted: #888;
+            --border-color: #33334d;
+            --danger: #ff6b6b;
+            --warning: #ff9800;
+            --input-bg: #1e1e2d;
+            --input-border: #3a3a5a;
+            --header-bg: #2a2a40;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            font-size: 13px;
+        }
+
+        /* ================= ПАНЕЛЬ ИНСТРУМЕНТОВ ================= */
+        .toolbar {
+            background: var(--bg-panel);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 8px 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+            position: sticky;
+            top: 10px;
+            z-index: 100;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+
+        .toolbar-group {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            padding-right: 8px;
+            border-right: 1px solid var(--border-color);
+        }
+        .toolbar-group:last-child { border-right: none; }
+
+        .tool-btn {
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--text-main);
+            padding: 6px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: all 0.15s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 32px;
+            height: 32px;
+        }
+        .tool-btn:hover { background: var(--bg-hover); border-color: var(--border-color); }
+        .tool-btn:active { transform: scale(0.95); }
+        .tool-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+        .tool-btn.danger { color: var(--danger); }
+        .tool-btn.danger:hover { background: var(--danger); color: #fff; }
+
+        .toolbar-separator {
+            width: 1px;
+            height: 24px;
+            background: var(--border-color);
+            margin: 0 4px;
+        }
+
+        .toolbar-input {
+            background: var(--input-bg);
+            border: 1px solid var(--input-border);
+            color: var(--text-main);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 13px;
+            width: 60px;
+            text-align: center;
+        }
+
+        .toolbar-select {
+            background: var(--input-bg);
+            border: 1px solid var(--input-border);
+            color: var(--text-main);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+
+        .toolbar-label {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-right: 4px;
+        }
+
+        .currency-info {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-left: auto;
+            padding-left: 10px;
+        }
+        .currency-info b { color: var(--accent); }
+
+        /* ================= ОСНОВНАЯ ФОРМА ДТ ================= */
+        .declaration-form {
+            background: var(--bg-panel);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 0;
+            overflow: hidden;
+            margin-bottom: 20px;
+        }
+
+        .form-section {
+            border-bottom: 1px solid var(--border-color);
+        }
+        .form-section:last-child { border-bottom: none; }
+
+        .section-header {
+            background: var(--header-bg);
+            padding: 6px 12px;
+            font-size: 11px;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--accent);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            user-select: none;
+        }
+        .section-header:hover { background: var(--bg-hover); }
+        .section-header .toggle-icon { font-size: 10px; color: var(--text-muted); }
+
+        .section-body {
+            padding: 10px;
+            display: grid;
+            gap: 6px;
+        }
+
+        /* Сетка для граф */
+        .grid-3 { grid-template-columns: repeat(3, 1fr); }
+        .grid-4 { grid-template-columns: repeat(4, 1fr); }
+        .grid-5 { grid-template-columns: repeat(5, 1fr); }
+        .grid-6 { grid-template-columns: repeat(6, 1fr); }
+        .grid-2 { grid-template-columns: repeat(2, 1fr); }
+        .grid-full { grid-template-columns: 1fr; }
+
+        /* Ячейка графы */
+        .field-cell {
+            display: flex;
+            flex-direction: column;
+            background: var(--input-bg);
+            border: 1px solid var(--input-border);
+            border-radius: 4px;
+            padding: 4px 6px;
+            min-height: 40px;
+            position: relative;
+            transition: border-color 0.15s;
+        }
+        .field-cell:hover { border-color: var(--accent); }
+        .field-cell:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(76, 175, 80, 0.2); }
+
+        .field-label {
+            font-size: 9px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+            margin-bottom: 2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .field-label .num {
+            background: var(--accent);
+            color: #fff;
+            padding: 0 3px;
+            border-radius: 2px;
+            font-weight: bold;
+            margin-right: 2px;
+            font-size: 8px;
+        }
+        .field-label .num.red { background: var(--danger); }
+
+        .field-value {
+            background: transparent;
+            border: none;
+            color: var(--text-main);
+            font-size: 13px;
+            font-family: inherit;
+            outline: none;
+            width: 100%;
+            flex-grow: 1;
+            resize: none;
+        }
+        .field-value::placeholder { color: #555; }
+        .field-value[readonly] { color: var(--text-muted); cursor: default; }
+
+        .field-cell.textarea-cell { min-height: 80px; }
+        .field-cell.textarea-cell .field-value { resize: vertical; }
+
+        .field-cell .field-actions {
+            position: absolute;
+            right: 4px;
+            bottom: 4px;
+            display: flex;
+            gap: 2px;
+        }
+        .field-cell .field-actions button {
+            background: var(--bg-hover);
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
+            width: 20px;
+            height: 20px;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 11px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+        }
+        .field-cell .field-actions button:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+        /* Специальные стили для граф */
+        .field-cell.highlight-red { border-color: var(--danger); }
+        .field-cell.highlight-red .field-label .num { background: var(--danger); }
+        .field-cell.highlight-green { border-color: var(--accent); }
+
+        .field-cell.summary-cell { background: rgba(76, 175, 80, 0.1); }
+
+        /* ================= БЛОК ТОВАРОВ ================= */
+        .items-section {
+            background: var(--bg-panel);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+
+        .items-header {
+            background: var(--header-bg);
+            padding: 10px 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .items-header h3 { margin: 0; font-size: 14px; color: var(--accent); display: flex; align-items: center; gap: 8px; }
+        .items-header .item-count {
+            background: var(--bg-hover);
+            color: var(--text-main);
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 11px;
+        }
+
+        .style-switcher {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+        }
+        .style-switcher select { margin-left: 4px; }
+
+        /* Стиль "Альта-ГТД" (список) */
+        .items-list-view { display: none; padding: 10px; overflow-x: auto; }
+        .items-list-view.active { display: block; }
+
+        .items-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+        .items-table th {
+            background: var(--bg-main);
+            color: var(--text-muted);
+            font-weight: normal;
+            text-align: left;
+            padding: 6px 8px;
+            border-bottom: 2px solid var(--border-color);
+            white-space: nowrap;
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+        }
+        .items-table td {
+            padding: 4px 8px;
+            border-bottom: 1px solid var(--border-color);
+            vertical-align: middle;
+        }
+        .items-table tr:hover td { background: var(--bg-hover); }
+        .items-table input, .items-table textarea {
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--text-main);
+            font-family: inherit;
+            font-size: 12px;
+            padding: 2px 4px;
+            border-radius: 3px;
+            width: 100%;
+            min-width: 60px;
+        }
+        .items-table input:hover, .items-table textarea:hover { border-color: var(--input-border); }
+        .items-table input:focus, .items-table textarea:focus { border-color: var(--accent); outline: none; background: var(--input-bg); }
+        .items-table textarea { resize: vertical; min-height: 30px; }
+        .items-table .item-num {
+            color: var(--accent);
+            font-weight: bold;
+            cursor: pointer;
+            text-decoration: underline;
+        }
+        .items-table .item-num:hover { color: #fff; }
+
+        /* Стиль "ВЭД-декларант" (окна) */
+        .items-window-view { display: none; padding: 15px; }
+        .items-window-view.active { display: block; }
+
+        .item-window-nav {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 15px;
+            padding: 8px;
+            background: var(--bg-main);
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+        }
+        .item-window-nav button {
+            background: var(--bg-hover);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            padding: 4px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        .item-window-nav button:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+        .item-window-nav .nav-info {
+            font-size: 13px;
+            color: var(--text-muted);
+            min-width: 100px;
+            text-align: center;
+        }
+        .item-window-nav .nav-info b { color: var(--accent); font-size: 16px; }
+
+        .item-window-content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+        @media (max-width: 900px) { .item-window-content { grid-template-columns: 1fr; } }
+
+        .item-window-left, .item-window-right {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .item-window-field {
+            display: flex;
+            flex-direction: column;
+            background: var(--input-bg);
+            border: 1px solid var(--input-border);
+            border-radius: 4px;
+            padding: 6px 8px;
+            min-height: 36px;
+        }
+        .item-window-field:hover { border-color: var(--accent); }
+        .item-window-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(76, 175, 80, 0.2); }
+        .item-window-field .field-label { font-size: 10px; }
+        .item-window-field .field-value { font-size: 13px; }
+
+        .item-window-field .field-value.textarea {
+            min-height: 120px;
+            resize: vertical;
+        }
+
+        /* ================= МОДАЛЬНОЕ ОКНО ================= */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.7);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .modal-overlay.active { display: flex; }
+
+        .modal-window {
+            background: var(--bg-panel);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            width: 100%;
+            max-width: 900px;
+            max-height: 90vh;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+            animation: modalIn 0.2s ease-out;
+        }
+        @keyframes modalIn {
+            from { opacity: 0; transform: translateY(20px) scale(0.98); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .modal-header {
+            padding: 12px 20px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: var(--header-bg);
+            border-radius: 10px 10px 0 0;
+        }
+        .modal-header h3 { margin: 0; font-size: 15px; color: var(--accent); }
+        .modal-header .close-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            font-size: 22px;
+            cursor: pointer;
+            padding: 0;
+            width: 30px;
+            height: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 4px;
+        }
+        .modal-header .close-btn:hover { background: var(--danger); color: #fff; }
+
+        .modal-body {
+            padding: 20px;
+            overflow-y: auto;
+            flex-grow: 1;
+        }
+
+        .modal-footer {
+            padding: 12px 20px;
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            background: var(--header-bg);
+            border-radius: 0 0 10px 10px;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            border-radius: 4px;
+            border: none;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: bold;
+            transition: all 0.15s;
+        }
+        .btn-primary { background: var(--accent); color: #fff; }
+        .btn-primary:hover { filter: brightness(1.1); }
+        .btn-secondary { background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color); }
+        .btn-secondary:hover { background: var(--border-color); }
+        .btn-danger { background: var(--danger); color: #fff; }
+        .btn-danger:hover { filter: brightness(1.1); }
+
+        /* ================= ТАБЛИЦА ДОКУМЕНТОВ (в модалке 44) ================= */
+        .docs-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+        .docs-table th {
+            background: var(--bg-main);
+            color: var(--text-muted);
+            padding: 8px;
+            text-align: left;
+            border-bottom: 2px solid var(--border-color);
+            font-size: 10px;
+            text-transform: uppercase;
+        }
+        .docs-table td {
+            padding: 6px 8px;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .docs-table tr:hover td { background: var(--bg-hover); }
+        .docs-table input, .docs-table select {
+            background: var(--input-bg);
+            border: 1px solid var(--input-border);
+            color: var(--text-main);
+            padding: 4px 6px;
+            border-radius: 3px;
+            font-size: 12px;
+            width: 100%;
+        }
+        .docs-table input:focus, .docs-table select:focus { border-color: var(--accent); outline: none; }
+
+        /* ================= УВЕДОМЛЕНИЕ-ЗАГЛУШКА ================= */
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: var(--bg-panel);
+            border: 1px solid var(--accent);
+            color: var(--text-main);
+            padding: 12px 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+            z-index: 2000;
+            font-size: 13px;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.3s;
+        }
+        .toast.show { opacity: 1; transform: translateY(0); }
+
+        /* Адаптивность для мелких экранов */
+        @media (max-width: 768px) {
+            .grid-3, .grid-4, .grid-5, .grid-6 { grid-template-columns: repeat(2, 1fr); }
+            .grid-2 { grid-template-columns: 1fr; }
+            .toolbar { flex-direction: column; align-items: stretch; }
+            .toolbar-group { border-right: none; border-bottom: 1px solid var(--border-color); padding-bottom: 8px; margin-bottom: 8px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ================= ПАНЕЛЬ ИНСТРУМЕНТОВ ================= -->
+    <div class="toolbar">
+        <!-- Группа 1: Файлы -->
+        <div class="toolbar-group">
+            <button class="tool-btn" title="Новая декларация" onclick="showToast('Функция «Новая декларация» в разработке')">📄+</button>
+            <button class="tool-btn" title="Открыть" onclick="showToast('Функция «Открыть» в разработке')">📂</button>
+            <button class="tool-btn" title="Сохранить в XML" onclick="showToast('Функция «Сохранить в XML» в разработке')">💾</button>
+            <button class="tool-btn" title="Печать" onclick="showToast('Функция «Печать» в разработке')">🖨️</button>
+        </div>
+
+        <!-- Группа 2: Документы -->
+        <div class="toolbar-group">
+            <button class="tool-btn active" title="ДТ (текущая декларация)">ДТ</button>
+            <button class="tool-btn" title="КДТ (корректировка)" onclick="showToast('Функция «КДТ» в разработке')">КДТ</button>
+            <button class="tool-btn" title="ДТС (декларация таможенной стоимости)" onclick="showToast('Функция «ДТС» в разработке')">ДТС</button>
+            <button class="tool-btn" title="ДТС 2 / 4" onclick="showToast('Функция «ДТС 2» в разработке')">ДТС2</button>
+            <button class="tool-btn" title="Документы ДТ" onclick="showToast('Функция «Документы» в разработке')">📎</button>
+            <button class="tool-btn" title="Настройки" onclick="showToast('Функция «Настройки» в разработке')">⚙️</button>
+        </div>
+
+        <div class="toolbar-separator"></div>
+
+        <!-- Группа 3: Навигация по товарам -->
+        <div class="toolbar-group">
+            <button class="tool-btn" title="Удалить товар" onclick="showToast('Функция «Удалить товар» в разработке')">🗑️</button>
+            <button class="tool-btn" title="К первому товару" onclick="showToast('Переход к первому товару')">⏮️</button>
+            <button class="tool-btn" title="К предыдущему товару" onclick="showToast('Переход к предыдущему товару')">◀️</button>
+            <span style="display: flex; align-items: center; gap: 4px; padding: 0 8px;">
+                <input type="text" class="toolbar-input" value="1" id="current-item-input" title="Номер товара">
+                <span style="color: var(--text-muted); font-size: 12px;">/ <span id="total-items-display">2</span></span>
+            </span>
+            <button class="tool-btn" title="К следующему товару" onclick="showToast('Переход к следующему товару')">▶️</button>
+            <button class="tool-btn" title="К последнему товару" onclick="showToast('Переход к последнему товару')">⏭️</button>
+            <button class="tool-btn" title="Добавить товар" onclick="showToast('Функция «Добавить товар» в разработке')">➕</button>
+        </div>
+
+        <div class="toolbar-separator"></div>
+
+        <!-- Группа 4: Проверка и курс -->
+        <div class="toolbar-group">
+            <button class="tool-btn" title="Проверка" onclick="showToast('Функция «Проверка» в разработке')">✅</button>
+            <button class="tool-btn" title="Список товаров" onclick="toggleStyleSwitcher()">📋</button>
+        </div>
+
+        <div class="currency-info">
+            Курс на 25.07.2026: <b>USD: 78,0308 руб.</b>; <b>EUR: 88,8927 руб.</b>
+        </div>
+    </div>
+
+    <!-- ================= ОСНОВНАЯ ФОРМА ДТ ================= -->
+    <div class="declaration-form">
+
+        <!-- Секция 1: Общие сведения -->
+        <div class="form-section">
+            <div class="section-header" onclick="toggleSection(this)">
+                <span>📋 Общие сведения о декларации</span>
+                <span class="toggle-icon">▼</span>
+            </div>
+            <div class="section-body grid-4">
+                <!-- Графа 1 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">1</span> ДЕКЛАРАЦИЯ</div>
+                    <input type="text" class="field-value" value="ЭК 10 ЭД" placeholder="Тип декларации">
+                </div>
+                <!-- Графа 2 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">2</span> Отправитель/Экспортёр</div>
+                    <input type="text" class="field-value" placeholder="Наименование, ИНН, КПП">
+                </div>
+                <!-- Графа 3 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">3</span> Формы</div>
+                    <input type="text" class="field-value" value="1" placeholder="Количество форм">
+                </div>
+                <!-- Графа 4 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">4</span> Отгр. спец.</div>
+                    <input type="text" class="field-value" placeholder="Отгрузочные спецификации">
+                </div>
+                <!-- Графа 5 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">5</span> Всего тов.</div>
+                    <input type="text" class="field-value" value="2" placeholder="Всего товаров">
+                </div>
+                <!-- Графа 6 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">6</span> Всего мест</div>
+                    <input type="text" class="field-value" placeholder="Всего мест">
+                </div>
+                <!-- Графа 7 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">7</span> Справочный номер</div>
+                    <input type="text" class="field-value" placeholder="Справочный номер">
+                </div>
+                <!-- Графа 8 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">8</span> Получатель</div>
+                    <input type="text" class="field-value" placeholder="Наименование, ИНН, КПП">
+                </div>
+                <!-- Графа 9 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">9</span> Лицо, ответств. за фин. урегулирование</div>
+                    <input type="text" class="field-value" placeholder="Наименование, ИНН, КПП">
+                </div>
+                <!-- Графа 11 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">11</span> Торг. страна</div>
+                    <input type="text" class="field-value" placeholder="Код и наименование">
+                </div>
+                <!-- Графа 12 -->
+                <div class="field-cell summary-cell">
+                    <div class="field-label"><span class="num">12</span> Общая таможенная стоимость</div>
+                    <input type="text" class="field-value" value="0,00" placeholder="0,00">
+                </div>
+                <!-- Графа 14 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">14</span> Декларант</div>
+                    <input type="text" class="field-value" placeholder="Наименование, ИНН, КПП">
+                </div>
+                <!-- Графа 15 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">15</span> Код и наименование страны отпр./эксп.</div>
+                    <input type="text" class="field-value" placeholder="Код и наименование">
+                </div>
+                <!-- Графа 16 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">16</span> Код и наименование страны происхождения</div>
+                    <input type="text" class="field-value" placeholder="Код и наименование">
+                </div>
+                <!-- Графа 17 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">17</span> Код и наименование страны назначения</div>
+                    <input type="text" class="field-value" placeholder="Код и наименование">
+                </div>
+                <!-- Графа 18 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">18</span> Идентификация и страна рег. тр. средства при отпр./прибытии</div>
+                    <input type="text" class="field-value" placeholder="Номер ТС">
+                </div>
+                <!-- Графа 19 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">19</span> Конт.</div>
+                    <input type="text" class="field-value" placeholder="Номера контейнеров">
+                </div>
+                <!-- Графа 20 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">20</span> Условия поставки</div>
+                    <input type="text" class="field-value" placeholder="Код и наименование">
+                </div>
+                <!-- Графа 21 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">21</span> Идентификация и страна рег. активного трансп. средства на границе</div>
+                    <input type="text" class="field-value" placeholder="Номер ТС">
+                </div>
+                <!-- Графа 22 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">22</span> Валюта и общая сумма по счету</div>
+                    <input type="text" class="field-value" value="0,00" placeholder="0,00">
+                </div>
+                <!-- Графа 23 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">23</span> Курс валюты</div>
+                    <input type="text" class="field-value" value="0,00" placeholder="0,00">
+                </div>
+                <!-- Графа 24 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">24</span> Характ. сд.</div>
+                    <input type="text" class="field-value" placeholder="Характер сделки">
+                </div>
+                <!-- Графа 25 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">25</span> Вид транспорта на границе</div>
+                    <input type="text" class="field-value" placeholder="Код и наименование">
+                </div>
+                <!-- Графа 26 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">26</span> Вид транспорта внутри страны</div>
+                    <input type="text" class="field-value" placeholder="Код и наименование">
+                </div>
+                <!-- Графа 29 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">29</span> Орган выезда/выезда</div>
+                    <input type="text" class="field-value" placeholder="Код органа">
+                </div>
+                <!-- Графа 30 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">30</span> Местонахождение товаров</div>
+                    <input type="text" class="field-value" placeholder="Местонахождение">
+                </div>
+            </div>
+        </div>
+
+        <!-- Секция 2: Товары (основной блок) -->
+        <div class="form-section">
+            <div class="section-header" onclick="toggleSection(this)">
+                <span>📦 Товары (Графы 31–47)</span>
+                <span class="toggle-icon">▼</span>
+            </div>
+            <div class="section-body">
+                <!-- Здесь будет переключатель стилей и сам блок товаров -->
+                <div class="items-section" style="margin-bottom: 0; border: none;">
+                    <div class="items-header">
+                        <h3>📦 Товары <span class="item-count" id="item-count-badge">2</span></h3>
+                        <div class="style-switcher">
+                            <label>Стиль отображения:</label>
+                            <select class="toolbar-select" id="style-selector" onchange="switchItemStyle(this.value)">
+                                <option value="ved">ВЭД-декларант (окна)</option>
+                                <option value="alta">Альта-ГТД (список)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- ===== СТИЛЬ 1: ВЭД-ДЕКЛАРАНТ (ОКНА) ===== -->
+                    <div class="items-window-view active" id="items-window-view">
+                        <!-- Навигация по товарам -->
+                        <div class="item-window-nav">
+                            <button title="К первому" onclick="showToast('Переход к первому товару')">⏮️</button>
+                            <button title="К предыдущему" onclick="showToast('Переход к предыдущему товару')">◀️</button>
+                            <span class="nav-info">Товар <b id="current-item-num">1</b> из <span id="total-items-nav">2</span></span>
+                            <button title="К следующему" onclick="showToast('Переход к следующему товару')">▶️</button>
+                            <button title="К последнему" onclick="showToast('Переход к последнему товару')">⏭️</button>
+                            <button title="Добавить товар" onclick="showToast('Функция «Добавить товар» в разработке')" style="background: var(--accent); color: #fff; border-color: var(--accent);">➕</button>
+                        </div>
+
+                        <!-- Содержимое одного товара (графы 31-47) -->
+                        <div class="item-window-content">
+                            <!-- Левая колонка -->
+                            <div class="item-window-left">
+                                <div class="item-window-field">
+                                    <div class="field-label"><span class="num">31</span> Маркировка и кол.-Номера конт.-Кол. и отличит. особенности</div>
+                                    <textarea class="field-value textarea" placeholder="1-наименование, характеристики..."></textarea>
+                                </div>
+                                <div class="item-window-field">
+                                    <div class="field-label"><span class="num">32</span> Товар</div>
+                                    <input type="text" class="field-value" value="1" placeholder="Номер товара">
+                                </div>
+                                <div class="item-window-field">
+                                    <div class="field-label"><span class="num">33</span> Код товара</div>
+                                    <input type="text" class="field-value" placeholder="Код ТН ВЭД">
+                                </div>
+                                <div class="item-window-field">
+                                    <div class="field-label"><span class="num">34</span> Код страны происх.</div>
+                                    <input type="text" class="field-value" placeholder="Код страны">
+                                </div>
+                                <div class="item-window-field">
+                                    <div class="field-label"><span class="num">35</span> Вес брутто (кг) вкл. вес поддонов</div>
+                                    <input type="text" class="field-value" placeholder="0,00">
+                                </div>
+                                <div class="item-window-field">
+                                    <div class="field-label"><span class="num">36</span> Преференции</div>
+                                    <input type="text" class="field-value" placeholder="Преференции">
+                                </div>
+                                <div class="item-window-field">
+                                    <div class="field-label"><span class="num">37</span> ПРОЦЕДУРА</div>
+                                    <input type="text" class="field-value" placeholder="Код процедуры">
+                                </div>
+                                <div class="item-window-field">
+                                    <div class="field-label"><span class="num">38</span> Вес нетто (кг) без учета упак.</div>
+                                    <input type="text" class="field-value" placeholder="0,00">
+                                </div>
+                                <div class="item-window-field">
+                                    <div class="field-label"><span class="num">39</span> Квота</div>
+                                    <input type="text" class="field-value" placeholder="Квота">
+                                </div>
+                                <div class="item-window-field">
+                                    <div class="field-label"><span class="num">40</span> Общая декларация/предшествующий документ</div>
+                                    <input type="text" class="field-value" placeholder="Номер документа">
+                                </div>
+                                <div class="item-window-field">
+                                    <div class="field-label"><span class="num">41</span> Дополнительная единица измерения</div>
+                                    <input type="text" class="field-value" placeholder="Ед. изм.">
+                                </div>
+                            </div>
+
+                            <!-- Правая колонка -->
+                            <div class="item-window-right">
+                                <div class="item-window-field">
+                                    <div class="field-label"><span class="num">42</span> Цена товара</div>
+                                    <input type="text" class="field-value" value="0,00" placeholder="0,00">
+                                </div>
+                                <div class="item-window-field">
+                                    <div class="field-label"><span class="num">43</span> Код МОС</div>
+                                    <input type="text" class="field-value" placeholder="Код МОС">
+                                </div>
+                                <div class="item-window-field">
+                                    <div class="field-label"><span class="num">44</span> Дополнит. информация / Представл. документы / Сертификаты и разрешения</div>
+                                    <textarea class="field-value textarea" placeholder="Сведения о документах..." readonly>0</textarea>
+                                    <div class="field-actions">
+                                        <button title="Открыть список документов" onclick="openDocumentsModal()">📎</button>
+                                    </div>
+                                </div>
+                                <div class="item-window-field">
+                                    <div class="field-label"><span class="num">45</span> Таможенная стоимость</div>
+                                    <input type="text" class="field-value" value="0,00" placeholder="0,00">
+                                </div>
+                                <div class="item-window-field">
+                                    <div class="field-label"><span class="num">46</span> Стат. стоимость</div>
+                                    <input type="text" class="field-value" value="0,00" placeholder="0,00">
+                                </div>
+                                <div class="item-window-field">
+                                    <div class="field-label"><span class="num">47</span> Исчисление платежей</div>
+                                    <div style="display: flex; gap: 5px; align-items: center; flex-wrap: wrap;">
+                                        <span style="font-size: 11px; color: var(--text-muted);">Итого по товару:</span>
+                                        <span style="font-weight: bold; color: var(--accent);">0,00 РУБ</span>
+                                        <button class="tool-btn" style="font-size: 12px; padding: 2px 6px; min-width: auto;" onclick="showToast('Раскрытие графы 47 в разработке')">📊</button>
+                                    </div>
+                                </div>
+                                <div class="item-window-field">
+                                    <div class="field-label"><span class="num">С</span> Служебные отметки</div>
+                                    <input type="text" class="field-value" placeholder="Служебные отметки">
+                                </div>
+                                <div class="item-window-field">
+                                    <div class="field-label"><span class="num">54</span> Место и дата</div>
+                                    <input type="text" class="field-value" value="25.07.2026 00:18" placeholder="Место и дата">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ===== СТИЛЬ 2: АЛЬТА-ГТД (СПИСОК) ===== -->
+                    <div class="items-list-view" id="items-list-view">
+                        <table class="items-table">
+                            <thead>
+                                <tr>
+                                    <th>№<br>(32)</th>
+                                    <th>Описание (31)</th>
+                                    <th>Код ТН ВЭД (33)</th>
+                                    <th>Страна (34)</th>
+                                    <th>Вес брутто (35)</th>
+                                    <th>Вес нетто (38)</th>
+                                    <th>Цена (42)</th>
+                                    <th>Там. стоимость (45)</th>
+                                    <th>Стат. стоимость (46)</th>
+                                    <th>Процедура (37)</th>
+                                    <th>Действия</th>
+                                </tr>
+                            </thead>
+                            <tbody id="items-table-body">
+                                <!-- Строка товара 1 -->
+                                <tr>
+                                    <td><span class="item-num" onclick="showToast('Переход к товару 1')">1</span></td>
+                                    <td><textarea placeholder="Описание товара...">Оборудование для обработки данных</textarea></td>
+                                    <td><input type="text" placeholder="Код ТН ВЭД" value="8471300000"></td>
+                                    <td><input type="text" placeholder="Страна" value="CN"></td>
+                                    <td><input type="text" placeholder="0,00" value="10,5"></td>
+                                    <td><input type="text" placeholder="0,00" value="9,8"></td>
+                                    <td><input type="text" placeholder="0,00" value="1500,00"></td>
+                                    <td><input type="text" placeholder="0,00" value="1500,00"></td>
+                                    <td><input type="text" placeholder="0,00" value="1500,00"></td>
+                                    <td><input type="text" placeholder="Процедура" value="ИМ 40"></td>
+                                    <td>
+                                        <button class="tool-btn danger" style="font-size: 14px; padding: 2px 6px; min-width: auto;" onclick="showToast('Удаление товара в разработке')" title="Удалить товар">🗑️</button>
+                                    </td>
+                                </tr>
+                                <!-- Строка товара 2 -->
+                                <tr>
+                                    <td><span class="item-num" onclick="showToast('Переход к товару 2')">2</span></td>
+                                    <td><textarea placeholder="Описание товара...">Кабель сетевой</textarea></td>
+                                    <td><input type="text" placeholder="Код ТН ВЭД" value="8544420000"></td>
+                                    <td><input type="text" placeholder="Страна" value="CN"></td>
+                                    <td><input type="text" placeholder="0,00" value="5,2"></td>
+                                    <td><input type="text" placeholder="0,00" value="4,9"></td>
+                                    <td><input type="text" placeholder="0,00" value="200,00"></td>
+                                    <td><input type="text" placeholder="0,00" value="200,00"></td>
+                                    <td><input type="text" placeholder="0,00" value="200,00"></td>
+                                    <td><input type="text" placeholder="Процедура" value="ИМ 40"></td>
+                                    <td>
+                                        <button class="tool-btn danger" style="font-size: 14px; padding: 2px 6px; min-width: auto;" onclick="showToast('Удаление товара в разработке')" title="Удалить товар">🗑️</button>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div style="margin-top: 10px; display: flex; justify-content: flex-end;">
+                            <button class="btn btn-primary" onclick="showToast('Функция «Добавить товар» в разработке')">➕ Добавить товар</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Секция 3: Дополнительные сведения (графы 48-54) -->
+        <div class="form-section">
+            <div class="section-header" onclick="toggleSection(this)">
+                <span>📝 Дополнительные сведения (Графы 48–54)</span>
+                <span class="toggle-icon">▼</span>
+            </div>
+            <div class="section-body grid-3">
+                <!-- Графа 48 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">48</span> Отсрочка</div>
+                    <input type="text" class="field-value" placeholder="Отсрочка">
+                </div>
+                <!-- Графа 51 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">51</span> Предполагаемые органы (и страна) транзита</div>
+                    <input type="text" class="field-value" placeholder="Органы транзита">
+                </div>
+                <!-- Графа 54 -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">54</span> Место и дата</div>
+                    <input type="text" class="field-value" value="25.07.2026 00:18" placeholder="Место и дата">
+                </div>
+                <!-- Графа C -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">C</span> Служебные отметки</div>
+                    <input type="text" class="field-value" placeholder="Служебные отметки">
+                </div>
+                <!-- Графа D -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">D</span> Завершение таможенного оформления</div>
+                    <input type="text" class="field-value" placeholder="Код, дата, инспектор">
+                </div>
+                <!-- Решение по товару -->
+                <div class="field-cell">
+                    <div class="field-label"><span class="num">—</span> Решение по товару</div>
+                    <input type="text" class="field-value" placeholder="Код, дата">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= МОДАЛЬНОЕ ОКНО: ГРАФА 44 (ДОКУМЕНТЫ) ================= -->
+    <div class="modal-overlay" id="docs-modal">
+        <div class="modal-window">
+            <div class="modal-header">
+                <h3>📎 Графа 44 — Документы и сведения</h3>
+                <button class="close-btn" onclick="closeDocumentsModal()">✖</button>
+            </div>
+            <div class="modal-body">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 10px;">
+                    <div style="font-size: 12px; color: var(--text-muted);">
+                        Управление документами, привязанными к товару. Можно добавить новый документ или выбрать из базы.
+                    </div>
+                    <div style="display: flex; gap: 8px;">
+                        <button class="btn btn-primary" onclick="showToast('Функция «Создать документ» в разработке')">➕ Создать</button>
+                        <button class="btn btn-secondary" onclick="showToast('Функция «Привязать из базы» в разработке')">🔗 Привязать из базы</button>
+                    </div>
+                </div>
+
+                <table class="docs-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 40px;">№</th>
+                            <th style="width: 120px;">Код документа (44)</th>
+                            <th>Наименование</th>
+                            <th style="width: 100px;">Номер</th>
+                            <th style="width: 100px;">Дата</th>
+                            <th style="width: 80px;">Товар</th>
+                            <th style="width: 50px;">Действия</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1</td>
+                            <td><input type="text" value="01011" placeholder="Код"></td>
+                            <td><input type="text" value="Контракт международной купли-продажи" placeholder="Наименование"></td>
+                            <td><input type="text" value="123/2026" placeholder="Номер"></td>
+                            <td><input type="text" value="15.01.2026" placeholder="Дата"></td>
+                            <td><input type="text" value="1" placeholder="Товар"></td>
+                            <td>
+                                <button class="tool-btn danger" style="font-size: 14px; padding: 2px 6px; min-width: auto;" onclick="showToast('Удаление документа в разработке')" title="Удалить">🗑️</button>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>2</td>
+                            <td><input type="text" value="01021" placeholder="Код"></td>
+                            <td><input type="text" value="Инвойс (счет-фактура)" placeholder="Наименование"></td>
+                            <td><input type="text" value="INV-456" placeholder="Номер"></td>
+                            <td><input type="text" value="20.01.2026" placeholder="Дата"></td>
+                            <td><input type="text" value="1,2" placeholder="Товар"></td>
+                            <td>
+                                <button class="tool-btn danger" style="font-size: 14px; padding: 2px 6px; min-width: auto;" onclick="showToast('Удаление документа в разработке')" title="Удалить">🗑️</button>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>3</td>
+                            <td><input type="text" value="01031" placeholder="Код"></td>
+                            <td><input type="text" value="Упаковочный лист" placeholder="Наименование"></td>
+                            <td><input type="text" value="PL-789" placeholder="Номер"></td>
+                            <td><input type="text" value="20.01.2026" placeholder="Дата"></td>
+                            <td><input type="text" value="1,2" placeholder="Товар"></td>
+                            <td>
+                                <button class="tool-btn danger" style="font-size: 14px; padding: 2px 6px; min-width: auto;" onclick="showToast('Удаление документа в разработке')" title="Удалить">🗑️</button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div style="margin-top: 15px; display: flex; justify-content: flex-end;">
+                    <button class="btn btn-secondary" onclick="showToast('Функция «Добавить строку» в разработке')">➕ Добавить строку</button>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="closeDocumentsModal()">Закрыть</button>
+                <button class="btn btn-primary" onclick="showToast('Сохранение документов в разработке'); closeDocumentsModal();">💾 Сохранить</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= МОДАЛЬНОЕ ОКНО: ВЫБОР ТОВАРА ИЗ СПИСКА (для навигации) ================= -->
+    <div class="modal-overlay" id="items-list-modal">
+        <div class="modal-window" style="max-width: 600px;">
+            <div class="modal-header">
+                <h3>📋 Список товаров</h3>
+                <button class="close-btn" onclick="closeItemsListModal()">✖</button>
+            </div>
+            <div class="modal-body">
+                <table class="items-table">
+                    <thead>
+                        <tr>
+                            <th>№</th>
+                            <th>Описание</th>
+                            <th>Код ТН ВЭД</th>
+                            <th>Действие</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><span class="item-num" onclick="showToast('Переход к товару 1'); closeItemsListModal();">1</span></td>
+                            <td>Оборудование для обработки данных</td>
+                            <td>8471300000</td>
+                            <td><button class="btn btn-primary" style="padding: 2px 10px; font-size: 12px;" onclick="showToast('Переход к товару 1'); closeItemsListModal();">Перейти</button></td>
+                        </tr>
+                        <tr>
+                            <td><span class="item-num" onclick="showToast('Переход к товару 2'); closeItemsListModal();">2</span></td>
+                            <td>Кабель сетевой</td>
+                            <td>8544420000</td>
+                            <td><button class="btn btn-primary" style="padding: 2px 10px; font-size: 12px;" onclick="showToast('Переход к товару 2'); closeItemsListModal();">Перейти</button></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="closeItemsListModal()">Закрыть</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= TOAST УВЕДОМЛЕНИЕ ================= -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // ================= ПЕРЕКЛЮЧЕНИЕ СЕКЦИЙ =================
+        function toggleSection(header) {
+            const body = header.nextElementSibling;
+            const icon = header.querySelector('.toggle-icon');
+            if (body.style.display === 'none') {
+                body.style.display = '';
+                icon.textContent = '▼';
+            } else {
+                body.style.display = 'none';
+                icon.textContent = '▶';
+            }
+        }
+
+        // ================= ПЕРЕКЛЮЧЕНИЕ СТИЛЯ ТОВАРОВ =================
+        function switchItemStyle(style) {
+            const windowView = document.getElementById('items-window-view');
+            const listView = document.getElementById('items-list-view');
+
+            if (style === 'ved') {
+                windowView.classList.add('active');
+                listView.classList.remove('active');
+            } else {
+                windowView.classList.remove('active');
+                listView.classList.add('active');
+            }
+        }
+
+        // Быстрый вызов через кнопку в тулбаре
+        function toggleStyleSwitcher() {
+            const selector = document.getElementById('style-selector');
+            if (selector.value === 'ved') {
+                selector.value = 'alta';
+                switchItemStyle('alta');
+            } else {
+                selector.value = 'ved';
+                switchItemStyle('ved');
+            }
+        }
+
+        // ================= МОДАЛЬНЫЕ ОКНА =================
+        function openDocumentsModal() {
+            document.getElementById('docs-modal').classList.add('active');
+        }
+        function closeDocumentsModal() {
+            document.getElementById('docs-modal').classList.remove('active');
+        }
+
+        function openItemsListModal() {
+            document.getElementById('items-list-modal').classList.add('active');
+        }
+        function closeItemsListModal() {
+            document.getElementById('items-list-modal').classList.remove('active');
+        }
+
+        // Закрытие по клику на оверлей
+        document.querySelectorAll('.modal-overlay').forEach(overlay => {
+            overlay.addEventListener('click', function(e) {
+                if (e.target === this) {
+                    this.classList.remove('active');
+                }
+            });
+        });
+
+        // ================= TOAST =================
+        let toastTimeout;
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.add('show');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+
+        // ================= ИМИТАЦИЯ НАВИГАЦИИ ПО ТОВАРАМ =================
+        let currentItem = 1;
+        const totalItems = 2;
+
+        function updateItemNav() {
+            document.getElementById('current-item-num').textContent = currentItem;
+            document.getElementById('current-item-input').value = currentItem;
+            document.getElementById('total-items-nav').textContent = totalItems;
+            document.getElementById('total-items-display').textContent = totalItems;
+            document.getElementById('item-count-badge').textContent = totalItems;
+        }
+
+        // Кнопки навигации (заглушки)
+        document.querySelectorAll('.item-window-nav button').forEach((btn, idx) => {
+            btn.addEventListener('click', function(e) {
+                // Первые 5 кнопок — навигация
+                if (idx === 0) { currentItem = 1; showToast('Переход к первому товару'); }
+                else if (idx === 1) { if (currentItem > 1) currentItem--; showToast('Переход к предыдущему товару'); }
+                else if (idx === 3) { if (currentItem < totalItems) currentItem++; showToast('Переход к следующему товару'); }
+                else if (idx === 4) { currentItem = totalItems; showToast('Переход к последнему товару'); }
+                else if (idx === 5) { showToast('Функция «Добавить товар» в разработке'); return; }
+                updateItemNav();
+            });
+        });
+
+        // ================= ИНИЦИАЛИЗАЦИЯ =================
+        updateItemNav();
+
+        // Установка стиля по умолчанию в зависимости от "настроек" (для демо)
+        // В реальном приложении здесь будете брать из user.profile.declaration_style
+        // document.getElementById('style-selector').value = 'ved'; // или 'alta'
+        // switchItemStyle('ved');
+
+        console.log('Макет декларации загружен. Все кнопки — заглушки для демонстрации.');
+    </script>
+</body>
+</html>

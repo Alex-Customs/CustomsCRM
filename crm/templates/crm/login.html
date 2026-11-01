@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Вход в Таможенную CRM</title>
+    <style>
+        /* Переменные для удобной смены темы */
+        :root {
+            --bg-main: #1a1a24;
+            --bg-panel: #26263a;
+            --border-color: #33334d;
+            --text-main: #ffffff;
+            --text-muted: #888;
+            --accent: #4CAF50;
+            --danger: #ff6b6b;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            background-color: var(--bg-main);
+            /* Легкий градиентный фон для красоты */
+            background-image: radial-gradient(circle at 50% 0%, rgba(76, 175, 80, 0.1), transparent 70%);
+            color: var(--text-main);
+            font-family: 'Segoe UI', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .login-box {
+            background-color: var(--bg-panel);
+            padding: 40px;
+            border-radius: 16px;
+            border: 1px solid var(--border-color);
+            width: 100%;
+            max-width: 360px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.5);
+            animation: slideUp 0.5s ease-out;
+        }
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        h2 { text-align: center; margin-top: 0; margin-bottom: 25px; color: var(--text-main); font-weight: 600; }
+        
+        .logo { text-align: center; font-size: 26px; font-weight: bold; margin-bottom: 25px; color: var(--text-main); letter-spacing: 1px; }
+        .logo span { color: var(--accent); }
+        
+        label { display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 14px; }
+        
+        input {
+            width: 100%;
+            padding: 12px 15px;
+            margin-bottom: 20px;
+            background-color: var(--bg-main);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            border-radius: 8px;
+            font-size: 15px;
+            font-family: inherit;
+            transition: all 0.2s;
+        }
+        input:focus {
+            outline: none;
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.15);
+        }
+        
+        button {
+            width: 100%;
+            padding: 14px;
+            background-color: var(--accent);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            transition: all 0.25s;
+            box-shadow: 0 4px 15px rgba(76, 175, 80, 0.3);
+            margin-top: 10px;
+        }
+        button:hover {
+            filter: brightness(1.1);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(76, 175, 80, 0.45);
+        }
+        button:active { transform: translateY(0); }
+
+        .error {
+            color: var(--danger);
+            background-color: rgba(255, 107, 107, 0.1);
+            border: 1px solid rgba(255, 107, 107, 0.3);
+            text-align: center;
+            margin-bottom: 20px;
+            font-size: 14px;
+            padding: 10px;
+            border-radius: 6px;
+            animation: shake 0.4s ease;
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+
+        /* Адаптивность */
+        @media (max-width: 400px) {
+            .login-box { padding: 25px; }
+            h2 { font-size: 20px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="login-box">
+        <div class="logo">Таможенная <span>CRM</span></div>
+        <h2>Авторизация сотрудников</h2>
+        
+        {% if form.errors %}
+        <div class="error">Неверный логин или пароль.</div>
+        {% endif %}
+        
+        <form method="POST">
+            {% csrf_token %}
+            <label>Логин:</label>
+            {{ form.username }}
+            <label>Пароль:</label>
+            {{ form.password }}
+            <button type="submit">Войти</button>
+        </form>
+    </div>
+</body>
+</html>

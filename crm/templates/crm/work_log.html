@@ -1,0 +1,269 @@
+{% extends 'crm/base.html' %}
+
+{% block title %}Журнал учёта работы — Таможенная CRM{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Вкладки */
+    .tabs { display: flex; gap: 5px; margin-bottom: 20px; border-bottom: 1px solid var(--border-color); overflow-x: auto; }
+    .tab-btn {
+        padding: 12px 24px; text-decoration: none; color: var(--text-muted);
+        border-radius: 8px 8px 0 0; font-weight: bold; font-size: 14px;
+        transition: all 0.2s; border-bottom: 2px solid transparent;
+        white-space: nowrap;
+    }
+    .tab-btn:hover { color: var(--text-main); background: var(--bg-hover); }
+    .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); background: var(--bg-panel); }
+
+    /* Карточки статистики */
+    .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px; }
+    .stat-card {
+        background: var(--bg-panel);
+        border-radius: 10px; padding: 20px; border: 1px solid var(--border-color);
+        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    }
+    .stat-label { color: var(--text-muted); font-size: 13px; text-transform: uppercase; margin-bottom: 8px; }
+    .stat-value { font-size: 24px; font-weight: bold; color: var(--text-main); }
+    .stat-value.green { color: var(--accent); }
+    .stat-value.red { color: var(--danger); }
+
+    /* Фильтры */
+    .filters-panel {
+        background: var(--bg-panel); border-radius: 10px; padding: 20px;
+        border: 1px solid var(--border-color); margin-bottom: 20px;
+        display: flex; gap: 15px; flex-wrap: wrap; align-items: flex-end;
+    }
+    .filter-group { display: flex; flex-direction: column; gap: 5px; flex-grow: 1; min-width: 150px; }
+    .filter-group label { color: var(--text-muted); font-size: 12px; text-transform: uppercase; }
+    .filter-input {
+        background: var(--bg-main); border: 1px solid var(--border-color); color: var(--text-main);
+        padding: 10px; border-radius: 6px; font-family: inherit; font-size: 14px;
+        height: 40px; box-sizing: border-box; width: 100%;
+    }
+    .filter-input:focus { outline: none; border-color: var(--accent); }
+    
+    .filter-actions {
+        display: flex; gap: 10px; flex-wrap: wrap;
+    }
+    .btn-filter {
+        background: #2196F3; color: white; border: none; padding: 0 20px;
+        border-radius: 6px; cursor: pointer; font-weight: bold; height: 40px;
+        transition: filter 0.2s;
+    }
+    .btn-filter:hover { filter: brightness(1.1); }
+    
+    .btn-reset {
+        color: var(--text-muted); text-decoration: none; font-size: 14px; height: 40px; line-height: 40px;
+        padding: 0 15px; transition: color 0.2s;
+    }
+    .btn-reset:hover { color: var(--text-main); }
+
+    .btn-export {
+        background: var(--accent); color: white; border: none; padding: 0 20px;
+        border-radius: 6px; cursor: pointer; font-weight: bold; height: 40px;
+        transition: filter 0.2s; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn-export:hover { filter: brightness(1.1); }
+
+    /* Таблица */
+    .table-container {
+        background-color: var(--bg-panel);
+        border-radius: 10px;
+        padding: 20px;
+        border: 1px solid var(--border-color);
+        overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 12px; border-bottom: 1px solid var(--border-color); }
+    th {
+        color: var(--text-muted); font-weight: normal; font-size: 13px;
+        text-transform: uppercase; letter-spacing: 1px; background: var(--bg-main);
+    }
+    tr:hover td { background-color: var(--bg-hover); }
+    
+    .badge-deal { color: var(--accent); font-weight: bold; text-decoration: none; }
+    .badge-deal:hover { text-decoration: underline; }
+    .val-old { color: var(--danger); text-decoration: line-through; }
+    .val-new { color: var(--accent); font-weight: bold; }
+    .user-badge { background: var(--bg-main); color: var(--text-main); padding: 3px 8px; border-radius: 4px; font-size: 12px; display: inline-block; }
+    .date-text { color: var(--text-muted); font-size: 13px; white-space: nowrap; }
+
+    .status-paid { background: var(--accent); color: #fff; padding: 3px 8px; border-radius: 4px; font-size: 12px; display: inline-block; }
+    .status-unpaid { background: var(--danger); color: #fff; padding: 3px 8px; border-radius: 4px; font-size: 12px; display: inline-block; }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1 style="margin-top: 0; margin-bottom: 20px;">Журнал учёта работы</h1>
+
+<!-- Вкладки -->
+<div class="tabs">
+    <a href="?tab=history" class="tab-btn {% if active_tab == 'history' %}active{% endif %}">
+        📋 История изменений
+    </a>
+    <a href="?tab=summary" class="tab-btn {% if active_tab == 'summary' %}active{% endif %}">
+        💰 Сводка по сделкам
+    </a>
+</div>
+
+{% if active_tab == 'history' %}
+    <!-- === ВКЛАДКА 1: ИСТОРИЯ ИЗМЕНЕНИЙ === -->
+    <form method="GET" class="filters-panel">
+        <input type="hidden" name="tab" value="history">
+        
+        <div class="filter-group">
+            <label>Индекс сделки</label>
+            <input type="text" name="deal_index" class="filter-input" placeholder="26-DT-1" value="{{ request.GET.deal_index|default:'' }}">
+        </div>
+        <div class="filter-group">
+            <label>Поле</label>
+            <select name="field" class="filter-input">
+                <option value="">Все поля</option>
+                {% for field in unique_fields %}
+                    <option value="{{ field }}" {% if request.GET.field == field %}selected{% endif %}>{{ field }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="filter-group">
+            <label>Пользователь</label>
+            <select name="user" class="filter-input">
+                <option value="">Все</option>
+                {% for u in users %}
+                    <option value="{{ u.id }}" {% if request.GET.user == u.id|stringformat:"s" %}selected{% endif %}>{{ u.username }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="filter-group">
+            <label>С даты</label>
+            <input type="date" name="date_from" class="filter-input" value="{{ request.GET.date_from|default:'' }}">
+        </div>
+        <div class="filter-group">
+            <label>По дату</label>
+            <input type="date" name="date_to" class="filter-input" value="{{ request.GET.date_to|default:'' }}">
+        </div>
+        
+        <div class="filter-actions">
+            <button type="submit" class="btn-filter">Применить</button>
+            <a href="?tab=history" class="btn-reset">Сбросить</a>
+        </div>
+        
+        <a href="?tab=history&export=excel&{{ request.GET.urlencode }}" class="btn-export" style="margin-left: auto;">📥 Экспорт</a>
+    </form>
+
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>Дата</th>
+                    <th>Сделка</th>
+                    <th>Пользователь</th>
+                    <th>Поле</th>
+                    <th>Было</th>
+                    <th>Стало</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for record in history %}
+                <tr>
+                    <td class="date-text">{{ record.changed_at|date:"d.m.Y H:i" }}</td>
+                    <td>
+                        <a href="{% url 'deal_detail' record.deal.id %}" class="badge-deal">{{ record.deal.index }}</a>
+                        <div style="font-size: 12px; color: var(--text-muted); margin-top: 3px;">{{ record.deal.title|truncatechars:30 }}</div>
+                    </td>
+                    <td><span class="user-badge">{{ record.user.username|default:"Система" }}</span></td>
+                    <td>{{ record.field_name }}</td>
+                    <td><span class="val-old">{{ record.old_value|default:"—" }}</span></td>
+                    <td><span class="val-new">{{ record.new_value|default:"—" }}</span></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 30px;">Записей пока нет.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+{% else %}
+    <!-- === ВКЛАДКА 2: СВОДКА ПО СДЕЛКАМ === -->
+    <div class="stats-row">
+        <div class="stat-card">
+            <div class="stat-label">Общая сумма по сделкам</div>
+            <div class="stat-value">{{ total_sum|floatformat:2 }} ₽</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Оплачено</div>
+            <div class="stat-value green">{{ paid_sum|floatformat:2 }} ₽</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Ожидает оплаты</div>
+            <div class="stat-value red">{{ unpaid_sum|floatformat:2 }} ₽</div>
+        </div>
+    </div>
+
+    <form method="GET" class="filters-panel">
+        <input type="hidden" name="tab" value="summary">
+        
+        <div class="filter-group">
+            <label>С даты</label>
+            <input type="date" name="date_from" class="filter-input" value="{{ request.GET.date_from|default:'' }}">
+        </div>
+        <div class="filter-group">
+            <label>По дату</label>
+            <input type="date" name="date_to" class="filter-input" value="{{ request.GET.date_to|default:'' }}">
+        </div>
+        <div class="filter-group">
+            <label>Статус оплаты</label>
+            <select name="status" class="filter-input">
+                <option value="">Все сделки</option>
+                <option value="paid" {% if request.GET.status == 'paid' %}selected{% endif %}>Оплачено</option>
+                <option value="unpaid" {% if request.GET.status == 'unpaid' %}selected{% endif %}>Ожидает оплаты</option>
+            </select>
+        </div>
+        
+        <div class="filter-actions">
+            <button type="submit" class="btn-filter">Применить</button>
+            <a href="?tab=summary" class="btn-reset">Сбросить</a>
+        </div>
+        
+        <a href="?tab=summary&export=excel&{{ request.GET.urlencode }}" class="btn-export" style="margin-left: auto;">📥 Экспорт</a>
+    </form>
+
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>Индекс</th>
+                    <th>Название</th>
+                    <th>Компания</th>
+                    <th>Тип работы</th>
+                    <th>Сумма</th>
+                    <th>Оплата</th>
+                    <th>Счёт №</th>
+                    <th>Ответственный</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for deal in deals %}
+                <tr>
+                    <td><a href="{% url 'deal_detail' deal.id %}" class="badge-deal">{{ deal.index }}</a></td>
+                    <td>{{ deal.title }}</td>
+                    <td>{{ deal.company.name }}</td>
+                    <td>{{ deal.get_work_type_display }}</td>
+                    <td style="font-weight: bold; color: var(--text-main);">{{ deal.amount|floatformat:2 }} ₽</td>
+                    <td>
+                        {% if deal.is_paid %}
+                            <span class="status-paid">Оплачено</span>
+                        {% else %}
+                            <span class="status-unpaid">Не оплачено</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ deal.invoice_number|default:"—" }}</td>
+                    <td><span class="user-badge">{{ deal.responsible.get_full_name|default:deal.responsible.username }}</span></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 30px;">Сделок пока нет.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% endif %}
+{% endblock %}

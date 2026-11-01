@@ -1,0 +1,71 @@
+{% extends 'crm/base.html' %}
+
+{% block title %}Зарплата: {{ employee.username }} — {{ month_name }} {{ year }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .form-container {
+        background: var(--bg-panel); border: 1px solid var(--border-color);
+        border-radius: 10px; padding: 30px; max-width: 600px; margin: 0 auto;
+    }
+    .form-group { margin-bottom: 20px; }
+    .form-group label { display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 14px; }
+    .form-input {
+        width: 100%; background: var(--bg-main); border: 1px solid var(--border-color);
+        color: var(--text-main); padding: 10px; border-radius: 6px; font-family: inherit; font-size: 14px;
+    }
+    .form-input:focus { outline: none; border-color: var(--accent); }
+    .btn-row { display: flex; gap: 10px; margin-top: 20px; }
+    .btn-submit {
+        flex: 1; background: var(--accent); color: #fff; border: none; padding: 12px;
+        border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 15px;
+    }
+    .btn-submit:hover { filter: brightness(1.1); }
+    .btn-cancel {
+        background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color);
+        padding: 12px 20px; border-radius: 6px; text-decoration: none; font-weight: bold;
+    }
+    .btn-cancel:hover { background: var(--border-color); }
+    .info {
+        background: rgba(33, 150, 243, 0.08); border: 1px solid rgba(33, 150, 243, 0.3);
+        color: #2196F3; padding: 10px 15px; border-radius: 8px; margin-bottom: 20px; font-size: 14px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="form-container">
+    <h2 style="margin-top: 0;">Зарплата: {{ employee.username }}</h2>
+    <div class="info">Период: <b>{{ month_name }} {{ year }}</b></div>
+
+    <form method="POST">
+        {% csrf_token %}
+
+        <div class="form-group">
+            <label>Начислено (₽)</label>
+            {{ form.accrued }}
+        </div>
+        <div class="form-group">
+            <label>Выплачено (₽)</label>
+            {{ form.paid }}
+        </div>
+        <div class="form-group">
+            <label>Премия / Подарок (₽)</label>
+            {{ form.bonus }}
+        </div>
+        <div class="form-group">
+            <label>Штраф / Удержание (₽)</label>
+            {{ form.penalty }}
+        </div>
+        <div class="form-group">
+            <label>Комментарий</label>
+            {{ form.comment }}
+        </div>
+
+        <div class="btn-row">
+            <button type="submit" class="btn-submit">Сохранить</button>
+            <a href="{% url 'payroll' %}?year={{ year }}&month={{ month }}" class="btn-cancel">Отмена</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

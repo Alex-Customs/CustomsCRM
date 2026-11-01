@@ -1,0 +1,205 @@
+{% extends 'crm/base.html' %}
+
+{% block title %}Воронка продаж — Таможенная CRM{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Kanban доска */
+    .board {
+        display: flex;
+        gap: 15px;
+        align-items: flex-start;
+        overflow-x: auto;
+        padding-bottom: 20px;
+        height: calc(100vh - 150px);
+    }
+    @media (max-width: 768px) {
+        .board { height: calc(100vh - 200px); }
+    }
+
+    .column {
+        background-color: var(--bg-panel);
+        border-radius: 10px;
+        width: 280px;
+        min-width: 280px;
+        display: flex;
+        flex-direction: column;
+        max-height: 100%;
+        border: 1px solid var(--border-color);
+        border-top-width: 3px;
+    }
+
+    .column-header {
+        padding: 15px;
+        font-weight: bold;
+        border-bottom: 1px solid var(--border-color);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        color: var(--text-main);
+        background: var(--bg-main);
+        border-radius: 10px 10px 0 0;
+    }
+    .column-count {
+        background-color: var(--bg-hover);
+        padding: 2px 8px;
+        border-radius: 10px;
+        font-size: 12px;
+        color: var(--text-muted);
+    }
+
+    .deal-list {
+        padding: 10px;
+        overflow-y: auto;
+        min-height: 100px;
+        flex-grow: 1;
+    }
+
+    .deal-card {
+        background-color: var(--bg-main);
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        padding: 15px;
+        margin-bottom: 10px;
+        cursor: grab;
+        transition: transform 0.1s, box-shadow 0.1s, border-color 0.2s;
+        display: block;
+        text-decoration: none;
+        color: inherit;
+        user-select: none;
+    }
+    .deal-card:active { cursor: grabbing; }
+    .deal-card:hover {
+        box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        border-color: var(--accent);
+    }
+
+    .deal-index { font-size: 12px; color: var(--accent); font-weight: bold; margin-bottom: 5px; }
+    .deal-title { font-size: 15px; margin-bottom: 5px; color: var(--text-main); font-weight: bold; }
+    .deal-company { font-size: 13px; color: var(--text-muted); }
+    .deal-amount { font-size: 14px; font-weight: bold; margin-top: 10px; color: var(--text-main); }
+
+    .sortable-ghost { 
+        opacity: 0.4; 
+        background-color: var(--bg-hover); 
+        border: 2px dashed var(--accent);
+    }
+
+    /* Сделки без этапа */
+    .unassigned-section {
+        background: var(--bg-panel);
+        border: 1px dashed var(--danger);
+        border-radius: 10px;
+        padding: 15px;
+        margin-top: 20px;
+    }
+    .unassigned-section h3 {
+        color: var(--danger);
+        margin: 0 0 10px 0;
+        font-size: 14px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1 style="margin-top: 0; margin-bottom: 20px;">Воронка продаж</h1>
+
+<div class="board" id="kanban-board">
+    {% for col in board %}
+    <div class="column" style="border-top-color: {{ col.stage.color }};">
+        <div class="column-header">
+            <span>{{ col.stage.name }}</span>
+            <span class="column-count">{{ col.deals|length }}</span>
+        </div>
+
+        <div class="deal-list" data-stage-id="{{ col.stage.id }}">
+            {% for deal in col.deals %}
+            <!-- draggable="false" отключает нативное перетаскивание браузера -->
+            <a href="{% url 'deal_detail' deal.id %}" class="deal-card" data-id="{{ deal.id }}" draggable="false">
+                <div class="deal-index">{{ deal.index }}</div>
+                <div class="deal-title">{{ deal.title }}</div>
+                <div class="deal-company">{{ deal.company.name }}</div>
+                <div class="deal-amount">{{ deal.amount|floatformat:2 }} ₽</div>
+            </a>
+            {% empty %}
+            <div style="color: var(--text-muted); text-align: center; padding: 20px; font-size: 13px;">
+                Пусто
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+{% if unassigned %}
+<div class="unassigned-section">
+    <h3>⚠️ Сделки без этапа ({{ unassigned|length }})</h3>
+    <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+        {% for deal in unassigned %}
+        <a href="{% url 'deal_detail' deal.id %}" class="deal-card" style="width: 220px; margin-bottom: 0;">
+            <div class="deal-index">{{ deal.index }}</div>
+            <div class="deal-title">{{ deal.title }}</div>
+            <div class="deal-company">{{ deal.company.name }}</div>
+        </a>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const lists = document.querySelectorAll('.deal-list');
+
+        lists.forEach(list => {
+            new Sortable(list, {
+                group: 'shared',
+                animation: 150,
+                ghostClass: 'sortable-ghost',
+                draggable: '.deal-card',
+                // filter: 'a',  <--- УДАЛЕНО. Фильтр мешал перетаскиванию.
+
+                onEnd: function (evt) {
+                    const dealId = evt.item.getAttribute('data-id');
+                    const newStageId = evt.to.getAttribute('data-stage-id');
+                    const oldStageId = evt.from.getAttribute('data-stage-id');
+
+                    if (newStageId !== oldStageId) {
+                        fetch('/api/update_stage/', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-CSRFToken': '{{ csrf_token }}'
+                            },
+                            body: JSON.stringify({
+                                'deal_id': dealId,
+                                'stage_id': newStageId
+                            })
+                        })
+                        .then(response => {
+                            if (!response.ok) throw new Error('Network error');
+                            return response.json();
+                        })
+                        .then(data => {
+                            if (data.status !== 'success') {
+                                alert('Ошибка сохранения: ' + (data.message || 'Неизвестно'));
+                                window.location.reload();
+                            } else {
+                                // Перезагружаем страницу, чтобы обновить счётчики и данные
+                                window.location.reload();
+                            }
+                        })
+                        .catch(error => {
+                            console.error('Ошибка:', error);
+                            alert('Ошибка соединения');
+                            window.location.reload();
+                        });
+                    }
+                }
+            });
+        });
+    });
+</script>
+{% endblock %}

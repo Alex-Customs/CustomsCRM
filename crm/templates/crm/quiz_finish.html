@@ -1,0 +1,28 @@
+{% extends 'crm/base.html' %}
+{% block title %}Результаты теста{% endblock %}
+
+{% block content %}
+<div class="panel" style="max-width: 600px; margin: 0 auto; text-align: center;">
+    <h2 style="margin-top: 0;">📊 Результаты теста</h2>
+    
+    <div style="font-size: 60px; font-weight: bold; margin: 20px 0; 
+                color: {% if percent >= 75 %}var(--accent){% elif percent >= 50 %}var(--warning){% else %}var(--danger){% endif %};">
+        {{ percent }}%
+    </div>
+    
+    <h3 style="color: var(--text-main);">Правильных ответов: {{ correct }} из {{ total }}</h3>
+    
+    <div style="background: var(--bg-main); border-radius: 8px; padding: 20px; margin: 30px 0; text-align: left; max-height: 300px; overflow-y: auto;">
+        {% for detail in details %}
+            <div style="padding: 8px 0; border-bottom: 1px solid var(--border-color); font-size: 14px;">
+                <div style="color: var(--text-main); margin-bottom: 4px;">{{ detail.question }}</div>
+                <div style="color: {% if detail.is_correct %}var(--accent){% else %}var(--danger){% endif %};">
+                    {% if detail.is_correct %}✅{% else %}❌{% endif %} {{ detail.answer }}
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+
+    <a href="{% url 'dashboard' %}" class="btn" style="padding: 15px 40px; font-size: 16px; width: 100%;">На главную</a>
+</div>
+{% endblock %}

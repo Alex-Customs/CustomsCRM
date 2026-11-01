@@ -1,0 +1,32 @@
+{% extends 'crm/base.html' %}
+{% block title %}{{ article.title }} — Справочник{% endblock %}
+
+{% block content %}
+<a href="{% url 'reference_list' %}" style="color: var(--accent); text-decoration: none; display: inline-block; margin-bottom: 20px;">← Назад к списку</a>
+
+    <div class="panel">
+        <h2 style="margin-top: 0; border-bottom: 1px solid var(--border-color); padding-bottom: 15px;">{{ article.title }}</h2>
+        
+        <!-- БЛОК ВЫВОДА КАРТИНКИ -->
+    {% if article.image %}
+    <div style="margin-bottom: 20px; text-align: center;">
+        <img src="{{ article.image.url }}" alt="{{ article.title }}" 
+            style="max-width: 100%; border-radius: 8px; border: 1px solid var(--border-color); cursor: pointer;"
+            onclick="openMediaModal('{{ article.image.url }}', 'image')">
+    </div>
+    {% endif %}
+
+    <div style="color: var(--text-main); font-size: 15px; line-height: 1.7; white-space: pre-wrap;">{{ article.content }}</div>
+
+    <!-- БЛОК ВЫВОДА PDF -->
+    {% if article.pdf_file %}
+    <div style="margin-top: 30px; padding-top: 20px; border-top: 1px dashed var(--border-color);">
+        <h4 style="margin-top: 0;">📄 Прикрепленный документ:</h4>
+        <button onclick="openMediaModal('{{ article.pdf_file.url }}', 'pdf')" class="btn" style="background: #2196F3; display: inline-flex; align-items: center; gap: 5px;">
+            📥 Открыть PDF ({{ article.pdf_file.name|slice:"15:" }})
+        </button>
+    </div>
+    {% endif %}
+
+    </div>
+{% endblock %}

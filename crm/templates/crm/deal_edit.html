@@ -1,0 +1,278 @@
+{% extends 'crm/base.html' %}
+
+{% block title %}Редактирование — {{ deal.index }} — Таможенная CRM{% endblock %}
+
+{% block extra_css %}
+<style>
+    .form-container {
+        background: var(--bg-panel);
+        border-radius: 14px; padding: 35px; border: 1px solid var(--border-color);
+        max-width: 620px; margin: 0 auto; box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        animation: slideUp 0.4s ease-out;
+    }
+    @keyframes slideUp {
+        from { opacity: 0; transform: translateY(20px); }
+        to   { opacity: 1; transform: translateY(0); }
+    }
+    h2 { text-align: center; margin-top: 0; margin-bottom: 10px; font-weight: 600; color: var(--text-main); }
+    .deal-index-subtitle {
+        text-align: center; color: var(--accent); font-weight: bold;
+        font-size: 13px; margin-bottom: 28px; letter-spacing: 1px;
+    }
+
+    .form-group {
+        margin-bottom: 22px;
+        animation: fadeIn 0.5s ease both;
+    }
+    .form-group:nth-child(1)  { animation-delay: 0.03s; }
+    .form-group:nth-child(2)  { animation-delay: 0.06s; }
+    .form-group:nth-child(3)  { animation-delay: 0.09s; }
+    .form-group:nth-child(4)  { animation-delay: 0.12s; }
+    .form-group:nth-child(5)  { animation-delay: 0.15s; }
+    .form-group:nth-child(6)  { animation-delay: 0.18s; }
+    .form-group:nth-child(7)  { animation-delay: 0.21s; }
+    @keyframes fadeIn {
+        from { opacity: 0; transform: translateX(-10px); }
+        to   { opacity: 1; transform: translateX(0); }
+    }
+
+    .form-group label {
+        display: block; margin-bottom: 8px;
+        color: var(--text-muted); font-size: 14px; font-weight: 500;
+    }
+    .form-group label .req { color: var(--danger); margin-left: 3px; }
+    .form-group label .hint {
+        color: var(--text-muted); font-weight: normal; font-size: 12px; margin-left: 6px; opacity: 0.7;
+    }
+
+    .form-input, .form-select {
+        width: 100%;
+        background-color: var(--bg-main);
+        border: 1px solid var(--border-color);
+        color: var(--text-main);
+        padding: 13px 15px 13px 42px;
+        border-radius: 8px;
+        box-sizing: border-box;
+        font-family: inherit;
+        font-size: 15px;
+        transition: all 0.25s;
+        background-repeat: no-repeat;
+        background-position: 14px center;
+        background-size: 18px;
+    }
+    .form-select { appearance: none; -webkit-appearance: none; cursor: pointer; }
+    .form-input:focus, .form-select:focus {
+        outline: none; border-color: var(--accent);
+        box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.15);
+        background-color: var(--bg-panel);
+    }
+    .form-input:hover, .form-select:hover { border-color: var(--border-color); filter: brightness(0.95); }
+
+    /* Иконки */
+    .field-title       { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='%238888a0' viewBox='0 0 24 24'%3E%3Cpath d='M3 17h18v2H3zM4 4h16v2H4zm0 4h16v2H4zm0 4h10v2H4z'/%3E%3C/svg%3E"); }
+    .field-company     { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='%238888a0' viewBox='0 0 24 24'%3E%3Cpath d='M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10z'/%3E%3C/svg%3E"); }
+    .field-work        { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='%238888a0' viewBox='0 0 24 24'%3E%3Cpath d='M20 6h-4V4c0-1.1-.9-2-2-2h-4c-1.1 0-2 .9-2 2v2H4c-1.1 0-2 .9-2 2v11c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zM10 4h4v2h-4V4z'/%3E%3C/svg%3E"); }
+    
+    /* Убрали .field-amount, чтобы не было доллара */
+    
+    .field-responsible { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='%238888a0' viewBox='0 0 24 24'%3E%3Cpath d='M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z'/%3E%3C/svg%3E"); }
+    .field-stage       { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='%238888a0' viewBox='0 0 24 24'%3E%3Cpath d='M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z'/%3E%3C/svg%3E"); }
+    .field-dt          { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='%238888a0' viewBox='0 0 24 24'%3E%3Cpath d='M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z'/%3E%3C/svg%3E"); }
+
+    .field-errors {
+        color: var(--danger); font-size: 12px; margin-top: 6px;
+        padding-left: 4px; list-style: none;
+    }
+    .field-errors li { margin-bottom: 2px; }
+    .form-input.error, .form-select.error {
+        border-color: var(--danger);
+        box-shadow: 0 0 0 3px rgba(255, 107, 107, 0.15);
+    }
+
+    /* Кнопки */
+    .btn-row { display: flex; gap: 12px; margin-top: 28px; }
+    .btn-submit {
+        flex: 1;
+        background: var(--accent);
+        color: white; border: none; padding: 15px; border-radius: 8px;
+        cursor: pointer; font-size: 16px; font-weight: bold;
+        transition: all 0.25s;
+        box-shadow: 0 4px 15px rgba(76, 175, 80, 0.3);
+        display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn-submit:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(76, 175, 80, 0.45);
+        filter: brightness(1.1);
+    }
+    .btn-submit:disabled { opacity: 0.7; cursor: wait; transform: none; }
+
+    .btn-cancel {
+        flex: 0 0 auto; padding: 15px 22px; border-radius: 8px; text-decoration: none;
+        background-color: var(--bg-hover); color: var(--text-main); font-weight: bold;
+        transition: all 0.2s; display: flex; align-items: center; justify-content: center;
+    }
+    .btn-cancel:hover { background-color: var(--border-color); }
+
+    /* Инфо-блок «что было» */
+    .diff-info {
+        background: rgba(33, 150, 243, 0.08);
+        border: 1px solid rgba(33, 150, 243, 0.3);
+        color: #2196F3; padding: 10px 14px; border-radius: 8px;
+        font-size: 13px; margin-bottom: 22px;
+    }
+    .diff-info b { color: var(--text-main); }
+</style>
+{% endblock %}
+
+{% block content %}
+<a href="{% url 'deal_detail' deal.id %}" class="btn-back" style="display: inline-block; margin-bottom: 20px; color: var(--accent); text-decoration: none;">← Назад к сделке</a>
+
+<div class="form-container">
+    <h2>✏️ Редактирование сделки</h2>
+    <div class="deal-index-subtitle">Индекс: {{ deal.index }}</div>
+
+    <div class="diff-info">
+        Изменения сохраняются сразу. Индекс сделки <b>{{ deal.index }}</b> не меняется —
+        он присвоен навсегда, чтобы документы в папке <b>media/deals/{{ deal.index }}/</b> не «потерялись».
+    </div>
+
+    <form method="POST" id="dealEditForm" novalidate>
+        {% csrf_token %}
+
+        <div class="form-group">
+            <label for="{{ form.title.id_for_label }}">
+                {{ form.title.label }}<span class="req">*</span>
+            </label>
+            {{ form.title }}
+            {% if form.title.errors %}
+                <ul class="field-errors">{% for e in form.title.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+            {% endif %}
+        </div>
+
+        <div class="form-group">
+            <label for="{{ form.company.id_for_label }}">
+                {{ form.company.label }}<span class="req">*</span>
+            </label>
+            {{ form.company }}
+            {% if form.company.errors %}
+                <ul class="field-errors">{% for e in form.company.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+            {% endif %}
+        </div>
+
+        <div class="form-group">
+            <label for="{{ form.work_type.id_for_label }}">
+                {{ form.work_type.label }}<span class="req">*</span>
+            </label>
+            {{ form.work_type }}
+            {% if form.work_type.errors %}
+                <ul class="field-errors">{% for e in form.work_type.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+            {% endif %}
+        </div>
+
+        <!-- ИЗМЕНЕНО: Поле суммы со значком рубля -->
+        <div class="form-group">
+            <label for="{{ form.amount.id_for_label }}">{{ form.amount.label }}</label>
+            <div style="position: relative; display: flex; align-items: center;">
+                <span style="position: absolute; left: 15px; color: var(--text-muted); font-weight: bold; z-index: 2;">₽</span>
+                <div style="flex: 1;">
+                    {{ form.amount }}
+                </div>
+            </div>
+            {% if form.amount.errors %}
+                <ul class="field-errors">{% for e in form.amount.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+            {% endif %}
+        </div>
+
+        <div class="form-group">
+            <label for="{{ form.responsible.id_for_label }}">{{ form.responsible.label }}</label>
+            {{ form.responsible }}
+            {% if form.responsible.errors %}
+                <ul class="field-errors">{% for e in form.responsible.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+            {% endif %}
+        </div>
+
+        <div class="form-group">
+            <label for="{{ form.stage_ref.id_for_label }}">
+                {{ form.stage_ref.label }}
+                <span class="hint">(изменение этапа фиксируется в воронке)</span>
+            </label>
+            {{ form.stage_ref }}
+            {% if form.stage_ref.errors %}
+                <ul class="field-errors">{% for e in form.stage_ref.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+            {% endif %}
+        </div>
+
+        <div class="form-group">
+            <label for="{{ form.dt_number.id_for_label }}">
+                {{ form.dt_number.label }}
+                <span class="hint">(заполняется при выпуске)</span>
+            </label>
+            {{ form.dt_number }}
+            {% if form.dt_number.errors %}
+                <ul class="field-errors">{% for e in form.dt_number.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+            {% endif %}
+        </div>
+
+        <div class="btn-row">
+            <button type="submit" class="btn-submit" id="submitBtn">
+                <span>💾</span> Сохранить изменения
+            </button>
+            <a href="{% url 'deal_detail' deal.id %}" class="btn-cancel">Отмена</a>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        // Иконки (убрали field-amount из списка)
+        const iconMap = {
+            'id_title':       'field-title',
+            'id_company':     'field-company',
+            'id_work_type':   'field-work',
+            'id_responsible': 'field-responsible',
+            'id_stage':       'field-stage',
+            'id_dt_number':   'field-dt',
+        };
+        for (const [id, cls] of Object.entries(iconMap)) {
+            const el = document.getElementById(id);
+            if (!el) continue;
+            el.classList.add('form-input');
+            el.classList.add(cls);
+            if (el.tagName === 'SELECT') el.classList.add('form-select');
+        }
+
+        // Костыль для поля ввода суммы: добавляем класс и отступ слева
+        const amountInput = document.getElementById('id_amount');
+        if (amountInput) {
+            amountInput.classList.add('form-input');
+            // Добавляем отступ слева, чтобы текст не налезал на значок рубля
+            amountInput.style.paddingLeft = '35px'; 
+        }
+
+        // Подсветка ошибок
+        document.querySelectorAll('.field-errors').forEach(errList => {
+            const group = errList.closest('.form-group');
+            const input = group.querySelector('.form-input, .form-select');
+            if (input) {
+                input.classList.add('error');
+                input.setAttribute('aria-invalid', 'true');
+            }
+        });
+
+        // Снимаем подсветку при вводе
+        document.getElementById('dealEditForm').addEventListener('input', (e) => {
+            if (e.target.classList.contains('error')) e.target.classList.remove('error');
+        });
+
+        // Блокировка кнопки при отправке
+        document.getElementById('dealEditForm').addEventListener('submit', () => {
+            const btn = document.getElementById('submitBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<span>⏳</span> Сохраняем...';
+        });
+    });
+</script>
+{% endblock %}

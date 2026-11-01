@@ -1,0 +1,299 @@
+{% extends 'crm/base.html' %}
+
+{% block title %}
+    {% if company %}Редактирование компании{% else %}Новая компания{% endif %} — Таможенная CRM
+{% endblock %}
+
+{% block extra_css %}
+<style>
+    .form-container {
+        background-color: var(--bg-panel);
+        border-radius: 10px;
+        padding: 30px;
+        border: 1px solid var(--border-color);
+        max-width: 700px;
+        margin: 0 auto;
+    }
+    h2 { text-align: center; margin-top: 0; margin-bottom: 30px; color: var(--text-main); }
+
+    .form-group { margin-bottom: 20px; }
+    .form-group label { display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 14px; }
+    
+    .form-input {
+        width: 100%;
+        background-color: var(--bg-main);
+        border: 1px solid var(--border-color);
+        color: var(--text-main);
+        padding: 12px;
+        border-radius: 6px;
+        box-sizing: border-box;
+        font-family: inherit;
+        font-size: 15px;
+        transition: border-color 0.2s;
+    }
+    .form-input:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.15);
+    }
+    
+    .form-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 15px;
+    }
+    @media (max-width: 600px) {
+        .form-grid { grid-template-columns: 1fr; }
+    }
+    .form-group.full { grid-column: 1 / -1; }
+
+    .section-title {
+        color: var(--accent); font-size: 13px; text-transform: uppercase;
+        letter-spacing: 1px; margin: 25px 0 15px; padding-bottom: 8px;
+        border-bottom: 1px solid var(--border-color); font-weight: bold;
+    }
+
+    .btn-submit {
+        width: 100%;
+        background-color: var(--accent);
+        color: white;
+        border: none;
+        padding: 15px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 16px;
+        font-weight: bold;
+        margin-top: 20px;
+        transition: filter 0.2s;
+    }
+    .btn-submit:hover { filter: brightness(1.1); }
+    
+    .btn-fetch {
+        background-color: #2196F3;
+        color: white;
+        border: none;
+        padding: 12px 15px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-weight: bold;
+        width: 100%;
+        margin-bottom: 20px;
+        transition: background 0.2s;
+    }
+    .btn-fetch:hover { background-color: #1976D2; }
+    .btn-fetch:disabled { background-color: #555; cursor: wait; }
+    
+    .btn-back {
+        display: inline-block;
+        margin-bottom: 20px;
+        color: var(--accent);
+        text-decoration: none;
+        transition: transform 0.2s;
+    }
+    .btn-back:hover { text-decoration: underline; transform: translateX(-3px); }
+
+    .errorlist {
+        color: var(--danger);
+        font-size: 12px;
+        margin-top: 5px;
+        padding-left: 20px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<a href="{% if company %}{% url 'company_detail' company.id %}{% else %}{% url 'deal_create' %}{% endif %}" class="btn-back">
+    ← Назад
+</a>
+
+<div class="form-container">
+    <h2>🏢 {% if company %}Редактирование компании{% else %}Зарегистрировать компанию{% endif %}</h2>
+    
+    <form method="POST" id="companyForm">
+        {% csrf_token %}
+        
+        <!-- Быстрая подстановка по ИНН -->
+        <div class="form-group">
+            <label>Введите ИНН (10 или 12 цифр):</label>
+            <input type="text" id="innInput" name="inn" class="form-input" 
+                   placeholder="7707083893" value="{{ form.inn.value|default:'' }}">
+        </div>
+        
+        <button type="button" class="btn-fetch" onclick="fetchFromDadata()" id="fetch-btn">
+            🔍 Заполнить по ИНН из ФНС
+        </button>
+
+        <!-- Основные данные -->
+        <div class="section-title">Реквизиты</div>
+        <div class="form-group full">
+            <label>Название компании (полное) *</label>
+            {{ form.name }}
+            {{ form.name.errors }}
+        </div>
+        <div class="form-group full">
+            <label>Сокращенное название</label>
+            {{ form.short_name }}
+            {{ form.short_name.errors }}
+        </div>
+
+        <div class="form-grid">
+            <div class="form-group">
+                <label>КПП</label>
+                {{ form.kpp }}
+                {{ form.kpp.errors }}
+            </div>
+            <div class="form-group">
+                <label>ОГРН</label>
+                {{ form.ogrn }}
+                {{ form.ogrn.errors }}
+            </div>
+        </div>
+
+        <div class="form-group full">
+            <label>Юридический адрес</label>
+            {{ form.legal_address }}
+            {{ form.legal_address.errors }}
+        </div>
+
+        <div class="section-title">Контакты</div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label>Email</label>
+                {{ form.email }}
+                {{ form.email.errors }}
+            </div>
+            <div class="form-group">
+                <label>Телефон</label>
+                {{ form.phone }}
+                {{ form.phone.errors }}
+            </div>
+        </div>
+        <div class="form-group">
+            <label>Сайт</label>
+            {{ form.website }}
+            {{ form.website.errors }}
+        </div>
+
+        <div class="section-title">Банковские реквизиты</div>
+        <div class="form-group full">
+            <label>Название банка</label>
+            {{ form.bank_name }}
+            {{ form.bank_name.errors }}
+        </div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label>Расчетный счет</label>
+                {{ form.bank_account }}
+                {{ form.bank_account.errors }}
+            </div>
+            <div class="form-group">
+                <label>Корреспондентский счет</label>
+                {{ form.bank_corr }}
+                {{ form.bank_corr.errors }}
+            </div>
+        </div>
+        <div class="form-group">
+            <label>БИК</label>
+            {{ form.bank_bik }}
+            {{ form.bank_bik.errors }}
+        </div>
+
+        <div class="section-title">ЭДО и подписант</div>
+        <div class="form-group full">
+            <label>ЭДО (Диадок, СБИС и т.д.)</label>
+            {{ form.edo }}
+            {{ form.edo.errors }}
+        </div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label>Уполномоченное лицо (ФИО полностью)</label>
+                {{ form.authorized_person }}
+                {{ form.authorized_person.errors }}
+            </div>
+            <div class="form-group">
+                <label>Инициалы и фамилия (для договора)</label>
+                {{ form.authorized_person_initials }}
+                {{ form.authorized_person_initials.errors }}
+            </div>
+        </div>
+        <div class="form-group full">
+            <label>Должность уполномоченного лица</label>
+            {{ form.authorized_position }}
+            {{ form.authorized_position.errors }}
+        </div>
+
+        <div class="section-title">Заметки</div>
+        <div class="form-group full">
+            <label>Пояснения для декларантов</label>
+            {{ form.notes_for_declarants }}
+            {{ form.notes_for_declarants.errors }}
+        </div>
+        <div class="form-group full">
+            <label>Пояснения для руководства</label>
+            {{ form.notes_for_management }}
+            {{ form.notes_for_management.errors }}
+        </div>
+
+        <button type="submit" class="btn-submit">
+            💾 {% if company %}Сохранить изменения{% else %}Сохранить компанию и перейти к сделке{% endif %}
+        </button>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.querySelectorAll('#companyForm input, #companyForm select, #companyForm textarea').forEach(el => {
+        if (!el.classList.contains('btn-fetch')) {
+            el.classList.add('form-input');
+        }
+    });
+    document.querySelectorAll('#companyForm textarea').forEach(el => {
+        el.rows = 3;
+    });
+
+    async function fetchFromDadata() {
+        const inn = document.getElementById('innInput').value.trim();
+        if (!inn) {
+            alert('Введите ИНН');
+            return;
+        }
+
+        const button = document.getElementById('fetch-btn');
+        const originalText = button.innerText;
+        button.innerText = "⏳ Загрузка...";
+        button.disabled = true;
+
+        try {
+            const response = await fetch(`/api/company/dadata/?inn=${inn}`);
+            const data = await response.json();
+
+            if (data.success) {
+                const setVal = (name, val) => {
+                    const el = document.querySelector(`[name="${name}"]`);
+                    if (el) el.value = val || '';
+                };
+                setVal('name', data.name);
+                setVal('kpp',  data.kpp);
+                setVal('ogrn', data.ogrn);
+
+                button.innerText = "✅ Данные загружены";
+                button.style.background = "var(--accent)";
+                setTimeout(() => {
+                    button.innerText = originalText;
+                    button.style.background = "";
+                    button.disabled = false;
+                }, 2000);
+            } else {
+                alert('Компания не найдена или ошибка API.');
+                button.innerText = originalText;
+                button.disabled = false;
+            }
+        } catch (error) {
+            alert('Ошибка соединения с сервером.');
+            button.innerText = originalText;
+            button.disabled = false;
+        }
+    }
+</script>
+{% endblock %}

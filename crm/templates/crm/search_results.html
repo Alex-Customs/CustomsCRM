@@ -1,0 +1,71 @@
+{% extends 'crm/base.html' %}
+{% block title %}Результаты поиска{% endblock %}
+
+{% block content %}
+<h2>Результаты поиска по запросу: «{{ query }}»</h2>
+
+{% if not query %}
+    <p style="color: var(--text-muted);">Введите что-нибудь в строку поиска.</p>
+{% else %}
+    <div style="display: grid; gap: 30px; margin-top: 20px;">
+        
+        <!-- РЕЗУЛЬТАТЫ ПО СДЕЛКАМ -->
+        {% if results.deals %}
+        <div class="panel" style="border-left: 4px solid #2196F3;">
+            <h3 style="color: #2196F3; margin-top: 0;">📁 Сделки ({{ results.deals|length }})</h3>
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+                {% for deal in results.deals %}
+                <a href="{% url 'deal_detail' deal.id %}" style="display: block; padding: 10px; background: var(--bg-main); border-radius: 6px; text-decoration: none; color: var(--text-main); border: 1px solid var(--border-color);">
+                    <div style="font-weight: bold; color: var(--accent);">{{ deal.index }}</div>
+                    <div>{{ deal.title }}</div>
+                    <div style="font-size: 12px; color: var(--text-muted);">Клиент: {{ deal.company.name }} | Ответственный: {{ deal.responsible.get_full_name|default:deal.responsible.username }}</div>
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- РЕЗУЛЬТАТЫ ПО СПРАВОЧНИКУ -->
+        {% if results.articles %}
+        <div class="panel" style="border-left: 4px solid #4CAF50;">
+            <h3 style="color: #4CAF50; margin-top: 0;">📚 Справочник ({{ results.articles|length }})</h3>
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+                {% for art in results.articles %}
+                <a href="{% url 'reference_detail' art.id %}" style="display: block; padding: 10px; background: var(--bg-main); border-radius: 6px; text-decoration: none; color: var(--text-main); border: 1px solid var(--border-color);">
+                    <div style="font-weight: bold;">{{ art.title }}</div>
+                    <div style="font-size: 13px; color: var(--text-muted); margin-top: 5px;">{{ art.content|striptags|truncatechars:100 }}</div>
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- РЕЗУЛЬТАТЫ ПО ТЕСТАМ -->
+        {% if results.quiz %}
+        <div class="panel" style="border-left: 4px solid #FF9800;">
+            <h3 style="color: #FF9800; margin-top: 0;">📊 Вопросы тестов ({{ results.quiz|length }})</h3>
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+                {% for q in results.quiz %}
+                <div style="padding: 10px; background: var(--bg-main); border-radius: 6px; border: 1px solid var(--border-color);">
+                    <div style="font-weight: bold;">{{ q.title }}</div>
+                    {% if q.explanation %}
+                    <div style="font-size: 13px; color: var(--text-muted); margin-top: 5px;">{{ q.explanation|truncatechars:100 }}</div>
+                    {% endif %}
+                    <!-- Кнопка "Пройти тест" можно добавить сюда, если нужно -->
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- ЕСЛИ НИЧЕГО НЕ НАЙДЕНО -->
+        {% if not results.deals and not results.articles and not results.quiz %}
+        <div class="panel" style="text-align: center; padding: 40px;">
+            <h3 style="color: var(--text-muted);">Ничего не найдено 😕</h3>
+            <p style="color: var(--text-muted);">Попробуйте изменить запрос или введите другой номер/название.</p>
+        </div>
+        {% endif %}
+
+    </div>
+{% endif %}
+{% endblock %}

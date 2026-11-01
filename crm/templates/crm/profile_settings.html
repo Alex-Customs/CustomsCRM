@@ -1,0 +1,522 @@
+{% extends 'crm/base.html' %}
+
+{% block title %}Профиль — Таможенная CRM{% endblock %}
+
+{% block extra_css %}
+<style>
+    .form-container {
+        background: var(--bg-panel);
+        border-radius: 14px;
+        padding: 35px;
+        border: 1px solid var(--border-color);
+        max-width: 600px;
+        margin: 0 auto;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        animation: slideUp 0.4s ease-out;
+        position: relative;
+    }
+    @keyframes slideUp {
+        from { opacity: 0; transform: translateY(20px); }
+        to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .btn-close {
+        position: absolute; top: 15px; right: 20px;
+        font-size: 24px; color: var(--text-muted);
+        text-decoration: none; transition: color 0.2s;
+    }
+    .btn-close:hover { color: var(--danger); }
+
+    h2 { margin-top: 0; margin-bottom: 25px; color: var(--text-main); }
+
+    .form-group { margin-bottom: 20px; }
+    .form-group label { display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 14px; }
+
+    .form-input {
+        width: 100%;
+        background-color: var(--bg-main);
+        border: 1px solid var(--border-color);
+        color: var(--text-main);
+        padding: 12px 15px;
+        border-radius: 8px;
+        box-sizing: border-box;
+        font-family: inherit;
+        font-size: 15px;
+        transition: all 0.25s;
+    }
+    .form-input:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.15);
+    }
+
+    input[type="color"].form-input {
+        padding: 0 4px;
+        width: 60px;
+        height: 42px;
+        cursor: pointer;
+        background-color: transparent;
+        border: 1px solid var(--border-color);
+    }
+
+    input[type="file"].form-input {
+        padding: 10px;
+        cursor: pointer;
+    }
+
+    /* Ползунок прозрачности */
+    input[type="range"] {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 8px;
+        border-radius: 4px;
+        background: var(--border-color);
+        outline: none;
+        cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 22px; height: 22px;
+        border-radius: 50%;
+        background: var(--accent);
+        cursor: pointer;
+        border: 2px solid var(--bg-panel);
+        box-shadow: 0 0 6px rgba(0,0,0,0.4);
+        transition: transform 0.15s;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+    input[type="range"]::-moz-range-thumb {
+        width: 20px; height: 20px;
+        border-radius: 50%;
+        background: var(--accent);
+        cursor: pointer;
+        border: 2px solid var(--bg-panel);
+    }
+
+    .btn-submit {
+        width: 100%;
+        background: var(--accent);
+        color: white;
+        border: none;
+        padding: 15px;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 16px;
+        font-weight: bold;
+        transition: all 0.25s;
+        box-shadow: 0 4px 15px rgba(76, 175, 80, 0.3);
+        margin-top: 20px;
+    }
+    .btn-submit:hover {
+        filter: brightness(1.1);
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(76, 175, 80, 0.45);
+    }
+
+    hr.divider {
+        border: 0;
+        border-top: 1px solid var(--border-color);
+        margin: 25px 0;
+    }
+
+    .theme-hint {
+        display: inline-block;
+        margin-top: 6px;
+        font-size: 12px;
+        color: var(--text-muted);
+        background: var(--bg-main);
+        padding: 4px 10px;
+        border-radius: 4px;
+        border: 1px solid var(--border-color);
+    }
+
+    .section-title {
+        color: var(--accent); font-size: 13px; text-transform: uppercase;
+        letter-spacing: 1px; margin: 25px 0 15px; padding-bottom: 8px;
+        border-bottom: 1px solid var(--border-color); font-weight: bold;
+    }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+    @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
+    .form-group.full { grid-column: 1 / -1; }
+
+    /* --- Стили для блока раскладки ДТ --- */
+    .layout-preset-box {
+        background: var(--bg-main);
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        padding: 15px;
+        margin-bottom: 15px;
+    }
+    .layout-preset-box .preset-label {
+        font-size: 12px;
+        color: var(--text-muted);
+        margin-bottom: 5px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+    .layout-preset-box .preset-value {
+        font-size: 16px;
+        font-weight: bold;
+        color: var(--accent);
+        margin-bottom: 10px;
+    }
+    .layout-preset-box .global-hint {
+        font-size: 12px;
+        color: var(--warning);
+        background: rgba(255, 152, 0, 0.1);
+        padding: 6px 10px;
+        border-radius: 4px;
+        border-left: 2px solid var(--warning);
+        margin-top: 10px;
+    }
+    .btn-layout-settings {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: #2196F3;
+        color: #fff;
+        padding: 10px 18px;
+        border-radius: 8px;
+        text-decoration: none;
+        font-weight: bold;
+        font-size: 14px;
+        transition: all 0.2s;
+        box-shadow: 0 4px 12px rgba(33, 150, 243, 0.3);
+        border: none;
+        cursor: pointer;
+    }
+    .btn-layout-settings:hover {
+        filter: brightness(1.1);
+        transform: translateY(-1px);
+        box-shadow: 0 6px 16px rgba(33, 150, 243, 0.45);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="form-container">
+    <a href="{% url 'dashboard' %}" class="btn-close" title="Закрыть и вернуться">✖</a>
+
+    <h2>⚙️ Настройки профиля</h2>
+
+    <!-- ОСНОВНАЯ ФОРМА ПРОФИЛЯ -->
+    <form method="POST" enctype="multipart/form-data" id="profileForm">
+        {% csrf_token %}
+
+        <!-- БЛОК ВЫВОДА ОШИБОК -->
+        {% if form.errors %}
+        <div style="background: rgba(255, 107, 107, 0.1); border: 1px solid var(--danger); color: var(--danger); padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+            <b>Пожалуйста, исправьте следующие ошибки:</b>
+            <ul style="margin-bottom: 0; margin-top: 10px;">
+            {% for field in form %}
+                {% if field.errors %}
+                    <li>{{ field.label }}: {{ field.errors|striptags }}</li>
+                {% endif %}
+            {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+
+        <!-- ================= АВАТАР ================= -->
+        <div class="form-group">
+            <label style="font-weight: bold; margin-bottom: 10px; display: block;">Аватар</label>
+
+            {% if user.profile.avatar %}
+                <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 15px; background: var(--bg-main); padding: 10px; border-radius: 8px; border: 1px solid var(--border-color);">
+                    <img src="{{ user.profile.avatar.url }}" style="width: 80px; height: 80px; border-radius: 50%; object-fit: cover; border: 2px solid var(--accent);">
+                    <div>
+                        <div style="font-size: 13px; color: var(--text-muted); margin-bottom: 5px;">Текущий аватар</div>
+                        <label style="font-size: 13px; color: var(--danger); cursor: pointer; display: flex; align-items: center; gap: 5px;">
+                            {{ form.avatar.clear }} Удалить
+                        </label>
+                    </div>
+                </div>
+            {% endif %}
+
+            <input type="file" name="avatar" id="id_avatar" class="form-input" accept="image/*">
+            {% if form.avatar.errors %}
+                <div style="color: var(--danger); font-size: 12px; margin-top: 5px;">{{ form.avatar.errors }}</div>
+            {% endif %}
+        </div>
+
+        <!-- ================= ИМЯ И ФАМИЛИЯ ================= -->
+        <div style="display: flex; gap: 15px; margin-bottom: 20px;">
+            <div style="flex: 1;">
+                <label style="display:block; margin-bottom:5px; color:var(--text-muted); font-size: 14px;">Имя</label>
+                {{ form.first_name }}
+            </div>
+            <div style="flex: 1;">
+                <label style="display:block; margin-bottom:5px; color:var(--text-muted); font-size: 14px;">Фамилия</label>
+                {{ form.last_name }}
+            </div>
+        </div>
+
+        <!-- ================= ТЕЛЕФОН ================= -->
+        <div class="form-group">
+            <label>Телефон</label>
+            {{ form.phone }}
+        </div>
+
+        <hr class="divider">
+        <h3 style="color: var(--text-main); margin-bottom: 20px;">👤 Личные данные</h3>
+
+        <div class="form-grid">
+            <div class="form-group">
+                <label>Дата рождения</label>
+                {{ form.birth_date }}
+                {% if form.birth_date.errors %}
+                    <div style="color: var(--danger); font-size: 12px; margin-top: 5px;">{{ form.birth_date.errors }}</div>
+                {% endif %}
+            </div>
+            <div class="form-group">
+                <label>Табельный номер</label>
+                {{ form.personnel_number }}
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>Дата приема на работу</label>
+            {{ form.hire_date }}
+            {% if form.hire_date.errors %}
+                <div style="color: var(--danger); font-size: 12px; margin-top: 5px;">{{ form.hire_date.errors }}</div>
+            {% endif %}
+        </div>
+
+        <div class="section-title">Образование</div>
+        <div class="form-group full">
+            <label>Институт / Университет</label>
+            {{ form.education_institution }}
+        </div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label>Факультет</label>
+                {{ form.education_faculty }}
+            </div>
+            <div class="form-group">
+                <label>Год окончания</label>
+                {{ form.education_year }}
+            </div>
+        </div>
+
+        <!-- ================= ДЕТИ (ВЫВОД СПИСКА) ================= -->
+        <div class="section-title">Дети (для поздравлений)</div>
+        <div style="background: var(--bg-main); padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+            {% for child in my_children %}
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed var(--border-color);">
+                    <div>
+                        <b>{{ child.name }}</b> — {{ child.birth_date|date:"d.m.Y" }}
+                    </div>
+                    <a href="{% url 'delete_child' child.id %}" style="color: var(--danger); text-decoration: none; font-size: 18px;" onclick="return confirm('Удалить запись?')">✖</a>
+                </div>
+            {% empty %}
+                <p style="color: var(--text-muted); font-size: 14px;">Нет добавленных детей.</p>
+            {% endfor %}
+        </div>
+
+        <hr class="divider">
+        <h3 style="color: var(--text-main); margin-bottom: 20px;">📁 Мои работы (сделки)</h3>
+        
+        <div style="background: var(--bg-main); padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+            {% for deal in my_deals %}
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed var(--border-color);">
+                    <div>
+                        <a href="{% url 'deal_detail' deal.id %}" style="color: var(--accent); font-weight: bold; text-decoration: none;">
+                            {{ deal.index }}
+                        </a>
+                        <span style="color: var(--text-main);">{{ deal.title }}</span>
+                        <div style="font-size: 12px; color: var(--text-muted);">Клиент: {{ deal.company.name }}</div>
+                    </div>
+                    <div style="text-align: right;">
+                        <div style="font-weight: bold; color: var(--text-main);">{{ deal.amount|floatformat:2 }} ₽</div>
+                        <div style="font-size: 12px; color: {% if deal.is_paid %}var(--accent){% else %}var(--danger){% endif %};">
+                            {% if deal.is_paid %}✅ Оплачено{% else %}❌ Не оплачено{% endif %}
+                        </div>
+                    </div>
+                </div>
+            {% empty %}
+                <p style="color: var(--text-muted); font-size: 14px;">Вы еще не участвовали в сделках.</p>
+            {% endfor %}
+        </div>
+
+        <hr class="divider">
+        <h3 style="color: var(--text-main); margin-bottom: 20px;">🎨 Интерфейс</h3>
+
+        <!-- ================= ТЕМА ================= -->
+        <div class="form-group">
+            <label>Тема оформления</label>
+            {{ form.theme }}
+            <span class="theme-hint">
+                🌗 Тёмная · ☀️ Светлая · ⛵ Санторини · 🏛 Бухара · 🌸 Весенняя · ✨ Дубаи
+            </span>
+        </div>
+
+        <hr class="divider">
+        <h3 style="color: var(--text-main); margin-bottom: 20px;">🌸 Декор сайдбара</h3>
+
+        <div class="form-group">
+            <label>Картинка-паттерн (PNG с прозрачностью)</label>
+            
+            {% if user.profile.sidebar_deco_image %}
+                <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 15px; background: var(--bg-main); padding: 10px; border-radius: 8px; border: 1px solid var(--border-color);">
+                    <img src="{{ user.profile.sidebar_deco_image.url }}" 
+                         style="height: 60px; width: 60px; border-radius: 6px; object-fit: cover; border: 1px solid var(--border-color); background: #fff;">
+                    <div>
+                        <div style="font-size: 13px; color: var(--text-muted); margin-bottom: 5px;">Текущий декор</div>
+                        <label style="font-size: 13px; color: var(--danger); cursor: pointer; display: flex; align-items: center; gap: 5px;">
+                            {{ form.sidebar_deco_image.clear }} Удалить
+                        </label>
+                    </div>
+                </div>
+            {% endif %}
+            
+            <input type="file" name="sidebar_deco_image" id="id_sidebar_deco_image" class="form-input" accept="image/png,image/webp">
+            <span class="theme-hint">
+                Загрузите PNG с прозрачным фоном. Пример: цветы, снежинки, листья. 
+                Админ может подготовить тематические наборы (Новый год, 8 марта и т.д.).
+            </span>
+        </div>
+
+        <div class="form-grid">
+            <div class="form-group">
+                <label>{{ form.sidebar_deco_size.label }}</label>
+                {{ form.sidebar_deco_size }}
+                <span class="theme-hint">Чем больше — тем крупнее узор и реже повторяется</span>
+            </div>
+            <div class="form-group">
+                <label>{{ form.sidebar_deco_opacity.label }}</label>
+                <div style="display: flex; align-items: center; gap: 15px;">
+                    {{ form.sidebar_deco_opacity }}
+                    <span id="decoOpacityValue" style="font-weight: bold; color: var(--accent);">{{ user.profile.sidebar_deco_opacity|default:0.15 }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= ЦВЕТ АКЦЕНТА ================= -->
+        <div class="form-group">
+            <label>Цвет акцента</label>
+            <div style="display:flex; align-items:center; gap:10px;">
+                {{ form.accent_color }}
+                <span style="color: var(--text-muted); font-size: 13px;">Выберите цвет кнопок и ссылок</span>
+            </div>
+        </div>
+
+        <!-- ================= ФОНОВЫЙ РИСУНОК ================= -->
+        <div class="form-group">
+            <label style="font-weight: bold; margin-bottom: 10px; display: block;">Фоновый рисунок</label>
+
+            {% if user.profile.bg_image %}
+                <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 15px; background: var(--bg-main); padding: 10px; border-radius: 8px; border: 1px solid var(--border-color);">
+                    <img src="{{ user.profile.bg_image.url }}" style="height: 50px; width: 100px; border-radius: 6px; object-fit: cover; border: 1px solid var(--border-color);">
+                    <div>
+                        <div style="font-size: 13px; color: var(--text-muted); margin-bottom: 5px;">Текущий фон</div>
+                        <label style="font-size: 13px; color: var(--danger); cursor: pointer; display: flex; align-items: center; gap: 5px;">
+                            {{ form.bg_image.clear }} Удалить
+                        </label>
+                    </div>
+                </div>
+            {% endif %}
+
+            <input type="file" name="bg_image" id="id_bg_image" class="form-input" accept="image/*">
+            {% if form.bg_image.errors %}
+                <div style="color: var(--danger); font-size: 12px; margin-top: 5px;">{{ form.bg_image.errors }}</div>
+            {% endif %}
+        </div>
+
+        <!-- ================= ПРОЗРАЧНОСТЬ ФОНА ================= -->
+        <div class="form-group" style="margin-top: 20px;">
+            <label>Прозрачность фона</label>
+            <div style="display: flex; align-items: center; gap: 15px;">
+                <input type="range" name="bg_opacity" id="id_bg_opacity"
+                       min="0" max="1" step="0.05"
+                       value="{{ user.profile.bg_opacity|default:0.2 }}"
+                       style="flex: 1;">
+                <span id="opacityValue" style="min-width: 45px; text-align: right; font-weight: bold; color: var(--accent);">
+                    {{ user.profile.bg_opacity|default:0.2 }}
+                </span>
+            </div>
+            <span class="theme-hint" style="margin-top: 6px;">
+                0 = фон виден полностью · 1 = фон скрыт
+            </span>
+        </div>
+
+        <hr class="divider">
+        <h3 style="color: var(--text-main); margin-bottom: 20px;">📐 Раскладка декларации (ДТ)</h3>
+
+        <!-- ================= ПРЕСЕТ РАСКЛАДКИ ДТ ================= -->
+        <div class="layout-preset-box">
+            <div class="preset-label">Текущий пресет</div>
+            <div class="preset-value">
+                {% if user.profile.declaration_layout_preset == 'ved' %}
+                    📋 ВЭД-декларант (окна)
+                {% elif user.profile.declaration_layout_preset == 'alta' %}
+                    📊 Альта-ГТД (список)
+                {% else %}
+                    🔧 Пользовательская настройка
+                {% endif %}
+            </div>
+            <div class="preset-label">Выберите пресет раскладки</div>
+            {{ form.declaration_layout_preset }}
+            <span class="theme-hint" style="margin-top: 8px;">
+                Пресет определяет, как будут отображаться товары: в отдельных окнах или единым списком.
+            </span>
+            <div class="global-hint">
+                🌐 Глобальный пресет (задан руководителем): <b>{{ global_preset_display }}</b>
+            </div>
+        </div>
+
+        <div style="text-align: center; margin-top: 15px;">
+            <a href="{% url 'declaration_layout_settings' %}" class="btn-layout-settings">
+                📐 Настроить отдельные графы ДТ
+            </a>
+        </div>
+
+        <button type="submit" class="btn-submit" style="margin-top: 25px;">💾 Сохранить настройки</button>
+    </form>
+</div>
+
+<!-- ================= ФОРМА ДОБАВЛЕНИЯ РЕБЕНКА (ВЫНЕСЕНА ИЗ ОСНОВНОЙ) ================= -->
+<div class="form-container" style="margin-top: 20px; max-width: 600px;">
+    <h3 style="color: var(--text-main); margin-bottom: 15px;">👶 Добавить ребенка</h3>
+    <form method="POST" action="{% url 'add_child' %}" style="display: flex; gap: 10px; align-items: flex-end;">
+        {% csrf_token %}
+        <div style="flex-grow: 2;">
+            <input type="text" name="name" class="form-input" placeholder="Имя ребенка" required>
+        </div>
+        <div style="flex-grow: 1;">
+            <input type="date" name="birth_date" class="form-input" required>
+        </div>
+        <button type="submit" class="btn" style="padding: 10px 15px; height: 42px;">Добавить</button>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        document.querySelectorAll('#profileForm input, #profileForm select, #profileForm textarea').forEach(el => {
+            if (el.type !== 'color' && el.type !== 'range' && !el.classList.contains('form-input')) {
+                el.classList.add('form-input');
+            }
+        });
+
+        const slider = document.getElementById('id_bg_opacity');
+        const output = document.getElementById('opacityValue');
+        if (slider && output) {
+            slider.addEventListener('input', () => {
+                output.textContent = parseFloat(slider.value).toFixed(2);
+            });
+        }
+
+        const decoSlider = document.getElementById('id_sidebar_deco_opacity');
+        const decoOutput = document.getElementById('decoOpacityValue');
+        if (decoSlider && decoOutput) {
+            decoSlider.addEventListener('input', () => {
+                decoOutput.textContent = parseFloat(decoSlider.value).toFixed(2);
+            });
+        }
+    });
+</script>
+{% endblock %}

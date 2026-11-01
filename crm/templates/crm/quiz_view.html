@@ -1,0 +1,46 @@
+{% extends 'crm/base.html' %}
+{% block title %}Тестирование — Вопрос {{ current }}{% endblock %}
+
+{% block content %}
+<div class="panel" style="max-width: 800px; margin: 0 auto;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <span style="color: var(--accent); font-weight: bold;">Вопрос {{ current }} из {{ total }}</span>
+        <span style="color: var(--text-muted); font-size: 13px;">Тестирование знаний</span>
+    </div>
+
+    <div style="background: var(--bg-hover); height: 4px; border-radius: 2px; margin-bottom: 30px;">
+        <div style="background: var(--accent); height: 4px; border-radius: 2px; width: {% widthratio current total 100 %}%;"></div>
+    </div>
+    
+    <h2 style="margin-top: 0; margin-bottom: 20px; line-height: 1.4;">{{ question.title }}</h2>
+    
+    <!-- БЛОК ВЫВОДА КАРТИНКИ В ТЕСТЕ -->
+    {% if question.image %}
+    <div style="margin-bottom: 20px; text-align: center;">
+        <img src="{{ question.image.url }}" alt="Картинка к вопросу" 
+            style="max-width: 100%; border-radius: 8px; border: 1px solid var(--border-color); cursor: pointer;"
+            onclick="openMediaModal('{{ question.image.url }}', 'image')">
+    </div>
+    {% endif %}
+    
+    {% if question.explanation %}
+    <div style="background: var(--bg-main); padding: 15px; border-radius: 8px; margin-bottom: 20px; color: var(--text-main); font-size: 14px;">
+        {{ question.explanation|linebreaks }}
+    </div>
+    {% endif %}
+
+    <form method="POST">
+        {% csrf_token %}
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+            {% for option in question.options.all %}
+                <button type="submit" name="option_id" value="{{ option.id }}" class="btn" 
+                        style="background: var(--bg-main); border: 1px solid var(--border-color); color: var(--text-main); padding: 15px 20px; text-align: left; font-size: 16px; font-weight: normal; transition: all 0.2s;"
+                        onmouseover="this.style.borderColor='var(--accent)'; this.style.background='var(--bg-hover)'"
+                        onmouseout="this.style.borderColor='var(--border-color)'; this.style.background='var(--bg-main)'">
+                    {{ option.text }}
+                </button>
+            {% endfor %}
+        </div>
+    </form>
+</div>
+{% endblock %}

@@ -1,0 +1,372 @@
+{% extends 'crm/base.html' %}
+
+{% block title %}Сообщения — Таможенная CRM{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Переопределяем стили контента для мессенджера */
+    .content {
+        padding: 0 !important;
+        height: 100vh;
+        display: flex;
+        overflow: hidden;
+        position: relative;
+    }
+
+    .messenger-container {
+        display: flex;
+        width: 100%;
+        height: 100%;
+    }
+
+    /* Левая панель: Список чатов */
+    .chat-list {
+        width: 320px;
+        min-width: 260px;
+        border-right: 1px solid var(--border-color);
+        display: flex;
+        flex-direction: column;
+        background: var(--bg-panel);
+        flex-shrink: 0;
+        transition: transform 0.3s;
+    }
+    .chat-list-header {
+        padding: 20px;
+        border-bottom: 1px solid var(--border-color);
+        font-size: 18px;
+        font-weight: bold;
+        color: var(--text-main);
+    }
+    .chat-items {
+        flex: 1;
+        overflow-y: auto;
+    }
+    .chat-item {
+        padding: 15px 20px;
+        border-bottom: 1px solid var(--border-color);
+        cursor: pointer;
+        transition: background 0.2s;
+    }
+    .chat-item:hover { background: var(--bg-hover); }
+    .chat-item.active {
+        background: var(--bg-hover);
+        border-left: 3px solid var(--accent);
+    }
+    .chat-name {
+        font-weight: bold;
+        color: var(--text-main);
+        margin-bottom: 5px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+    }
+    .chat-last-msg {
+        font-size: 13px;
+        color: var(--text-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .chat-channel-badge {
+        font-size: 10px;
+        background: var(--accent);
+        color: #fff;
+        padding: 2px 6px;
+        border-radius: 3px;
+        flex-shrink: 0;
+    }
+
+    /* Правая панель: Окно чата */
+    .chat-window {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        background: var(--bg-main);
+        min-width: 0;
+    }
+    .chat-window-header {
+        padding: 20px;
+        border-bottom: 1px solid var(--border-color);
+        background: var(--bg-panel);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    .chat-window-header h3 {
+        margin: 0;
+        font-size: 16px;
+        color: var(--text-main);
+    }
+    .chat-messages {
+        flex: 1;
+        padding: 20px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+    }
+    .msg-bubble {
+        max-width: 70%;
+        padding: 12px 16px;
+        border-radius: 12px;
+        font-size: 14px;
+        line-height: 1.4;
+        position: relative;
+        word-wrap: break-word;
+    }
+    .msg-in {
+        background: var(--bg-panel);
+        color: var(--text-main);
+        align-self: flex-start;
+        border-bottom-left-radius: 2px;
+        border: 1px solid var(--border-color);
+    }
+    .msg-out {
+        background: #2e7d32;
+        color: #fff;
+        align-self: flex-end;
+        border-bottom-right-radius: 2px;
+    }
+    .msg-time {
+        font-size: 11px;
+        color: rgba(255,255,255,0.6);
+        margin-top: 5px;
+        text-align: right;
+        display: block;
+    }
+    .msg-in .msg-time { color: var(--text-muted); }
+    
+    .chat-input-area {
+        padding: 20px;
+        border-top: 1px solid var(--border-color);
+        background: var(--bg-panel);
+        display: flex;
+        gap: 10px;
+    }
+    .chat-input-area input {
+        flex: 1;
+        padding: 12px 15px;
+        border-radius: 8px;
+        border: 1px solid var(--border-color);
+        background: var(--bg-main);
+        color: var(--text-main);
+        font-family: inherit;
+        font-size: 14px;
+    }
+    .chat-input-area input:focus {
+        outline: none;
+        border-color: var(--accent);
+    }
+    .chat-input-area button {
+        padding: 0 25px;
+        border-radius: 8px;
+        border: none;
+        background: var(--accent);
+        color: #fff;
+        font-weight: bold;
+        cursor: pointer;
+        transition: filter 0.2s;
+    }
+    .chat-input-area button:hover { filter: brightness(1.1); }
+    .chat-input-area button:disabled { background: #555; cursor: not-allowed; }
+    
+    .empty-chat {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--text-muted);
+        font-size: 16px;
+        text-align: center;
+        padding: 20px;
+    }
+
+    /* Мобильная кнопка "назад" */
+    .mobile-back-btn {
+        display: none;
+        background: none;
+        border: none;
+        color: var(--accent);
+        font-size: 20px;
+        cursor: pointer;
+        margin-right: 10px;
+        padding: 0 5px;
+    }
+
+    /* Адаптивность для мобильных */
+    @media (max-width: 768px) {
+        .messenger-container { position: relative; }
+        .chat-list {
+            position: absolute;
+            left: 0; top: 0; bottom: 0;
+            z-index: 10;
+            width: 100%;
+            background: var(--bg-panel);
+        }
+        .chat-list.hidden { display: none; }
+        .chat-window { width: 100%; }
+        
+        .mobile-back-btn { display: inline-block; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="messenger-container">
+
+    <!-- Левая панель: Список чатов -->
+    <div class="chat-list" id="chat-list-panel">
+        <div class="chat-list-header">Чаты</div>
+        <div class="chat-items" id="chat-list-container">
+            {% for chat in chats %}
+            <div class="chat-item" 
+                 onclick="openChat(this, '{{ chat.channel_id }}', '{{ chat.chat_id }}', '{{ chat.name|escapejs }}', '{{ chat.channel_name|escapejs }}')">
+                <div class="chat-name">
+                    <span>{{ chat.name }}</span>
+                    <span class="chat-channel-badge">{{ chat.channel_name }}</span>
+                </div>
+                <div class="chat-last-msg">{{ chat.last_message }}</div>
+            </div>
+            {% empty %}
+            <div style="padding: 40px 20px; color: var(--text-muted); text-align: center;">
+                💬<br>Нет активных чатов.<br>
+                <small>Подключите канал в <a href="/admin/crm/channel/" style="color: var(--accent);">админке</a>.</small>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Правая панель: Окно чата -->
+    <div class="chat-window">
+        <div id="empty-chat-msg" class="empty-chat">
+            👈 Выберите чат слева, чтобы начать общение
+        </div>
+
+        <div id="active-chat" style="display: none; flex-direction: column; height: 100%;">
+            <div class="chat-window-header">
+                <div style="display: flex; align-items: center;">
+                    <button class="mobile-back-btn" onclick="showChatList()">←</button>
+                    <h3 id="chat-header-name">Имя контакта</h3>
+                </div>
+                <span id="chat-header-channel" style="font-size: 12px; color: var(--text-muted);"></span>
+            </div>
+            
+            <div class="chat-messages" id="chat-messages-container">
+                <!-- История сообщений -->
+            </div>
+
+            <form class="chat-input-area" onsubmit="event.preventDefault(); sendMessage();">
+                <input type="text" id="message-input" placeholder="Введите сообщение..." autocomplete="off">
+                <button type="submit" id="send-btn">Отправить</button>
+            </form>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let currentChannelId = null;
+    let currentChatId = null;
+
+    function openChat(element, channelId, chatId, name, channelName) {
+        document.querySelectorAll('.chat-item').forEach(el => el.classList.remove('active'));
+        element.classList.add('active');
+
+        currentChannelId = channelId;
+        currentChatId = chatId;
+
+        document.getElementById('empty-chat-msg').style.display = 'none';
+        document.getElementById('active-chat').style.display = 'flex';
+        document.getElementById('chat-header-name').innerText = name;
+        document.getElementById('chat-header-channel').innerText = channelName || '';
+
+        if (window.innerWidth <= 768) {
+            document.getElementById('chat-list-panel').classList.add('hidden');
+        }
+
+        loadHistory();
+        // Фокус на поле ввода
+        setTimeout(() => document.getElementById('message-input').focus(), 100);
+    }
+
+    function showChatList() {
+        document.getElementById('chat-list-panel').classList.remove('hidden');
+        document.getElementById('active-chat').style.display = 'none';
+        document.getElementById('empty-chat-msg').style.display = 'flex';
+    }
+
+    function loadHistory() {
+        const container = document.getElementById('chat-messages-container');
+        container.innerHTML = '<div style="text-align:center; color:var(--text-muted); margin:auto;">Загрузка...</div>';
+
+        fetch(`/api/chat-history/?channel_id=${currentChannelId}&chat_id=${currentChatId}`)
+            .then(res => res.json())
+            .then(data => {
+                container.innerHTML = '';
+                if (data.status === 'success' && data.messages.length > 0) {
+                    data.messages.forEach(msg => {
+                        const bubble = document.createElement('div');
+                        bubble.className = `msg-bubble msg-${msg.direction}`;
+                        
+                        // Безопасный рендер текста
+                        const textNode = document.createTextNode(msg.text);
+                        bubble.appendChild(textNode);
+                        
+                        const timeSpan = document.createElement('span');
+                        timeSpan.className = 'msg-time';
+                        timeSpan.innerText = msg.created_at;
+                        bubble.appendChild(timeSpan);
+                        
+                        container.appendChild(bubble);
+                    });
+                    container.scrollTop = container.scrollHeight;
+                } else {
+                    container.innerHTML = '<div style="text-align:center; color:var(--text-muted); margin:auto;">История пуста</div>';
+                }
+            })
+            .catch(err => {
+                container.innerHTML = '<div style="text-align:center; color:var(--danger); margin:auto;">Ошибка загрузки</div>';
+            });
+    }
+
+    function sendMessage() {
+        const input = document.getElementById('message-input');
+        const text = input.value.trim();
+        if (!text) return;
+
+        const btn = document.getElementById('send-btn');
+        btn.disabled = true;
+        btn.innerText = '...';
+
+        fetch(`/api/send-message/${currentChannelId}/`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': '{{ csrf_token }}'
+            },
+            body: JSON.stringify({
+                text: text,
+                recipient: currentChatId
+            })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === 'success') {
+                input.value = '';
+                loadHistory();
+            } else {
+                alert('Ошибка: ' + data.message);
+            }
+        })
+        .catch(err => alert('Ошибка соединения'))
+        .finally(() => {
+            btn.disabled = false;
+            btn.innerText = 'Отправить';
+            input.focus();
+        });
+    }
+</script>
+{% endblock %}

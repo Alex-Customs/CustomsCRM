@@ -1,0 +1,52 @@
+{% extends 'crm/base.html' %}
+{% block title %}Все тесты — Таможенная CRM{% endblock %}
+
+{% block content %}
+<h2>📊 Все результаты тестов</h2>
+
+<form method="GET" style="background: var(--bg-panel); padding: 15px; border-radius: 10px; margin-bottom: 20px; display: flex; gap: 10px; align-items: flex-end; border: 1px solid var(--border-color);">
+    <div style="flex-grow: 1;">
+        <label style="display: block; margin-bottom: 5px; color: var(--text-muted); font-size: 13px;">Сотрудник</label>
+        <select name="user" class="form-input" style="width: 100%;">
+            <option value="">Все сотрудники</option>
+            {% for e in employees %}
+                <option value="{{ e.id }}" {% if selected_user == e.id|stringformat:"s" %}selected{% endif %}>{{ e.username }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <button type="submit" class="btn" style="height: 42px; padding: 0 20px;">Фильтр</button>
+</form>
+
+<div class="table-container">
+    <table>
+        <thead>
+            <tr>
+                <th>Дата</th>
+                <th>Сотрудник</th>
+                <th>Результат</th>
+                <th>Оценка</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in results %}
+            <tr>
+                <td>{{ r.created_at|date:"d.m.Y H:i" }}</td>
+                <td><b>{{ r.user.username }}</b> ({{ r.user.get_full_name }})</td>
+                <td>{{ r.score }} из {{ r.total_questions }}</td>
+                <td>
+                    <span style="font-weight: bold; color: {% if r.percent >= 75 %}var(--accent){% elif r.percent >= 50 %}var(--warning){% else %}var(--danger){% endif %};">
+                        {{ r.percent }}%
+                    </span>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="4" style="text-align: center; padding: 30px; color: var(--text-muted);">
+                    Результатов нет.
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

@@ -1,0 +1,90 @@
+{
+  "title": "ДТС-1 — Добавочный лист (на товар)",
+  "grid": {
+    "columns": 4,
+    "column_widths": [160, 260, 200, 220]
+  },
+  "groups": [
+    {
+      "name": "Идентификация товара",
+      "fields": [
+        {"num": "Лист", "name": "Номер листа", "xml_key": "dts1.sheet_no", "col": 1, "row": 1, "width": 160, "height": 60,
+         "note": "Порядковый номер добавочного листа"},
+        {"num": "Товар", "name": "Номер товара", "xml_key": "dts1.goods_number", "col": 2, "row": 1, "width": 260, "height": 60,
+         "note": "Номер товара в ДТ"},
+        {"num": "33", "name": "Код ТН ВЭД", "xml_key": "dts1.tnved", "col": 3, "row": 1, "width": 200, "height": 60,
+         "note": "10 знаков"},
+        {"num": "Описание", "name": "Описание товара", "xml_key": "dts1.description", "col": 4, "row": 1, "width": 220, "height": 60,
+         "note": "Краткое наименование"}
+      ]
+    },
+    {
+      "name": "А. Основа для расчёта",
+      "fields": [
+        {"num": "11а", "name": "Цена сделки в валюте контракта", "xml_key": "dts1.goods.price_foreign", "col": 1, "row": 1, "width": 160, "height": 70,
+         "note": "Цена, фактически уплаченная или подлежащая уплате"},
+        {"num": "11а / RUB", "name": "Цена сделки в рублях", "xml_key": "dts1.goods.price_rub", "col": 2, "row": 1, "width": 260, "height": 70,
+         "note": "Пересчёт по курсу"},
+        {"num": "Валюта", "name": "Код валюты / курс", "xml_key": "dts1.goods.currency_rate", "col": 3, "row": 1, "width": 200, "height": 70,
+         "note": "Код валюты и курс пересчёта"},
+        {"num": "11б", "name": "Косвенные платежи в рублях", "xml_key": "dts1.goods.indirect", "col": 4, "row": 1, "width": 220, "height": 70,
+         "note": "См. графу 8б основного листа"},
+        {"num": "12", "name": "Итого «А» в рублях", "xml_key": "dts1.goods.total_a", "col": 1, "row": 2, "width": 160, "height": 70,
+         "note": "11а(RUB) + 11б"}
+      ]
+    },
+    {
+      "name": "Б. Дополнительные начисления",
+      "fields": [
+        {"num": "13а", "name": "Комиссионные и посреднические услуги", "xml_key": "dts1.goods.commission", "col": 1, "row": 1, "width": 160, "height": 60,
+         "note": "Кроме комиссионных по закупке"},
+        {"num": "13б", "name": "Контейнеры, тара, упаковка", "xml_key": "dts1.goods.packaging", "col": 2, "row": 1, "width": 260, "height": 60,
+         "note": "Если не включены в цену"},
+        {"num": "14а", "name": "Сырьё, материалы, комплектующие", "xml_key": "dts1.goods.assist_materials", "col": 3, "row": 1, "width": 200, "height": 60,
+         "note": "Предоставлены покупателем"},
+        {"num": "14б", "name": "Инструменты и оборудование", "xml_key": "dts1.goods.assist_tools", "col": 4, "row": 1, "width": 220, "height": 60,
+         "note": "Предоставлены покупателем"},
+        {"num": "14в", "name": "Материалы, израсходованные при производстве", "xml_key": "dts1.goods.assist_consumed", "col": 1, "row": 2, "width": 160, "height": 60,
+         "note": "Стоимость"},
+        {"num": "14г", "name": "Инженерная проработка, дизайн, чертежи", "xml_key": "dts1.goods.assist_engineering", "col": 2, "row": 2, "width": 260, "height": 60,
+         "note": "Выполнены вне территории Союза"},
+        {"num": "15", "name": "Лицензионные платежи", "xml_key": "dts1.goods.royalties", "col": 3, "row": 2, "width": 200, "height": 60,
+         "note": "См. графу 9а"},
+        {"num": "16", "name": "Часть дохода продавцу", "xml_key": "dts1.goods.resale", "col": 4, "row": 2, "width": 220, "height": 60,
+         "note": "См. графу 9б"},
+        {"num": "17", "name": "Расходы на доставку до места", "xml_key": "dts1.goods.delivery", "col": 1, "row": 3, "width": 160, "height": 60,
+         "note": "Место доставки — указать"},
+        {"num": "17а", "name": "в т.ч. транспортировка", "xml_key": "dts1.goods.transport", "col": 2, "row": 3, "width": 260, "height": 60,
+         "note": "Сумма"},
+        {"num": "17б", "name": "в т.ч. погрузка/выгрузка/обработка", "xml_key": "dts1.goods.handling", "col": 3, "row": 3, "width": 200, "height": 60,
+         "note": "Сумма"},
+        {"num": "17в", "name": "в т.ч. страхование", "xml_key": "dts1.goods.insurance", "col": 4, "row": 3, "width": 220, "height": 60,
+         "note": "Сумма"},
+        {"num": "18", "name": "Итого «Б»", "xml_key": "dts1.goods.total_b", "col": 1, "row": 4, "width": 160, "height": 60,
+         "note": "Сумма 13–17"}
+      ]
+    },
+    {
+      "name": "В. Списываемые суммы",
+      "fields": [
+        {"num": "19", "name": "Монтаж, сборка, наладка после ввоза", "xml_key": "dts1.goods.assembly", "col": 1, "row": 1, "width": 160, "height": 60,
+         "note": "Если включены в цену"},
+        {"num": "20", "name": "Доставка после ввоза до места назначения", "xml_key": "dts1.goods.post_import_delivery", "col": 2, "row": 1, "width": 260, "height": 60,
+         "note": "Сумма"},
+        {"num": "21", "name": "Пошлины, налоги, сборы", "xml_key": "dts1.goods.duties", "col": 3, "row": 1, "width": 200, "height": 60,
+         "note": "Уплачиваемые при ввозе/продаже"},
+        {"num": "22", "name": "Итого «В»", "xml_key": "dts1.goods.total_c", "col": 4, "row": 1, "width": 220, "height": 60,
+         "note": "Сумма 19–21"}
+      ]
+    },
+    {
+      "name": "Заявленная стоимость",
+      "fields": [
+        {"num": "23а", "name": "Заявленная таможенная стоимость (RUB)", "xml_key": "dts1.goods.customs_value_rub", "col": 1, "row": 1, "width": 160, "height": 70,
+         "note": "А + Б − В"},
+        {"num": "23б", "name": "Заявленная таможенная стоимость (валюта контракта)", "xml_key": "dts1.goods.customs_value_foreign", "col": 2, "row": 1, "width": 260, "height": 70,
+         "note": "В валюте счёта"}
+      ]
+    }
+  ]
+}

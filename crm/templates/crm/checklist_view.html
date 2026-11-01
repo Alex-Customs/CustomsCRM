@@ -1,0 +1,30 @@
+{% extends 'crm/base.html' %}
+{% block title %}Чек-лист — Шаг{% endblock %}
+
+{% block content %}
+<div class="panel" style="max-width: 800px; margin: 0 auto;">
+    <h3 style="color: var(--accent); text-transform: uppercase; font-size: 14px; margin-bottom: 20px;">
+        {% if section_code == 'sec1' %}Раздел 1. Запрос{% elif section_code == 'sec2' %}Раздел 2. Подготовка ДТ{% else %}Раздел 3. Проверка ДТ{% endif %}
+    </h3>
+    
+    <h2 style="margin-top: 0; margin-bottom: 20px;">{{ question.title }}</h2>
+    
+    {% if question.description %}
+    <div style="background: var(--bg-main); padding: 20px; border-radius: 8px; margin-bottom: 30px; color: var(--text-main); line-height: 1.6;">
+        {{ question.description|linebreaks }}
+    </div>
+    {% endif %}
+
+    <form method="POST">
+        {% csrf_token %}
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            {% for answer in question.answers.all %}
+                <button type="submit" name="answer_id" value="{{ answer.id }}" class="btn" 
+                        style="background: {% if answer.answer_type == 'yes' %}var(--accent){% elif answer.answer_type == 'no' %}var(--danger){% elif answer.answer_type == 'warn' %}var(--warning){% else %}#2196F3{% endif %}; padding: 15px 30px; font-size: 16px; flex: 1;">
+                    {{ answer.label }}
+                </button>
+            {% endfor %}
+        </div>
+    </form>
+</div>
+{% endblock %}

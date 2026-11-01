@@ -1,0 +1,142 @@
+{% extends 'crm/base.html' %}
+
+{% block title %}Ведомость зарплат — Таможенная CRM{% endblock %}
+
+{% block extra_css %}
+<style>
+    .period-nav {
+        display: flex; align-items: center; gap: 15px; margin-bottom: 25px;
+        flex-wrap: wrap;
+    }
+    .period-nav a {
+        background: var(--bg-panel); border: 1px solid var(--border-color);
+        color: var(--text-main); padding: 8px 16px; border-radius: 6px;
+        text-decoration: none; transition: all 0.2s; font-weight: bold;
+    }
+    .period-nav a:hover { background: var(--bg-hover); border-color: var(--accent); }
+    .period-nav h2 { margin: 0; color: var(--text-main); }
+
+    /* Карточки статистики */
+    .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px; }
+    .stat-card {
+        background: var(--bg-panel);
+        border-radius: 10px; padding: 20px; border: 1px solid var(--border-color);
+        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    }
+    .stat-label { color: var(--text-muted); font-size: 13px; text-transform: uppercase; margin-bottom: 8px; }
+    .stat-value { font-size: 24px; font-weight: bold; color: var(--text-main); }
+    .stat-value.green { color: var(--accent); }
+    .stat-value.red { color: var(--danger); }
+
+    /* Таблица */
+    .table-container {
+        background: var(--bg-panel); border-radius: 10px;
+        border: 1px solid var(--border-color); overflow-x: auto; padding: 20px;
+    }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 12px; border-bottom: 1px solid var(--border-color); }
+    th {
+        color: var(--text-muted); font-weight: normal; font-size: 13px;
+        text-transform: uppercase; letter-spacing: 1px; background: var(--bg-main);
+    }
+    tr:hover td { background: var(--bg-hover); }
+    .amount { font-weight: bold; color: var(--text-main); }
+    .amount.green { color: var(--accent); }
+    .amount.red { color: var(--danger); }
+
+    .btn-edit {
+        background: #2196F3; color: #fff; padding: 6px 12px; border-radius: 4px;
+        text-decoration: none; font-size: 13px; font-weight: bold;
+        transition: filter 0.2s;
+    }
+    .btn-edit:hover { filter: brightness(1.1); }
+
+    .btn-auto-calc {
+        background: var(--accent); color: #fff; border: none; padding: 10px 20px;
+        border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 14px;
+        transition: filter 0.2s; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn-auto-calc:hover { filter: brightness(1.1); }
+
+    .user-cell { display: flex; align-items: center; gap: 10px; }
+    .user-avatar-sm {
+        width: 32px; height: 32px; border-radius: 50%;
+        background: var(--bg-main); display: flex; align-items: center; justify-content: center;
+        font-weight: bold; color: var(--text-muted); flex-shrink: 0;
+    }
+    .user-avatar-sm img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1 style="margin-top: 0; margin-bottom: 20px;">💼 Ведомость зарплат</h1>
+
+<!-- Навигация по месяцам -->
+<div class="period-nav">
+    <a href="?year={{ prev_year_link }}&month={{ prev_month }}">← Пред. месяц</a>
+    <h2>{{ month_name }} {{ year }}</h2>
+    <a href="?year={{ next_year_link }}&month={{ next_month }}">След. месяц →</a>
+    
+    <form method="POST" action="{% url 'payroll_auto_calculate' %}" style="margin-left: auto;">
+        {% csrf_token %}
+        <input type="hidden" name="year" value="{{ year }}">
+        <input type="hidden" name="month" value="{{ month }}">
+        <button type="submit" class="btn-auto-calc" 
+                onclick="return confirm('Пересчитать начисления для всех сотрудников за {{ month_name }} {{ year }}? Текущие начисления будут перезаписаны.');">
+            🔄 Рассчитать по сделкам
+        </button>
+    </form>
+</div>
+
+<!-- Таблица -->
+<div class="table-container">
+    <table>
+        <thead>
+            <tr>
+                <th>Сотрудник</th>
+                <th>Принёс (₽)</th>
+                <th>Начислено</th>
+                <th>Премия</th>
+                <th>Удержание</th>
+                <th>Выплачено</th>
+                <th>К доплате</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr>
+                <td>
+                    <div class="user-cell">
+                        <div class="user-avatar-sm">
+                            {% if row.user.profile.avatar %}
+                                <img src="{{ row.user.profile.avatar.url }}" alt="">
+                            {% else %}
+                                {{ row.user.username|first|upper }}
+                            {% endif %}
+                        </div>
+                        <div>
+                            <strong>{{ row.user.username }}</strong>
+                            {% if row.user.get_full_name %}<br><small style="color: var(--text-muted);">{{ row.user.get_full_name }}</small>{% endif %}
+                        </div>
+                    </div>
+                </td>
+                <td class="amount">{{ row.earned|floatformat:2 }} ₽</td>
+                <td class="amount">{{ row.salary.accrued|default:0|floatformat:2 }} ₽</td>
+                <td class="amount green">{% if row.salary.bonus %}+{{ row.salary.bonus|floatformat:2 }} ₽{% else %}—{% endif %}</td>
+                <td class="amount red">{% if row.salary.penalty %}-{{ row.salary.penalty|floatformat:2 }} ₽{% else %}—{% endif %}</td>
+                <td class="amount">{{ row.salary.paid|default:0|floatformat:2 }} ₽</td>
+                <td class="amount {% if row.salary.to_pay > 0 %}red{% endif %}">
+                    {{ row.salary.to_pay|default:0|floatformat:2 }} ₽
+                </td>
+                <td>
+                    <a href="{% url 'payroll_edit' row.user.id %}?year={{ year }}&month={{ month }}" class="btn-edit">✏️ Изменить</a>
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 30px;">Сотрудников нет.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

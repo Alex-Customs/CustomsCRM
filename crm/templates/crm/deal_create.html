@@ -1,0 +1,302 @@
+{% extends 'crm/base.html' %}
+
+{% block title %}Новая сделка — Таможенная CRM{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Форма */
+    .form-container {
+        background: var(--bg-panel);
+        border-radius: 14px;
+        padding: 35px;
+        border: 1px solid var(--border-color);
+        max-width: 620px;
+        margin: 0 auto;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        animation: slideUp 0.4s ease-out;
+    }
+    @keyframes slideUp {
+        from { opacity: 0; transform: translateY(20px); }
+        to   { opacity: 1; transform: translateY(0); }
+    }
+    h2 { text-align: center; margin-top: 0; margin-bottom: 30px; font-weight: 600; color: var(--text-main); }
+    h2 .icon { margin-right: 8px; }
+
+    /* Бейдж «компания предвыбрана» */
+    .preselected-badge {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: rgba(76, 175, 80, 0.12);
+        border: 1px solid rgba(76, 175, 80, 0.4);
+        color: var(--accent);
+        padding: 10px 14px;
+        border-radius: 8px;
+        font-size: 13px;
+        margin-bottom: 22px;
+        animation: fadeIn 0.4s ease both;
+    }
+
+    .form-group {
+        margin-bottom: 22px;
+        animation: fadeIn 0.5s ease both;
+    }
+    .form-group:nth-child(1) { animation-delay: 0.05s; }
+    .form-group:nth-child(2) { animation-delay: 0.10s; }
+    .form-group:nth-child(3) { animation-delay: 0.15s; }
+    .form-group:nth-child(4) { animation-delay: 0.20s; }
+    .form-group:nth-child(5) { animation-delay: 0.25s; }
+    @keyframes fadeIn {
+        from { opacity: 0; transform: translateX(-10px); }
+        to   { opacity: 1; transform: translateX(0); }
+    }
+
+    .form-group label {
+        display: block;
+        margin-bottom: 8px;
+        color: var(--text-muted);
+        font-size: 14px;
+        font-weight: 500;
+    }
+    .form-group label .req { color: var(--danger); margin-left: 3px; }
+
+    .form-input, .form-select {
+        width: 100%;
+        background-color: var(--bg-main);
+        border: 1px solid var(--border-color);
+        color: var(--text-main);
+        padding: 13px 15px 13px 42px;
+        border-radius: 8px;
+        box-sizing: border-box;
+        font-family: inherit;
+        font-size: 15px;
+        transition: all 0.25s;
+        background-repeat: no-repeat;
+        background-position: 14px center;
+        background-size: 18px;
+    }
+    .form-select { appearance: none; -webkit-appearance: none; cursor: pointer; }
+    .form-input:focus, .form-select:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.15);
+        background-color: var(--bg-panel);
+    }
+    .form-input:hover, .form-select:hover { border-color: var(--border-color); filter: brightness(0.95); }
+
+    /* Иконки полей (цвет иконок зашит в data-uri) */
+    .field-title     { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='%238888a0' viewBox='0 0 24 24'%3E%3Cpath d='M3 17h18v2H3zM4 4h16v2H4zm0 4h16v2H4zm0 4h10v2H4z'/%3E%3C/svg%3E"); }
+    .field-company   { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='%238888a0' viewBox='0 0 24 24'%3E%3Cpath d='M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z'/%3E%3C/svg%3E"); }
+    .field-work      { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='%238888a0' viewBox='0 0 24 24'%3E%3Cpath d='M20 6h-4V4c0-1.1-.9-2-2-2h-4c-1.1 0-2 .9-2 2v2H4c-1.1 0-2 .9-2 2v11c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zM10 4h4v2h-4V4z'/%3E%3C/svg%3E"); }
+    .field-amount    { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='%238888a0' viewBox='0 0 24 24'%3E%3Cpath d='M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4z'/%3E%3C/svg%3E"); }
+    .field-responsible { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='%238888a0' viewBox='0 0 24 24'%3E%3Cpath d='M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z'/%3E%3C/svg%3E"); }
+
+    .field-errors {
+        color: var(--danger);
+        font-size: 12px;
+        margin-top: 6px;
+        padding-left: 4px;
+        list-style: none;
+    }
+    .field-errors li { margin-bottom: 2px; }
+    .form-input.error, .form-select.error {
+        border-color: var(--danger);
+        box-shadow: 0 0 0 3px rgba(255, 107, 107, 0.15);
+    }
+
+    .hint-link {
+        display: inline-block;
+        margin-top: 8px;
+        font-size: 13px;
+        color: #2196F3;
+        text-decoration: none;
+        transition: color 0.2s;
+    }
+    .hint-link:hover { color: #64b5f6; }
+
+    .btn-submit {
+        width: 100%;
+        background: var(--accent);
+        color: white;
+        border: none;
+        padding: 16px;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 16px;
+        font-weight: bold;
+        margin-top: 15px;
+        transition: all 0.25s;
+        box-shadow: 0 4px 15px rgba(76, 175, 80, 0.3);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+    }
+    .btn-submit:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(76, 175, 80, 0.45);
+        filter: brightness(1.1);
+    }
+    .btn-submit:active:not(:disabled) { transform: translateY(0); }
+    .btn-submit:disabled {
+        opacity: 0.7;
+        cursor: wait;
+        transform: none;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<a href="/deals/" class="btn-back" style="display: inline-block; margin-bottom: 20px; color: var(--accent); text-decoration: none;">← Назад к сделкам</a>
+
+<div class="form-container">
+    <h2><span class="icon">✨</span>Создать новую сделку</h2>
+
+    {% if preselected_company %}
+        <div class="preselected-badge">
+            <span>🏢</span>
+            <span>Компания предвыбрана: <b>{{ preselected_company.name }}</b></span>
+        </div>
+    {% endif %}
+
+    <form method="POST" id="dealForm" novalidate>
+        {% csrf_token %}
+
+        {# --- Поле: Название сделки --- #}
+        <div class="form-group">
+            <label for="{{ form.title.id_for_label }}">
+                {{ form.title.label }}<span class="req">*</span>
+            </label>
+            {{ form.title }}
+            {% if form.title.errors %}
+                <ul class="field-errors" id="err-title">
+                    {% for err in form.title.errors %}<li>{{ err }}</li>{% endfor %}
+                </ul>
+            {% endif %}
+        </div>
+
+        {# --- Поле: Компания --- #}
+        <div class="form-group">
+            <label for="{{ form.company.id_for_label }}">
+                {{ form.company.label }}<span class="req">*</span>
+            </label>
+            {{ form.company }}
+            {% if form.company.errors %}
+                <ul class="field-errors" id="err-company">
+                    {% for err in form.company.errors %}<li>{{ err }}</li>{% endfor %}
+                </ul>
+            {% endif %}
+            <a href="{% url 'company_create' %}" class="hint-link">➕ Добавить новую компанию</a>
+        </div>
+
+        {# --- Поле: Тип работы --- #}
+        <div class="form-group">
+            <label for="{{ form.work_type.id_for_label }}">
+                {{ form.work_type.label }}<span class="req">*</span>
+            </label>
+            {{ form.work_type }}
+            {% if form.work_type.errors %}
+                <ul class="field-errors" id="err-work_type">
+                    {% for err in form.work_type.errors %}<li>{{ err }}</li>{% endfor %}
+                </ul>
+            {% endif %}
+        </div>
+
+        {# --- Поле: Сумма --- #}
+        <div class="form-group">
+            <label for="{{ form.amount.id_for_label }}">{{ form.amount.label }}</label>
+            {{ form.amount }}
+            {% if form.amount.errors %}
+                <ul class="field-errors" id="err-amount">
+                    {% for err in form.amount.errors %}<li>{{ err }}</li>{% endfor %}
+                </ul>
+            {% endif %}
+        </div>
+
+        {# --- Поле: Ответственный --- #}
+        <div class="form-group">
+            <label for="{{ form.responsible.id_for_label }}">{{ form.responsible.label }}</label>
+            {{ form.responsible }}
+            {% if form.responsible.errors %}
+                <ul class="field-errors" id="err-responsible">
+                    {% for err in form.responsible.errors %}<li>{{ err }}</li>{% endfor %}
+                </ul>
+            {% endif %}
+        </div>
+
+        <button type="submit" class="btn-submit" id="submitBtn">
+            <span>🚀</span> Создать сделку
+        </button>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        // 1. Иконки полей
+        const iconMap = {
+            'id_title':       'field-title',
+            'id_company':     'field-company',
+            'id_work_type':   'field-work',
+            'id_amount':      'field-amount',
+            'id_responsible': 'field-responsible',
+        };
+        for (const [id, cls] of Object.entries(iconMap)) {
+            const el = document.getElementById(id);
+            if (!el) continue;
+            el.classList.add('form-input');
+            el.classList.add(cls);
+            if (el.tagName === 'SELECT') el.classList.add('form-select');
+        }
+
+        // 2. Подсветка ошибок + aria
+        document.querySelectorAll('.field-errors').forEach(errList => {
+            const group = errList.closest('.form-group');
+            const input = group.querySelector('.form-input, .form-select');
+            if (input) {
+                input.classList.add('error');
+                input.setAttribute('aria-invalid', 'true');
+                input.setAttribute('aria-describedby', errList.id);
+            }
+        });
+
+        // 3. Клиентская валидация обязательных полей
+        const required = ['title', 'company', 'work_type'];
+        const form = document.getElementById('dealForm');
+
+        form.addEventListener('submit', (e) => {
+            let firstInvalid = null;
+            required.forEach(name => {
+                const el = form.elements[name];
+                if (!el) return;
+                const val = (el.value || '').trim();
+                if (!val) {
+                    el.classList.add('error');
+                    if (!firstInvalid) firstInvalid = el;
+                } else {
+                    el.classList.remove('error');
+                }
+            });
+
+            if (firstInvalid) {
+                e.preventDefault();
+                firstInvalid.focus();
+                return;
+            }
+
+            // 4. Блокируем кнопку от двойной отправки
+            const btn = document.getElementById('submitBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<span>⏳</span> Сохраняем...';
+        });
+
+        // 5. Снимаем подсветку ошибки при вводе
+        form.addEventListener('input', (e) => {
+            if (e.target.classList.contains('error')) {
+                e.target.classList.remove('error');
+            }
+        });
+    });
+</script>
+{% endblock %}

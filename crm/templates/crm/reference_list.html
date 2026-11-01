@@ -1,0 +1,20 @@
+{% extends 'crm/base.html' %}
+{% block title %}Справочник — Таможенная CRM{% endblock %}
+
+{% block content %}
+<h2>📚 Справочник</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; margin-top: 20px;">
+    {% for article in articles %}
+    <a href="{% url 'reference_detail' article.id %}" style="text-decoration: none;">
+        <div class="panel" style="height: 100%; transition: transform 0.2s; cursor: pointer;" onmouseover="this.style.transform='translateY(-3px)'" onmouseout="this.style.transform='translateY(0)'">
+            <h3 style="margin-top: 0; color: var(--accent);">{{ article.title }}</h3>
+            <p style="color: var(--text-muted); font-size: 14px;">
+                {{ article.content|striptags|truncatechars:100 }}
+            </p>
+        </div>
+    </a>
+    {% empty %}
+    <p>Статей пока нет. Добавьте их через админку.</p>
+    {% endfor %}
+</div>
+{% endblock %}

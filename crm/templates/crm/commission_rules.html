@@ -1,0 +1,145 @@
+{% extends 'crm/base.html' %}
+
+{% block title %}Правила комиссий — Таможенная CRM{% endblock %}
+
+{% block extra_css %}
+<style>
+    .info-box {
+        background: rgba(33, 150, 243, 0.08); border: 1px solid rgba(33, 150, 243, 0.3);
+        color: #2196F3; padding: 15px 20px; border-radius: 8px; margin-bottom: 25px;
+        font-size: 14px; line-height: 1.6;
+    }
+    .info-box b { color: var(--text-main); }
+
+    .form-panel {
+        background: var(--bg-panel); border: 1px solid var(--border-color);
+        border-radius: 10px; padding: 25px; margin-bottom: 25px;
+    }
+    .form-panel h3 { margin-top: 0; color: var(--text-main); }
+    .form-row { display: flex; gap: 15px; align-items: flex-end; flex-wrap: wrap; }
+    .form-group { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 180px; }
+    .form-group label { color: var(--text-muted); font-size: 12px; text-transform: uppercase; }
+    .form-input {
+        background: var(--bg-main); border: 1px solid var(--border-color); color: var(--text-main);
+        padding: 10px; border-radius: 6px; font-size: 14px; font-family: inherit;
+    }
+    .form-input:focus { outline: none; border-color: var(--accent); }
+    .btn-add {
+        background: var(--accent); color: #fff; border: none; padding: 10px 25px;
+        border-radius: 6px; cursor: pointer; font-weight: bold; height: 42px;
+    }
+    .btn-add:hover { filter: brightness(1.1); }
+
+    table { width: 100%; border-collapse: collapse; }
+    .table-container {
+        background: var(--bg-panel); border-radius: 10px; border: 1px solid var(--border-color);
+        overflow-x: auto; padding: 20px;
+    }
+    th, td { text-align: left; padding: 12px; border-bottom: 1px solid var(--border-color); }
+    th {
+        color: var(--text-muted); font-weight: normal; font-size: 13px;
+        text-transform: uppercase; background: var(--bg-main);
+    }
+    tr:hover td { background: var(--bg-hover); }
+    
+    .badge {
+        background: var(--accent); color: #fff; padding: 3px 8px; border-radius: 4px; font-size: 12px;
+    }
+    .badge-muted { background: var(--bg-main); color: var(--text-muted); }
+    .percent { color: var(--accent); font-weight: bold; font-size: 16px; }
+    .btn-delete {
+        background: var(--danger); color: #fff; border: none; padding: 5px 12px;
+        border-radius: 4px; cursor: pointer; font-size: 12px;
+    }
+    .btn-delete:hover { filter: brightness(1.1); }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1 style="margin-top: 0; margin-bottom: 20px;">⚙️ Правила комиссий</h1>
+
+<div class="info-box">
+    ℹ️ <b>Как работает расчёт:</b> при нажатии «Рассчитать» в ведомости, система берёт каждую оплаченную сделку месяца и начисляет указанный процент сотруднику.
+    <br><b>Приоритет правил:</b>
+    <br>1️⃣ Персональное правило с указанным типом работы (самое точное).
+    <br>2️⃣ Персональное правило без типа работы.
+    <br>3️⃣ Глобальное правило с типом работы.
+    <br>4️⃣ Глобальное правило без типа.
+</div>
+
+<!-- Форма добавления правила -->
+<div class="form-panel">
+    <h3>➕ Добавить правило</h3>
+    <form method="POST">
+        {% csrf_token %}
+        <div class="form-row">
+            <div class="form-group">
+                <label>Сотрудник (пусто = для всех)</label>
+                <select name="user" class="form-input">
+                    <option value="">— Все сотрудники —</option>
+                    {% for u in users %}
+                        <option value="{{ u.id }}">{{ u.username }}{% if u.get_full_name %} ({{ u.get_full_name }}){% endif %}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Тип работы (пусто = все типы)</label>
+                <select name="work_type" class="form-input">
+                    <option value="">— Все типы —</option>
+                    {% for code, name in work_types %}
+                        <option value="{{ code }}">{{ name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group" style="max-width: 140px;">
+                <label>Процент (%)</label>
+                <input type="number" name="percent" class="form-input" step="0.01" min="0" max="100" value="10" required>
+            </div>
+            <div class="form-group" style="max-width: 100px;">
+                <label>Активно</label>
+                <input type="checkbox" name="is_active" checked style="width: 20px; height: 20px;">
+            </div>
+            <button type="submit" class="btn-add">Добавить</button>
+        </div>
+    </form>
+</div>
+
+<!-- Список правил -->
+<div class="table-container">
+    <table>
+        <thead>
+            <tr>
+                <th>Сотрудник</th>
+                <th>Тип работы</th>
+                <th>Процент</th>
+                <th>Статус</th>
+                <th>Создано</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for rule in rules %}
+            <tr>
+                <td>
+                    {% if rule.user %}<strong>{{ rule.user.username }}</strong>{% else %}<span class="badge badge-muted">Все сотрудники</span>{% endif %}
+                </td>
+                <td>
+                    {% if rule.work_type %}{{ rule.get_work_type_display }}{% else %}<span class="badge badge-muted">Все типы</span>{% endif %}
+                </td>
+                <td><span class="percent">{{ rule.percent }}%</span></td>
+                <td>{% if rule.is_active %}<span class="badge">✓ Активно</span>{% else %}<span class="badge badge-muted">Отключено</span>{% endif %}</td>
+                <td style="color: var(--text-muted); font-size: 13px;">{{ rule.created_at|date:"d.m.Y" }}</td>
+                <td>
+                    <form method="POST" action="{% url 'commission_rule_delete' rule.id %}" style="display:inline;">
+                        {% csrf_token %}
+                        <button type="submit" class="btn-delete" onclick="return confirm('Удалить правило?')">Удалить</button>
+                    </form>
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 30px;">Правил пока нет. Добавьте первое выше.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends 'crm/base.html' %}
+{% block title %}Ознакомление с инструкцией{% endblock %}
+
+{% block content %}
+<div style="max-width: 800px; margin: 0 auto; background: var(--bg-panel); padding: 40px; border-radius: 10px; border: 1px solid var(--border-color); text-align: center;">
+    <h2>📄 Должностная инструкция</h2>
+    <h3 style="color: var(--accent);">{{ emp_pos.position.name }}</h3>
+    
+    <div style="margin: 30px 0; padding: 20px; background: var(--bg-main); border-radius: 8px; text-align: left;">
+        <p><b>Описание должности:</b></p>
+        <p>{{ emp_pos.position.description|default:"Описание отсутствует." }}</p>
+        
+        {% if emp_pos.position.instruction_file %}
+            <p style="margin-top: 20px;"><b>Файл инструкции:</b> <a href="{{ emp_pos.position.instruction_file.url }}" target="_blank" style="color: #2196F3;">📎 Открыть для прочтения</a></p>
+        {% endif %}
+    </div>
+
+    <p style="color: var(--text-muted); margin-bottom: 30px;">
+        Пожалуйста, прочтите инструкцию до конца и нажмите кнопку ниже.
+    </p>
+
+    <form method="POST">
+        {% csrf_token %}
+        <button type="submit" style="background: var(--accent); color: white; padding: 15px 40px; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer;">
+            ✅ С инструкцией ознакомлен(а)
+        </button>
+    </form>
+</div>
+{% endblock %}

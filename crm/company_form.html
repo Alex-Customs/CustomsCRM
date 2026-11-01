@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>{% if company %}Редактирование компании{% else %}Новая компания{% endif %} — Customs CRM</title>
+    <style>
+        body {
+            background-color: #1a1a24;
+            color: #e0e0e0;
+            font-family: 'Segoe UI', sans-serif;
+            margin: 0;
+            display: flex;
+        }
+        .sidebar {
+            width: 240px; background-color: #20202e; height: 100vh; padding-top: 20px;
+            position: fixed; border-right: 1px solid #2c2c3e; display: flex; flex-direction: column;
+        }
+        .sidebar a { display: block; color: #a0a0b0; padding: 15px 25px; text-decoration: none; transition: all 0.2s; }
+        .sidebar a:hover { background-color: #2c2c3e; color: #fff; }
+        .logo { font-size: 20px; font-weight: bold; color: #fff; padding: 0 25px 30px; }
+        .logo span { color: #4CAF50; }
+        .content { margin-left: 240px; padding: 40px; width: calc(100% - 240px); box-sizing: border-box; }
+
+        .form-container {
+            background: linear-gradient(145deg, #26263a, #222233);
+            border-radius: 14px; padding: 35px; border: 1px solid #33334d;
+            max-width: 720px; margin: 0 auto; box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+            animation: slideUp 0.4s ease-out;
+        }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        h2 { text-align: center; margin-top: 0; margin-bottom: 30px; }
+
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+        .form-grid .full { grid-column: 1 / -1; }
+
+        .form-group label { display: block; margin-bottom: 6px; color: #a0a0b0; font-size: 13px; }
+        .form-input, .form-textarea {
+            width: 100%; background-color: #1a1a24; border: 1px solid #33334d; color: #fff;
+            padding: 11px 14px; border-radius: 8px; box-sizing: border-box;
+            font-family: inherit; font-size: 15px; transition: all 0.25s;
+        }
+        .form-textarea { min-height: 80px; resize: vertical; }
+        .form-input:focus, .form-textarea:focus {
+            outline: none; border-color: #4CAF50;
+            box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.15);
+        }
+        .form-input.error, .form-textarea.error { border-color: #ff6b6b; }
+
+        .section-title {
+            color: #4CAF50; font-size: 14px; text-transform: uppercase;
+            letter-spacing: 1px; margin: 25px 0 15px; padding-bottom: 8px;
+            border-bottom: 1px solid #33334d;
+        }
+
+        .btn-row { display: flex; gap: 12px; margin-top: 28px; }
+        .btn-submit {
+            flex: 1; background: linear-gradient(135deg, #4CAF50, #3d9142); color: white;
+            border: none; padding: 14px; border-radius: 8px; cursor: pointer;
+            font-size: 16px; font-weight: bold; transition: all 0.25s;
+            box-shadow: 0 4px 15px rgba(76, 175, 80, 0.3);
+        }
+        .btn-submit:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(76, 175, 80, 0.45); }
+        .btn-cancel {
+            flex: 0 0 auto; padding: 14px 22px; border-radius: 8px; text-decoration: none;
+            background-color: #33334d; color: #ddd; font-weight: bold; transition: all 0.2s;
+            display: flex; align-items: center;
+        }
+        .btn-cancel:hover { background-color: #44446a; color: #fff; }
+
+        .btn-fetch {
+            background: linear-gradient(135deg, #2196F3, #1565C0); color: white; border: none;
+            padding: 13px 15px; border-radius: 8px; cursor: pointer; font-weight: bold;
+            width: 100%; margin-bottom: 15px; transition: all 0.25s;
+            box-shadow: 0 4px 15px rgba(33, 150, 243, 0.3);
+        }
+        .btn-fetch:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(33, 150, 243, 0.45); }
+        .btn-fetch:disabled { opacity: 0.7; cursor: wait; transform: none; }
+
+        .btn-back { display: inline-block; margin-bottom: 20px; color: #4CAF50; text-decoration: none; }
+        .btn-back:hover { text-decoration: underline; }
+        .errorlist { color: #ff6b6b; font-size: 12px; margin: 5px 0 0; padding-left: 4px; list-style: none; }
+        .errorlist li { margin-bottom: 2px; }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <div class="logo">Customs<span>CRM</span></div>
+        <a href="/">📊 Рабочий стол</a>
+        <a href="/kanban/">📋 Воронка</a>
+        <a href="/deals/">📁 Список сделок</a>
+        <a href="/admin/">⚙️ Настройки</a>
+        <form method="POST" action="{% url 'logout' %}" style="margin-top: auto;">
+            {% csrf_token %}
+            <button type="submit" style="background: none; border: none; color: #ff6b6b; padding: 15px 25px; width: 100%; text-align: left; cursor: pointer; font-size: 16px; border-top: 1px solid #33334d;">
+                🚪 Выйти ({{ user.username }})
+            </button>
+        </form>
+    </div>
+
+    <div class="content">
+        {% if company %}
+            <a href="{% url 'deal_detail' company.deals.first.id %}" class="btn-back">← К сделке</a>
+        {% else %}
+            <a href="{% url 'deal_create' %}" class="btn-back">← К созданию сделки</a>
+        {% endif %}
+
+        <div class="form-container">
+            <h2>🏢 {% if company %}Редактирование компании{% else %}Новая компания{% endif %}</h2>
+
+            <form method="POST" id="companyForm">
+                {% csrf_token %}
+
+                {# Быстрая подстановка по ИНН #}
+                <label style="color:#a0a0b0; font-size:13px;">ИНН (10 или 12 цифр)</label>
+                <input type="text" id="innInput" name="inn" class="form-input"
+                       placeholder="7707083893" value="{{ form.inn.value|default:'' }}" style="margin-bottom:10px;">
+                <button type="button" class="btn-fetch" onclick="fetchFromDadata()">🔍 Заполнить из ФНС</button>
+
+                <div class="section-title">Реквизиты</div>
+                <div class="form-grid">
+                    <div class="form-group full">
+                        <label>Название компании *</label>
+                        {{ form.name }}
+                        {{ form.name.errors }}
+                    </div>
+                    <div class="form-group">
+                        <label>КПП</label>
+                        {{ form.kpp }}
+                    </div>
+                    <div class="form-group">
+                        <label>ОГРН</label>
+                        {{ form.ogrn }}
+                    </div>
+                </div>
+
+                <div class="section-title">Контакты</div>
+                <div class="form-grid">
+                    <div class="form-group"><label>Email</label>{{ form.email }}</div>
+                    <div class="form-group"><label>Телефон</label>{{ form.phone }}</div>
+                    <div class="form-group full"><label>Сайт</label>{{ form.website }}</div>
+                </div>
+
+                <div class="section-title">Пояснения</div>
+                <div class="form-grid">
+                    <div class="form-group full">
+                        <label>Для декларантов</label>
+                        {{ form.notes_for_declarants }}
+                    </div>
+                    <div class="form-group full">
+                        <label>Для руководства</label>
+                        {{ form.notes_for_management }}
+                    </div>
+                </div>
+
+                <div class="btn-row">
+                    <button type="submit" class="btn-submit">
+                        💾 {% if company %}Сохранить изменения{% else %}Создать компанию{% endif %}
+                    </button>
+                    {% if company %}
+                        <a href="{% url 'deal_detail' company.deals.first.id %}" class="btn-cancel">Отмена</a>
+                    {% else %}
+                        <a href="{% url 'deal_create' %}" class="btn-cancel">Отмена</a>
+                    {% endif %}
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // Применяем стили к полям формы
+        document.querySelectorAll('#companyForm input, #companyForm textarea, #companyForm select').forEach(el => {
+            if (!el.classList.contains('btn-fetch')) el.classList.add('form-input');
+        });
+        document.querySelectorAll('#companyForm textarea').forEach(el => el.classList.add('form-textarea'));
+
+        async function fetchFromDadata() {
+            const inn = document.getElementById('innInput').value.trim();
+            if (!inn) { alert('Введите ИНН'); return; }
+
+            const button = document.querySelector('.btn-fetch');
+            const originalText = button.innerText;
+            button.innerText = "⏳ Загрузка...";
+            button.disabled = true;
+
+            try {
+                const response = await fetch(`/api/company/dadata/?inn=${inn}`);
+                const data = await response.json();
+
+                if (data.success) {
+                    // Находим поля формы по name (они сгенерированы Django)
+                    const setVal = (name, val) => {
+                        const el = document.querySelector(`[name="${name}"]`);
+                        if (el) el.value = val || '';
+                    };
+                    setVal('name', data.name);
+                    setVal('kpp',  data.kpp);
+                    setVal('ogrn', data.ogrn);
+
+                    button.innerText = "✅ Данные загружены";
+                    button.style.background = "linear-gradient(135deg, #4CAF50, #3d9142)";
+                    setTimeout(() => { button.innerText = originalText; button.style.background = ''; button.disabled = false; }, 2000);
+                } else {
+                    alert('Компания не найдена или ошибка API.');
+                    button.innerText = originalText;
+                    button.disabled = false;
+                }
+            } catch (e) {
+                alert('Ошибка соединения с сервером.');
+                button.innerText = originalText;
+                button.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>

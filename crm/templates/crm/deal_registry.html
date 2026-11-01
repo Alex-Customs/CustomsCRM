@@ -1,0 +1,426 @@
+{% extends 'crm/base.html' %}
+
+{% block title %}Реестр — Таможенная CRM{% endblock %}
+
+{% block extra_css %}
+<style>
+    h2 { margin-top: 0; margin-bottom: 20px; color: var(--text-main); }
+
+    /* Вкладки */
+    .tabs { display: flex; gap: 5px; margin-bottom: 20px; border-bottom: 1px solid var(--border-color); overflow-x: auto; }
+    .tab-btn {
+        padding: 12px 24px; text-decoration: none; color: var(--text-muted);
+        border-radius: 8px 8px 0 0; font-weight: bold; font-size: 14px; white-space: nowrap;
+        transition: all 0.2s; border-bottom: 2px solid transparent;
+    }
+    .tab-btn:hover { color: var(--text-main); background: var(--bg-hover); }
+    .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); background: var(--bg-panel); }
+
+    /* Статистика */
+    .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px; }
+    .stat-card { background: var(--bg-panel); border-radius: 10px; padding: 20px; border: 1px solid var(--border-color); box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+    .stat-label { color: var(--text-muted); font-size: 13px; text-transform: uppercase; margin-bottom: 8px; }
+    .stat-value { font-size: 24px; font-weight: bold; color: var(--text-main); }
+    .stat-value.green { color: var(--accent); }
+    .stat-value.red { color: var(--danger); }
+
+    /* Фильтры */
+    .filters-panel { background: var(--bg-panel); border-radius: 10px; padding: 20px; border: 1px solid var(--border-color); margin-bottom: 20px; display: flex; gap: 15px; flex-wrap: wrap; align-items: flex-end; }
+    .filter-group { display: flex; flex-direction: column; gap: 5px; flex-grow: 1; min-width: 180px; }
+    .filter-group label { color: var(--text-muted); font-size: 12px; text-transform: uppercase; }
+    .filter-input { background: var(--bg-main); border: 1px solid var(--border-color); color: var(--text-main); padding: 10px; border-radius: 6px; height: 40px; box-sizing: border-box; width: 100%; }
+    .filter-input:focus { outline: none; border-color: var(--accent); }
+    
+    .filter-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn-filter { background: #2196F3; color: white; border: none; padding: 0 20px; border-radius: 6px; cursor: pointer; font-weight: bold; height: 40px; }
+    .btn-filter:hover { filter: brightness(1.1); }
+    .btn-reset { color: var(--text-muted); text-decoration: none; font-size: 14px; height: 40px; line-height: 40px; padding: 0 15px; }
+    .btn-export { background: var(--accent); color: white; border: none; padding: 0 20px; border-radius: 6px; cursor: pointer; font-weight: bold; height: 40px; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; }
+    .btn-export:hover { filter: brightness(1.1); }
+
+    /* Таблицы */
+    .table-container { background-color: var(--bg-panel); border-radius: 10px; padding: 20px; border: 1px solid var(--border-color); overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+    th, td { text-align: left; padding: 12px; border-bottom: 1px solid var(--border-color); }
+    th { color: var(--text-muted); font-weight: normal; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; background: var(--bg-main); }
+    tr:hover td { background-color: var(--bg-hover); }
+    
+    .badge-deal { color: var(--accent); font-weight: bold; text-decoration: none; }
+    .badge-deal:hover { text-decoration: underline; }
+    .status-badge { padding: 4px 10px; border-radius: 4px; font-size: 12px; font-weight: bold; display: inline-block; }
+    .status-paid { background: var(--accent); color: #fff; }
+    .status-unpaid { background: var(--danger); color: #fff; }
+
+    .btn-edit { background: #2196F3; color: #fff; padding: 6px 12px; border-radius: 4px; text-decoration: none; font-size: 12px; font-weight: bold; }
+    .btn-edit:hover { filter: brightness(1.1); }
+    .btn-delete { background: var(--danger); color: #fff; padding: 6px 12px; border-radius: 4px; text-decoration: none; font-size: 12px; font-weight: bold; border: none; cursor: pointer; }
+    .btn-delete:hover { filter: brightness(1.1); }
+    
+    .btn-add { background: var(--accent); color: white; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: bold; display: inline-flex; align-items: center; gap: 5px; }
+    .btn-add:hover { filter: brightness(1.1); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+    <h2>📊 Реестр</h2>
+    
+    <!-- Умная кнопка добавления -->
+    {% if active_tab == 'contracts' %}
+        <a href="{% url 'contract_registry_edit' %}" class="btn-add">+ Добавить договор</a>
+    {% elif active_tab == 'invoices' %}
+        <a href="{% url 'invoice_registry_edit' %}" class="btn-add">+ Добавить счёт</a>
+    {% elif active_tab == 'closing' %}
+        <a href="{% url 'closing_doc_registry_edit' %}" class="btn-add">+ Добавить документ</a>
+    {% endif %}
+</div>
+
+<!-- Вкладки -->
+<div class="tabs">
+    <a href="?tab=deals" class="tab-btn {% if active_tab == 'deals' %}active{% endif %}">📁 Сделки</a>
+    <a href="?tab=clients" class="tab-btn {% if active_tab == 'clients' %}active{% endif %}">🏢 Клиенты</a>
+    <a href="?tab=contracts" class="tab-btn {% if active_tab == 'contracts' %}active{% endif %}">📄 Договоры (Брокеры)</a>
+    <a href="?tab=invoices" class="tab-btn {% if active_tab == 'invoices' %}active{% endif %}">💰 Счета (Брокеры)</a>
+    <a href="?tab=closing" class="tab-btn {% if active_tab == 'closing' %}active{% endif %}">📑 Закрывающие</a>
+</div>
+
+<!-- ================= КЛИЕНТЫ ================= -->
+{% if active_tab == 'clients' %}
+    <form method="GET" class="filters-panel">
+        <input type="hidden" name="tab" value="clients">
+        <div class="filter-group">
+            <label>Поиск</label>
+            <input type="text" name="search" class="filter-input" placeholder="Название или ИНН..." value="{{ request.GET.search|default:'' }}">
+        </div>
+        <div class="filter-actions">
+            <a href="?tab=clients" class="btn-reset">Сбросить</a>
+            <button type="submit" class="btn-filter">Найти</button>
+        </div>
+    </form>
+
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>Название</th>
+                    <th>ИНН</th>
+                    <th>КПП</th>
+                    <th>Телефон</th>
+                    <th>Email</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in companies %}
+                <tr>
+                    <td><a href="{% url 'company_detail' c.id %}" class="badge-deal">{{ c.name }}</a></td>
+                    <td>{{ c.inn|default:"—" }}</td>
+                    <td>{{ c.kpp|default:"—" }}</td>
+                    <td>{{ c.phone|default:"—" }}</td>
+                    <td>{{ c.email|default:"—" }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 30px;">Клиентов не найдено.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+<!-- ================= ДОГОВОРЫ ================= -->
+{% elif active_tab == 'contracts' %}
+    <form method="GET" class="filters-panel">
+        <input type="hidden" name="tab" value="contracts">
+        <div class="filter-group">
+            <label>Поиск</label>
+            <input type="text" name="search" class="filter-input" placeholder="Номер или брокер..." value="{{ request.GET.search|default:'' }}">
+        </div>
+        <div class="filter-actions">
+            <a href="?tab=contracts" class="btn-reset">Сбросить</a>
+            <button type="submit" class="btn-filter">Найти</button>
+        </div>
+    </form>
+
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>Номер</th>
+                    <th>Брокер</th>
+                    <th>Дата</th>
+                    <th>Сделка</th>
+                    <th>Файл</th>
+                    <th>Комментарий</th>
+                    <th>Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in contracts %}
+                <tr>
+                    <td><strong style="color: var(--accent);">{{ c.contract_number }}</strong></td>
+                    <td>{{ c.broker.name }}</td>
+                    <td>{{ c.contract_date|date:"d.m.Y" }}</td>
+                    <td>
+                        {% if c.deal %}
+                            <a href="{% url 'deal_detail' c.deal.id %}" class="badge-deal">{{ c.deal.index }}</a>
+                        {% else %}
+                            —
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if c.file %}
+                            <a href="{{ c.file.url }}" target="_blank" style="color: #2196F3;">📎 Скачать</a>
+                        {% else %}
+                            —
+                        {% endif %}
+                    </td>
+                    <td>{{ c.comment|default:"—" }}</td>
+                    <td>
+                        <a href="{% url 'contract_registry_edit' c.id %}" class="btn-edit">✏️</a>
+                        <form method="POST" action="{% url 'contract_registry_delete' c.id %}" style="display:inline;">
+                            {% csrf_token %}
+                            <button type="submit" class="btn-delete" onclick="return confirm('Удалить из реестра?');">🗑️</button>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 30px;">Договоров не найдено.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+<!-- ================= СЧЕТА ================= -->
+{% elif active_tab == 'invoices' %}
+    <form method="GET" class="filters-panel">
+        <input type="hidden" name="tab" value="invoices">
+        <div class="filter-group">
+            <label>Поиск</label>
+            <input type="text" name="search" class="filter-input" placeholder="Номер или брокер..." value="{{ request.GET.search|default:'' }}">
+        </div>
+        <div class="filter-group">
+            <label>Статус оплаты</label>
+            <select name="is_paid" class="filter-input">
+                <option value="">Все счета</option>
+                <option value="1" {% if request.GET.is_paid == '1' %}selected{% endif %}>Оплаченные</option>
+                <option value="0" {% if request.GET.is_paid == '0' %}selected{% endif %}>Неоплаченные</option>
+            </select>
+        </div>
+        <div class="filter-actions">
+            <a href="?tab=invoices" class="btn-reset">Сбросить</a>
+            <button type="submit" class="btn-filter">Фильтр</button>
+        </div>
+    </form>
+
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>Номер</th>
+                    <th>Брокер</th>
+                    <th>Дата</th>
+                    <th>Сумма</th>
+                    <th>Сделка</th>
+                    <th>Статус</th>
+                    <th>Файл</th>
+                    <th>Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for i in invoices %}
+                <tr>
+                    <td><strong>{{ i.invoice_number }}</strong></td>
+                    <td>{{ i.broker.name }}</td>
+                    <td>{{ i.invoice_date|date:"d.m.Y" }}</td>
+                    <td>{{ i.amount|floatformat:2 }} ₽</td>
+                    <td>
+                        {% if i.deal %}
+                            <a href="{% url 'deal_detail' i.deal.id %}" class="badge-deal">{{ i.deal.index }}</a>
+                        {% else %}
+                            —
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="status-badge {% if i.is_paid %}status-paid{% else %}status-unpaid{% endif %}">
+                            {% if i.is_paid %}Оплачен{% else %}Не оплачен{% endif %}
+                        </span>
+                    </td>
+                    <td>
+                        {% if i.file %}
+                            <a href="{{ i.file.url }}" target="_blank" style="color: #2196F3;">📎</a>
+                        {% else %}
+                            —
+                        {% endif %}
+                    </td>
+                    <td>
+                        <a href="{% url 'invoice_registry_edit' i.id %}" class="btn-edit">✏️</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 30px;">Счетов не найдено.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+<!-- ================= ЗАКРЫВАЮЩИЕ ================= -->
+{% elif active_tab == 'closing' %}
+    <form method="GET" class="filters-panel">
+        <input type="hidden" name="tab" value="closing">
+        <div class="filter-group">
+            <label>Поиск</label>
+            <input type="text" name="search" class="filter-input" placeholder="Номер или клиент..." value="{{ request.GET.search|default:'' }}">
+        </div>
+        <div class="filter-group">
+            <label>Тип документа</label>
+            <select name="doc_type" class="filter-input">
+                <option value="">Все типы</option>
+                <option value="act" {% if request.GET.doc_type == 'act' %}selected{% endif %}>Акт</option>
+                <option value="upd" {% if request.GET.doc_type == 'upd' %}selected{% endif %}>УПД</option>
+                <option value="invoice" {% if request.GET.doc_type == 'invoice' %}selected{% endif %}>Счёт-фактура</option>
+                <option value="other" {% if request.GET.doc_type == 'other' %}selected{% endif %}>Другое</option>
+            </select>
+        </div>
+        <div class="filter-actions">
+            <a href="?tab=closing" class="btn-reset">Сбросить</a>
+            <button type="submit" class="btn-filter">Фильтр</button>
+        </div>
+    </form>
+
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>Тип</th>
+                    <th>Номер</th>
+                    <th>Клиент</th>
+                    <th>Дата</th>
+                    <th>Сумма</th>
+                    <th>Сделка</th>
+                    <th>Файл</th>
+                    <th>Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for d in closing_docs %}
+                <tr>
+                    <td>{{ d.get_doc_type_display }}</td>
+                    <td><strong>{{ d.doc_number }}</strong></td>
+                    <td>{{ d.company.name }}</td>
+                    <td>{{ d.doc_date|date:"d.m.Y" }}</td>
+                    <td>{{ d.amount|floatformat:2 }} ₽</td>
+                    <td>
+                        {% if d.deal %}
+                            <a href="{% url 'deal_detail' d.deal.id %}" class="badge-deal">{{ d.deal.index }}</a>
+                        {% else %}
+                            —
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if d.file %}
+                            <a href="{{ d.file.url }}" target="_blank" style="color: #2196F3;">📎</a>
+                        {% else %}
+                            —
+                        {% endif %}
+                    </td>
+                    <td>
+                        <a href="{% url 'closing_doc_registry_edit' d.id %}" class="btn-edit">✏️</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 30px;">Документов не найдено.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+<!-- ================= СДЕЛКИ (По умолчанию) ================= -->
+{% else %}
+    <div class="stats-row">
+        <div class="stat-card">
+            <div class="stat-label">Общая сумма по фильтру</div>
+            <div class="stat-value">{{ total_sum|floatformat:2 }} ₽</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Оплачено</div>
+            <div class="stat-value green">{{ paid_sum|floatformat:2 }} ₽</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Ожидает оплаты</div>
+            <div class="stat-value red">{{ unpaid_sum|floatformat:2 }} ₽</div>
+        </div>
+    </div>
+
+    <form method="GET" class="filters-panel">
+        <input type="hidden" name="tab" value="deals">
+        <div class="filter-group">
+            <label>Поиск</label>
+            <input type="text" name="search" class="filter-input" placeholder="Индекс, название, компания..." value="{{ request.GET.search|default:'' }}">
+        </div>
+        <div class="filter-group">
+            <label>Компания</label>
+            <select name="company" class="filter-input">
+                <option value="">Все компании</option>
+                {% for c in companies %}
+                    <option value="{{ c.id }}" {% if request.GET.company == c.id|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="filter-group">
+            <label>Ответственный</label>
+            <select name="responsible" class="filter-input">
+                <option value="">Все</option>
+                {% for u in responsibles %}
+                    <option value="{{ u.id }}" {% if request.GET.responsible == u.id|stringformat:"s" %}selected{% endif %}>{{ u.username }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="filter-group">
+            <label>Оплата</label>
+            <select name="is_paid" class="filter-input">
+                <option value="">Все</option>
+                <option value="1" {% if request.GET.is_paid == '1' %}selected{% endif %}>Оплачено</option>
+                <option value="0" {% if request.GET.is_paid == '0' %}selected{% endif %}>Не оплачено</option>
+            </select>
+        </div>
+        <div class="filter-actions">
+            <a href="?tab=deals" class="btn-reset">Сбросить</a>
+            <button type="submit" class="btn-filter">Применить</button>
+            <a href="?export=excel&{{ request.GET.urlencode }}" class="btn-export">📥 Экспорт</a>
+        </div>
+    </form>
+
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>Индекс</th>
+                    <th>Название</th>
+                    <th>Компания</th>
+                    <th>Сумма</th>
+                    <th>Оплата</th>
+                    <th>Ответственный</th>
+                    <th>Дата</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for deal in deals %}
+                <tr>
+                    <td><a href="{% url 'deal_detail' deal.id %}" class="badge-deal">{{ deal.index }}</a></td>
+                    <td>{{ deal.title }}</td>
+                    <td>{{ deal.company.name }}</td>
+                    <td style="font-weight: bold;">{{ deal.amount|floatformat:2 }} ₽</td>
+                    <td>
+                        <span class="status-badge {% if deal.is_paid %}status-paid{% else %}status-unpaid{% endif %}">
+                            {% if deal.is_paid %}✅{% else %}❌{% endif %}
+                        </span>
+                    </td>
+                    <td>{{ deal.responsible.get_full_name|default:deal.responsible.username }}</td>
+                    <td>{{ deal.created_at|date:"d.m.Y" }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 30px;">Сделок нет.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% endif %}
+{% endblock %}

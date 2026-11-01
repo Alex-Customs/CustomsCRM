@@ -1,0 +1,29 @@
+.env
+*.env
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Django
+db.sqlite3
+db_backup_*.sqlite3
+*.log
+.env
+full_backup.json
+
+# Media (большие файлы)
+media/
+staticfiles/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,2270 @@
+import csv
+import os
+import datetime
+import json
+import random
+from docx import Document as DocxDocument
+from docx.oxml.ns import qn
+from django.conf import settings
+
+from django.shortcuts import render, get_object_or_404, redirect
+from django.http import JsonResponse, HttpResponse
+from django.db.models import Sum, Q
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import User
+from django.core.exceptions import PermissionDenied
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
+from django.contrib import messages as flash_messages
+
+from .models import (
+    Deal, Company, Task, CalculationHistory, DealHistory,
+    Broker, Channel, Message, ContactPerson, Salary, CommissionRule,
+    PipelineStage, WORK_TYPES, DocumentChecklistItem, StageTaskTemplate,
+    Document, BrokerContract, BrokerInvoice, ClosingDocument,
+    Position, EmployeePosition, Penalty, Child, UserProfile, GlobalSettings,
+    QuestionBlock, AnswerOption, QuizQuestion, QuizOption, QuizResult, ReferenceArticle,
+    DeclarationFieldSettings,
+    Declaration, DeclarationItem, DeclarationDocument,
+)
+from .forms import (
+    TaskForm, DocumentForm, CalculationForm,
+    DealForm, DealEditForm,
+    ContactForm, CompanyForm,
+    UserProfileForm, SalaryForm, BrokerContractForm, 
+    BrokerInvoiceForm, ClosingDocumentForm,
+    PositionForm, EmployeePositionForm, PenaltyForm, ChildForm, GlobalSettingsForm,
+    DeclarationFieldSettingsForm, DeclarationForm, DeclarationItemForm, DeclarationDocumentForm,
+)
+from .calculator import CustomsCalculator
+from .services import get_company_by_inn
+from .documents import generate_contract_docx, generate_contract_pdf, generate_invoice_pdf
+from .services_messaging import (
+    send_telegram_message, send_email_message, send_wazzup_message,
+)
+from .utils import create_default_checklist, create_tasks_for_stage
+
+
+MONTH_NAMES = [
+    '', 'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
+    'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь',
+]
+
+MONTH_NAMES_GENITIVE = [
+    '', 'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
+    'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'
+]
+
+
+# ============================================================
+#  СПИСОК ВСЕХ ГРАФ ДТ (для настроек раскладки)
+# ============================================================
+DECLARATION_FIELDS = {
+    '1': 'ДЕКЛАРАЦИЯ',
+    '2': 'Отправитель/Экспортёр',
+    '3': 'Формы',
+    '4': 'Отгр. спец.',
+    '5': 'Всего тов.',
+    '6': 'Всего мест',
+    '7': 'Справочный номер',
+    '8': 'Получатель',
+    '9': 'Лицо, ответств. за фин. урегулирование',
+    '11': 'Торг. страна',
+    '12': 'Общая таможенная стоимость',
+    '14': 'Декларант',
+    '15': 'Код и наименование страны отпр./эксп.',
+    '16': 'Код и наименование страны происхождения',
+    '17': 'Код и наименование страны назначения',
+    '18': 'Идентификация и страна рег. тр. средства при отпр./прибытии',
+    '19': 'Конт.',
+    '20': 'Условия поставки',
+    '21': 'Идентификация и страна рег. активного трансл. средства на границе',
+    '22': 'Валюта и общая сумма по счету',
+    '23': 'Курс валюты',
+    '24': 'Характ. сд.',
+    '25': 'Вид транспорта на границе',
+    '26': 'Вид транспорта внутри страны',
+    '29': 'Орган выезда/выезда',
+    '30': 'Местонахождение товаров',
+    '31': 'Маркировка и кол.-Номера конт.',
+    '32': 'Товар',
+    '33': 'Код товара',
+    '34': 'Код страны происх.',
+    '35': 'Вес брутто (кг)',
+    '36': 'Преференции',
+    '37': 'ПРОЦЕДУРА',
+    '38': 'Вес нетто (кг)',
+    '39': 'Квота',
+    '40': 'Общая декларация/предшествующий документ',
+    '41': 'Дополнительная единица измерения',
+    '42': 'Цена товара',
+    '43': 'Код МОС',
+    '44': 'Дополнит. информация / Документы',
+    '45': 'Таможенная стоимость',
+    '46': 'Стат. стоимость',
+    '47': 'Исчисление платежей',
+    '48': 'Отсрочка',
+    '51': 'Предполагаемые органы транзита',
+    '54': 'Место и дата',
+    'C': 'Служебные отметки',
+    'D': 'Завершение таможенного оформления',
+}
+
+
+# ============================================================
+#  ПРОФИЛЬ
+# ============================================================
+@login_required
+def profile_settings(request):
+    profile, created = UserProfile.objects.get_or_create(user=request.user)
+    global_settings_obj, _ = GlobalSettings.objects.get_or_create(id=1)
+
+    if request.method == 'POST':
+        form = UserProfileForm(request.POST, request.FILES, instance=profile)
+        if form.is_valid():
+            profile = form.save(commit=False)
+
+            # Явная проверка чекбокса "Удалить" для картинки декора
+            if request.POST.get('sidebar_deco_image-clear') == 'on':
+                profile.sidebar_deco_image = None
+
+            profile.save()
+
+            # Сохраняем имя и фамилию пользователя (из формы)
+            user = request.user
+            user.first_name = form.cleaned_data.get('first_name', '')
+            user.last_name = form.cleaned_data.get('last_name', '')
+            user.save()
+
+            flash_messages.success(request, 'Настройки профиля сохранены!')
+            return redirect('profile_settings')
+        else:
+            print("FORM ERRORS:", form.errors)
+    else:
+        form = UserProfileForm(instance=profile)
+
+    my_positions = EmployeePosition.objects.filter(user=request.user).select_related('position')
+    my_children = profile.children.all()
+    my_deals = Deal.objects.filter(responsible=request.user).order_by('-created_at')
+
+    preset_labels = dict(UserProfile.DECLARATION_LAYOUT_CHOICES)
+    global_preset_display = preset_labels.get(global_settings_obj.declaration_layout_preset, '—')
+
+    return render(request, 'crm/profile_settings.html', {
+        'form': form,
+        'my_positions': my_positions,
+        'my_children': my_children,
+        'my_deals': my_deals,
+        'global_preset_display': global_preset_display,
+    })
+
+@login_required
+def declaration_layout_settings(request):
+    profile, _ = UserProfile.objects.get_or_create(user=request.user)
+    global_settings_obj, _ = GlobalSettings.objects.get_or_create(id=1)
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+
+        if action == 'change_preset':
+            new_preset = request.POST.get('preset')
+            if new_preset in dict(UserProfile.DECLARATION_LAYOUT_CHOICES):
+                profile.declaration_layout_preset = new_preset
+                profile.save()
+                flash_messages.success(request, 'Пресет раскладки изменён.')
+            return redirect('declaration_layout_settings')
+
+        elif action == 'save_fields':
+            for field_code in DECLARATION_FIELDS.keys():
+                is_visible = request.POST.get(f'visible_{field_code}') == 'on'
+                width_span = request.POST.get(f'width_{field_code}', 1)
+                order = request.POST.get(f'order_{field_code}', 0)
+
+                try:
+                    width_span = int(width_span)
+                    order = int(order)
+                except ValueError:
+                    width_span = 1
+                    order = 0
+
+                settings_obj, _ = DeclarationFieldSettings.objects.get_or_create(
+                    user=request.user, field_code=field_code
+                )
+                settings_obj.is_visible = is_visible
+                settings_obj.width_span = width_span
+                settings_obj.order = order
+                settings_obj.save()
+
+            flash_messages.success(request, 'Настройки полей сохранены.')
+            return redirect('declaration_layout_settings')
+
+    field_settings = {
+        fs.field_code: fs for fs in DeclarationFieldSettings.objects.filter(user=request.user)
+    }
+
+    fields_data = []
+    for code, name in DECLARATION_FIELDS.items():
+        fs = field_settings.get(code)
+        fields_data.append({
+            'code': code,
+            'name': name,
+            'is_visible': fs.is_visible if fs else True,
+            'width_span': fs.width_span if fs else 1,
+            'order': fs.order if fs else 0,
+        })
+
+    fields_data.sort(key=lambda x: (x['order'], x['code']))
+
+    return render(request, 'crm/declaration_layout_settings.html', {
+        'fields': fields_data,
+        'current_preset': profile.declaration_layout_preset,
+        'global_preset': global_settings_obj.declaration_layout_preset,
+        'preset_choices': UserProfile.DECLARATION_LAYOUT_CHOICES,
+    })
+
+
+@login_required
+def add_child(request):
+    if request.method == 'POST':
+        form = ChildForm(request.POST)
+        if form.is_valid():
+            child = form.save(commit=False)
+            child.employee = request.user.profile
+            child.save()
+            flash_messages.success(request, 'Ребенок добавлен.')
+    return redirect('profile_settings')
+
+
+@login_required
+def delete_child(request, child_id):
+    child = get_object_or_404(Child, id=child_id, employee=request.user.profile)
+    child.delete()
+    flash_messages.success(request, 'Запись удалена.')
+    return redirect('profile_settings')
+
+
+# ============================================================
+#  ГЛОБАЛЬНЫЕ НАСТРОЙКИ CRM
+# ============================================================
+@login_required
+def global_settings(request):
+    if not (request.user.is_superuser or request.user.is_staff):
+        raise PermissionDenied
+
+    settings_obj, _ = GlobalSettings.objects.get_or_create(id=1)
+
+    if request.method == 'POST':
+        form = GlobalSettingsForm(request.POST, instance=settings_obj)
+        if form.is_valid():
+            form.save()
+            flash_messages.success(request, 'Настройки сохранены!')
+            return redirect('global_settings')
+    else:
+        form = GlobalSettingsForm(instance=settings_obj)
+
+    return render(request, 'crm/global_settings.html', {'form': form})
+
+
+# ============================================================
+#  РАБОЧИЙ СТОЛ
+# ============================================================
+@login_required
+def dashboard(request):
+    if request.user.is_superuser:
+        total_deals = Deal.objects.count()
+        active_deals = Deal.objects.exclude(stage_ref__name="Закрыта").count()
+        total_amount = Deal.objects.aggregate(Sum('amount'))['amount__sum'] or 0
+        recent_deals = Deal.objects.select_related('stage_ref', 'company').order_by('-created_at')[:5]
+    else:
+        user_deals = Deal.objects.filter(responsible=request.user)
+        total_deals = user_deals.count()
+        active_deals = user_deals.exclude(stage_ref__name="Закрыта").count()
+        total_amount = user_deals.aggregate(Sum('amount'))['amount__sum'] or 0
+        recent_deals = user_deals.select_related('stage_ref', 'company').order_by('-created_at')[:5]
+
+    chart_labels = []
+    chart_values = []
+    for stage in PipelineStage.objects.filter(is_active=True).order_by('order'):
+        if request.user.is_superuser:
+            count = Deal.objects.filter(stage_ref=stage).count()
+        else:
+            count = Deal.objects.filter(stage_ref=stage, responsible=request.user).count()
+        chart_labels.append(stage.name)
+        chart_values.append(count)
+
+    chart_data = json.dumps({'labels': chart_labels, 'values': chart_values})
+
+    user_tasks = Task.objects.filter(assigned_to=request.user, is_completed=False).order_by('due_date')[:10]
+
+    broker_contracts = None
+    if request.user.is_superuser or request.user.is_staff:
+        broker_contracts = BrokerContract.objects.select_related('broker', 'deal').order_by('-created_at')[:10]
+
+    return render(request, 'crm/dashboard.html', {
+        'total_deals': total_deals,
+        'active_deals': active_deals,
+        'total_amount': total_amount,
+        'recent_deals': recent_deals,
+        'chart_data': chart_data,
+        'user_tasks': user_tasks,
+        'broker_contracts': broker_contracts,
+    })
+
+
+# ============================================================
+#  СПИСОК И ВОРОНКА
+# ============================================================
+@login_required
+def deal_list(request):
+    if request.user.is_superuser:
+        deals = Deal.objects.select_related('stage_ref', 'company').all().order_by('-created_at')
+    else:
+        deals = Deal.objects.select_related('stage_ref', 'company').filter(responsible=request.user).order_by('-created_at')
+    return render(request, 'crm/deal_list.html', {'deals': deals})
+
+
+@login_required
+def kanban(request):
+    if request.user.is_superuser:
+        all_deals = Deal.objects.select_related('stage_ref', 'company').all()
+    else:
+        all_deals = Deal.objects.select_related('stage_ref', 'company').filter(responsible=request.user)
+
+    stages_qs = PipelineStage.objects.filter(is_active=True).order_by('order')
+    deals_by_stage = {stage.id: [] for stage in stages_qs}
+    unassigned = []
+
+    for deal in all_deals:
+        if deal.stage_ref_id and deal.stage_ref_id in deals_by_stage:
+            deals_by_stage[deal.stage_ref_id].append(deal)
+        else:
+            unassigned.append(deal)
+
+    board = [{'stage': s, 'deals': deals_by_stage.get(s.id, [])} for s in stages_qs]
+
+    return render(request, 'crm/kanban.html', {
+        'stages': stages_qs,
+        'deals_by_stage': deals_by_stage,
+        'board': board,
+        'unassigned': unassigned,
+    })
+
+
+@login_required
+def update_deal_stage(request):
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Только POST'}, status=405)
+    try:
+        data = json.loads(request.body)
+    except (json.JSONDecodeError, TypeError):
+        return JsonResponse({'status': 'error'}, status=400)
+
+    deal_id = data.get('deal_id')
+    new_stage_id = data.get('stage_id')
+
+    if not deal_id or not new_stage_id:
+        return JsonResponse({'status': 'error', 'message': 'Неверные параметры'}, status=400)
+
+    deal = get_object_or_404(Deal, id=deal_id)
+    if not request.user.is_superuser and deal.responsible != request.user:
+        return JsonResponse({'status': 'error', 'message': 'Нет прав'}, status=403)
+
+    new_stage = get_object_or_404(PipelineStage, id=new_stage_id, is_active=True)
+    old_stage = deal.stage_ref
+
+    if old_stage != new_stage:
+        deal.stage_ref = new_stage
+        deal.save(update_fields=['stage_ref'])
+        
+        DealHistory.objects.create(
+            deal=deal, user=request.user,
+            field_name="Этап",
+            old_value=old_stage.name if old_stage else "—",
+            new_value=new_stage.name,
+        )
+        
+        create_tasks_for_stage(deal, new_stage, request.user)
+
+    return JsonResponse({'status': 'success', 'stage_id': new_stage.id, 'stage_name': new_stage.name})
+
+
+# ============================================================
+#  КАРТОЧКА СДЕЛКИ
+# ============================================================
+@login_required
+def deal_detail(request, deal_id):
+    deal = get_object_or_404(Deal, id=deal_id)
+    if not request.user.is_superuser and deal.responsible != request.user:
+        return redirect('dashboard')
+
+    task_form = TaskForm()
+    doc_form = DocumentForm()
+    calc_form = CalculationForm()
+    contact_form = ContactForm()
+    calc_result = None
+
+    if request.method == 'POST':
+        if 'add_task' in request.POST:
+            task_form = TaskForm(request.POST)
+            if task_form.is_valid():
+                task = task_form.save(commit=False)
+                task.deal = deal
+                task.assigned_to = request.user
+                task.save()
+                return redirect('deal_detail', deal_id=deal.id)
+
+        elif 'add_document' in request.POST:
+            doc_form = DocumentForm(request.POST, request.FILES)
+            if doc_form.is_valid():
+                doc = doc_form.save(commit=False)
+                doc.deal = deal
+                doc.uploaded_by = request.user
+                doc.save()
+                return redirect('deal_detail', deal_id=deal.id)
+
+        elif 'add_contact' in request.POST:
+            contact_form = ContactForm(request.POST)
+            if contact_form.is_valid():
+                contact = contact_form.save(commit=False)
+                contact.company = deal.company
+                contact.save()
+                return redirect('deal_detail', deal_id=deal.id)
+
+        elif 'calculate' in request.POST:
+            calc_form = CalculationForm(request.POST)
+            if calc_form.is_valid():
+                data = calc_form.cleaned_data
+                calc = CustomsCalculator()
+                calc_result = calc.calculate(
+                    tnved_code=data['tnved_code'],
+                    customs_value=data['customs_value'],
+                    currency=data['currency'],
+                    weight_kg=data['weight_kg'] or 0,
+                    duty_type=data['duty_type'],
+                    duty_rate=data['duty_rate'],
+                    vat_rate=data['vat_rate'],
+                )
+                CalculationHistory.objects.create(
+                    deal=deal, tnved_code=data['tnved_code'],
+                    customs_value=calc_result['customs_value_rub'], currency="RUB",
+                    duty=calc_result['duty'], vat=calc_result['vat'],
+                    total_payments=calc_result['total_payments'],
+                )
+
+    return render(request, 'crm/deal_detail.html', {
+        'deal': deal,
+        'tasks': deal.tasks.all().order_by('is_completed', 'due_date'),
+        'documents': deal.documents.all().order_by('-uploaded_at'),
+        'form': task_form,
+        'doc_form': doc_form,
+        'calc_form': calc_form,
+        'calc_result': calc_result,
+        'calc_history': deal.calculations.all().order_by('-created_at'),
+        'contact_form': contact_form,
+        'contacts': deal.company.contacts.all(),
+        'checklist': deal.checklist.all(),
+    })
+
+
+# ============================================================
+#  СОЗДАНИЕ / РЕДАКТИРОВАНИЕ СДЕЛКИ
+# ============================================================
+@login_required
+def deal_create(request):
+    preselected_company = None
+    if request.method == 'POST':
+        form = DealForm(request.POST)
+        if form.is_valid():
+            deal = form.save(commit=False)
+            if not deal.responsible:
+                deal.responsible = request.user
+            first_stage = PipelineStage.objects.filter(is_active=True).order_by('order').first()
+            deal.stage_ref = first_stage
+            deal.save()
+            create_default_checklist(deal)
+            return redirect('deal_detail', deal_id=deal.id)
+    else:
+        form = DealForm()
+        form.initial['responsible'] = request.user
+        company_id = request.GET.get('company')
+        if company_id and company_id.isdigit():
+            preselected_company = Company.objects.filter(id=company_id).first()
+            if preselected_company:
+                form.initial['company'] = preselected_company.id
+
+    return render(request, 'crm/deal_create.html', {
+        'form': form,
+        'preselected_company': preselected_company,
+    })
+
+
+@login_required
+def deal_edit(request, deal_id):
+    deal = get_object_or_404(Deal, id=deal_id)
+    if not request.user.is_superuser and deal.responsible != request.user:
+        return redirect('dashboard')
+
+    if request.method == 'POST':
+        form = DealEditForm(request.POST, instance=deal)
+        if form.is_valid():
+            old_data = {
+                'title': deal.title,
+                'company': deal.company.name,
+                'work_type': deal.get_work_type_display(),
+                'amount': str(deal.amount),
+                'responsible': deal.responsible.username if deal.responsible else "—",
+                'stage': deal.stage_ref.name if deal.stage_ref else "—",
+                'dt_number': deal.dt_number or "—",
+            }
+            old_stage = deal.stage_ref
+            updated_deal = form.save()
+            
+            if updated_deal.dt_number and (not updated_deal.stage_ref or updated_deal.stage_ref.name != "Закрыта"):
+                try:
+                    closed_stage = PipelineStage.objects.get(name="Закрыта")
+                    updated_deal.stage_ref = closed_stage
+                    updated_deal.save(update_fields=['stage_ref'])
+                    flash_messages.info(request, 'Сделка автоматически переведена в статус «Закрыта», так как указан номер ДТ.')
+                except PipelineStage.DoesNotExist:
+                    pass
+
+            if old_stage != updated_deal.stage_ref:
+                create_tasks_for_stage(updated_deal, updated_deal.stage_ref, request.user)
+                
+            settings_obj, _ = GlobalSettings.objects.get_or_create(id=1)
+            if updated_deal.work_type == 'KTS' and updated_deal.amount > settings_obj.kts_limit:
+                task_exists = Task.objects.filter(deal=updated_deal, description__icontains="Сделать КТС").exists()
+                if not task_exists:
+                    Task.objects.create(
+                        deal=updated_deal,
+                        description=f"Сделать КТС (Сумма сделки: {updated_deal.amount} ₽)",
+                        due_date=timezone.now() + datetime.timedelta(days=3),
+                        assigned_to=updated_deal.responsible or request.user,
+                    )
+                    flash_messages.warning(request, 'Внимание! Сумма сделки по КТС превышает лимит. Создана задача.')
+
+            new_data = {
+                'title': updated_deal.title,
+                'company': updated_deal.company.name,
+                'work_type': updated_deal.get_work_type_display(),
+                'amount': str(updated_deal.amount),
+                'responsible': updated_deal.responsible.username if updated_deal.responsible else "—",
+                'stage': updated_deal.stage_ref.name if updated_deal.stage_ref else "—",
+                'dt_number': updated_deal.dt_number or "—",
+            }
+            for field, (old_val, new_val) in zip(old_data.keys(), zip(old_data.values(), new_data.values())):
+                if old_val != new_val:
+                    DealHistory.objects.create(
+                        deal=updated_deal, user=request.user,
+                        field_name=field, old_value=old_val, new_value=new_val,
+                    )
+            return redirect('deal_detail', deal_id=deal.id)
+    else:
+        form = DealEditForm(instance=deal)
+
+    return render(request, 'crm/deal_edit.html', {
+        'form': form, 'deal': deal,
+    })
+
+
+# ============================================================
+#  ЗАДАЧИ
+# ============================================================
+@login_required
+def toggle_task(request):
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Только POST'}, status=405)
+    try:
+        data = json.loads(request.body)
+    except (json.JSONDecodeError, TypeError):
+        return JsonResponse({'status': 'error', 'message': 'Некорректный JSON'}, status=400)
+
+    task_id = data.get('task_id')
+    if not task_id:
+        return JsonResponse({'status': 'error', 'message': 'task_id обязателен'}, status=400)
+
+    try:
+        task = Task.objects.get(id=task_id)
+    except Task.DoesNotExist:
+        return JsonResponse({'status': 'error', 'message': 'Задача не найдена'}, status=404)
+
+    if not request.user.is_superuser and task.deal.responsible != request.user:
+        return JsonResponse({'status': 'error', 'message': 'Нет прав'}, status=403)
+
+    task.is_completed = not task.is_completed
+    task.save(update_fields=['is_completed'])
+    return JsonResponse({'status': 'success', 'is_completed': task.is_completed})
+
+
+@login_required
+def toggle_checklist_item(request):
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Только POST'}, status=405)
+    try:
+        data = json.loads(request.body)
+        item_id = data.get('item_id')
+        item = DocumentChecklistItem.objects.get(id=item_id)
+        
+        if not request.user.is_superuser and item.deal.responsible != request.user:
+            return JsonResponse({'status': 'error', 'message': 'Нет прав'}, status=403)
+            
+        item.is_received = not item.is_received
+        item.save(update_fields=['is_received'])
+        
+        DealHistory.objects.create(
+            deal=item.deal, user=request.user,
+            field_name="Документ",
+            old_value="Не собран" if item.is_received else "Собран",
+            new_value="Собран" if item.is_received else "Не собран",
+        )
+        
+        return JsonResponse({'status': 'success', 'is_received': item.is_received})
+    except DocumentChecklistItem.DoesNotExist:
+        return JsonResponse({'status': 'error', 'message': 'Не найдено'}, status=404)
+    except Exception as e:
+        return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
+
+
+# ============================================================
+#  КОМПАНИИ
+# ============================================================
+@login_required
+def company_create(request):
+    if request.method == 'POST':
+        form = CompanyForm(request.POST)
+        if form.is_valid():
+            company = form.save()
+            return redirect(f"{reverse('deal_create')}?company={company.id}")
+    else:
+        form = CompanyForm()
+    return render(request, 'crm/company_form.html', {'form': form, 'company': None})
+
+
+@login_required
+def company_edit(request, company_id):
+    company = get_object_or_404(Company, id=company_id)
+    if not request.user.is_superuser and not company.deals.filter(responsible=request.user).exists():
+        return redirect('dashboard')
+
+    if request.method == 'POST':
+        form = CompanyForm(request.POST, instance=company)
+        if form.is_valid():
+            form.save()
+            next_deal_id = request.POST.get('next_deal_id')
+            if next_deal_id and next_deal_id.isdigit():
+                next_deal = Deal.objects.filter(id=next_deal_id, company=company).first()
+                if next_deal and (request.user.is_superuser or next_deal.responsible == request.user):
+                    return redirect('deal_detail', deal_id=next_deal.id)
+            first_deal = company.deals.first()
+            if first_deal:
+                return redirect('deal_detail', deal_id=first_deal.id)
+            return redirect('deals')
+    else:
+        form = CompanyForm(instance=company)
+
+    return render(request, 'crm/company_form.html', {'form': form, 'company': company})
+
+
+@login_required
+def company_detail(request, company_id):
+    company = get_object_or_404(Company, id=company_id)
+    if not request.user.is_superuser and not company.deals.filter(responsible=request.user).exists():
+        return redirect('dashboard')
+    return render(request, 'crm/company_detail.html', {
+        'company': company,
+        'deals': company.deals.all().order_by('-created_at'),
+        'contacts': company.contacts.all(),
+    })
+
+
+# ============================================================
+#  API
+# ============================================================
+@login_required
+def api_get_company(request):
+    inn = (request.GET.get('inn') or '').strip()
+    if not inn:
+        return JsonResponse({'success': False, 'error': 'ИНН не указан'}, status=400)
+    if not (len(inn) in (10, 12) and inn.isdigit()):
+        return JsonResponse({'success': False, 'error': 'ИНН должен содержать 10 или 12 цифр'}, status=400)
+
+    data = get_company_by_inn(inn)
+    if data:
+        return JsonResponse({
+            'success': True, 'name': data.get('name'),
+            'kpp': data.get('kpp'), 'ogrn': data.get('ogrn'),
+        })
+    return JsonResponse({'success': False, 'error': 'Не найдено'}, status=404)
+
+
+@login_required
+def toggle_payment(request):
+    if not (request.user.is_superuser or request.user.is_staff):
+        return JsonResponse({'status': 'error', 'message': 'Нет прав'}, status=403)
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Только POST'}, status=405)
+    try:
+        data = json.loads(request.body)
+        deal_id = data.get('deal_id')
+        if not deal_id:
+            return JsonResponse({'status': 'error', 'message': 'deal_id обязателен'}, status=400)
+        deal = Deal.objects.get(id=deal_id)
+        old_status = deal.is_paid
+        deal.is_paid = not old_status
+        deal.save(update_fields=['is_paid'])
+        DealHistory.objects.create(
+            deal=deal, user=request.user, field_name="Оплата",
+            old_value="Оплачено" if old_status else "Не оплачено",
+            new_value="Не оплачено" if old_status else "Оплачено",
+        )
+        return JsonResponse({'status': 'success', 'is_paid': deal.is_paid})
+    except Deal.DoesNotExist:
+        return JsonResponse({'status': 'error', 'message': 'Сделка не найдена'}, status=404)
+    except (json.JSONDecodeError, TypeError):
+        return JsonResponse({'status': 'error', 'message': 'Некорректный JSON'}, status=400)
+
+
+# ============================================================
+#  ЖУРНАЛ УЧЁТА
+# ============================================================
+@login_required
+def work_log(request):
+    if not (request.user.is_superuser or request.user.is_staff):
+        raise PermissionDenied
+
+    active_tab = request.GET.get('tab', 'history')
+
+    if active_tab == 'history':
+        history_qs = DealHistory.objects.select_related('deal', 'deal__company', 'user').all()
+        deal_index = request.GET.get('deal_index')
+        if deal_index: history_qs = history_qs.filter(deal__index__icontains=deal_index)
+        field_name = request.GET.get('field')
+        if field_name: history_qs = history_qs.filter(field_name=field_name)
+        user_id = request.GET.get('user')
+        if user_id: history_qs = history_qs.filter(user_id=user_id)
+        date_from = request.GET.get('date_from')
+        if date_from: history_qs = history_qs.filter(changed_at__date__gte=date_from)
+        date_to = request.GET.get('date_to')
+        if date_to: history_qs = history_qs.filter(changed_at__date__lte=date_to)
+
+        if request.GET.get('export') == 'excel':
+            response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+            response['Content-Disposition'] = 'attachment; filename="history_log.csv"'
+            writer = csv.writer(response, delimiter=';')
+            writer.writerow(['Дата', 'Индекс', 'Сделка', 'Пользователь', 'Поле', 'Было', 'Стало'])
+            for r in history_qs:
+                writer.writerow([
+                    r.changed_at.strftime('%d.%m.%Y %H:%M'),
+                    r.deal.index, r.deal.title,
+                    r.user.username if r.user else "Система",
+                    r.field_name, r.old_value or "—", r.new_value or "—",
+                ])
+            return response
+
+        return render(request, 'crm/work_log.html', {
+            'active_tab': 'history',
+            'history': history_qs[:300],
+            'unique_fields': DealHistory.objects.values_list('field_name', flat=True).distinct(),
+            'users': User.objects.filter(dealhistory__isnull=False).distinct(),
+        })
+
+    else:
+        deals_qs = Deal.objects.select_related('company', 'responsible', 'stage_ref').all().order_by('-created_at')
+        date_from = request.GET.get('date_from')
+        if date_from: deals_qs = deals_qs.filter(created_at__date__gte=date_from)
+        date_to = request.GET.get('date_to')
+        if date_to: deals_qs = deals_qs.filter(created_at__date__lte=date_to)
+        status = request.GET.get('status')
+        if status == 'paid': deals_qs = deals_qs.filter(is_paid=True)
+        elif status == 'unpaid': deals_qs = deals_qs.filter(is_paid=False)
+
+        if request.GET.get('export') == 'excel':
+            response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+            response['Content-Disposition'] = 'attachment; filename="deals_summary.csv"'
+            writer = csv.writer(response, delimiter=';')
+            writer.writerow([
+                'Индекс', 'Название', 'Компания', 'ИНН',
+                'Тип работы', 'Этап', 'Сумма (₽)',
+                'Оплачено', 'Номер счёта', 'Дата оплаты', 'Ответственный',
+            ])
+            for d in deals_qs:
+                writer.writerow([
+                    d.index, d.title, d.company.name, d.company.inn or "—",
+                    d.get_work_type_display(), d.stage_ref.name if d.stage_ref else "—", d.amount,
+                    "Да" if d.is_paid else "Нет",
+                    d.invoice_number or "—",
+                    d.payment_date.strftime('%d.%m.%Y') if d.payment_date else "—",
+                    d.responsible.username if d.responsible else "—",
+                ])
+            return response
+
+        total_sum = deals_qs.aggregate(Sum('amount'))['amount__sum'] or 0
+        paid_sum = deals_qs.filter(is_paid=True).aggregate(Sum('amount'))['amount__sum'] or 0
+
+        return render(request, 'crm/work_log.html', {
+            'active_tab': 'summary',
+            'deals': deals_qs[:500],
+            'total_sum': total_sum,
+            'paid_sum': paid_sum,
+            'unpaid_sum': total_sum - paid_sum,
+        })
+
+
+# ============================================================
+#  РЕЕСТР
+# ============================================================
+@login_required
+def deal_registry(request):
+    if not (request.user.is_superuser or request.user.is_staff):
+        raise PermissionDenied
+
+    active_tab = request.GET.get('tab', 'deals')
+
+    if active_tab == 'clients':
+        companies = Company.objects.all().order_by('name')
+        search = request.GET.get('search')
+        if search:
+            companies = companies.filter(Q(name__icontains=search) | Q(inn__icontains=search))
+        return render(request, 'crm/deal_registry.html', {
+            'active_tab': 'clients',
+            'companies': companies,
+        })
+
+    elif active_tab == 'contracts':
+        contracts = BrokerContract.objects.select_related('broker', 'deal').all()
+        search = request.GET.get('search')
+        if search:
+            contracts = contracts.filter(Q(contract_number__icontains=search) | Q(broker__name__icontains=search))
+        
+        if request.GET.get('export') == 'excel':
+            response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+            response['Content-Disposition'] = 'attachment; filename="contracts_registry.csv"'
+            writer = csv.writer(response, delimiter=';')
+            writer.writerow(['Брокер', 'Номер', 'Дата', 'Сделка', 'Комментарий'])
+            for c in contracts:
+                writer.writerow([c.broker.name, c.contract_number, c.contract_date.strftime('%d.%m.%Y'), c.deal.index if c.deal else "—", c.comment or "—"])
+            return response
+
+        return render(request, 'crm/deal_registry.html', {
+            'active_tab': 'contracts',
+            'contracts': contracts,
+        })
+
+    elif active_tab == 'invoices':
+        invoices = BrokerInvoice.objects.select_related('broker', 'deal').all()
+        search = request.GET.get('search')
+        if search:
+            invoices = invoices.filter(Q(invoice_number__icontains=search) | Q(broker__name__icontains=search))
+        
+        is_paid = request.GET.get('is_paid')
+        if is_paid == '1': invoices = invoices.filter(is_paid=True)
+        elif is_paid == '0': invoices = invoices.filter(is_paid=False)
+
+        return render(request, 'crm/deal_registry.html', {
+            'active_tab': 'invoices',
+            'invoices': invoices,
+        })
+
+    elif active_tab == 'closing':
+        docs = ClosingDocument.objects.select_related('company', 'deal').all()
+        search = request.GET.get('search')
+        if search:
+            docs = docs.filter(Q(doc_number__icontains=search) | Q(company__name__icontains=search))
+        
+        doc_type = request.GET.get('doc_type')
+        if doc_type: docs = docs.filter(doc_type=doc_type)
+
+        return render(request, 'crm/deal_registry.html', {
+            'active_tab': 'closing',
+            'closing_docs': docs,
+        })
+
+    else:
+        deals = Deal.objects.select_related('company', 'responsible', 'stage_ref').all().order_by('-created_at')
+        search = request.GET.get('search')
+        if search:
+            deals = deals.filter(Q(index__icontains=search) | Q(title__icontains=search) | Q(company__name__icontains=search) | Q(company__inn__icontains=search))
+        company_id = request.GET.get('company')
+        if company_id: deals = deals.filter(company_id=company_id)
+        responsible_id = request.GET.get('responsible')
+        if responsible_id: deals = deals.filter(responsible_id=responsible_id)
+        is_paid = request.GET.get('is_paid')
+        if is_paid == '1': deals = deals.filter(is_paid=True)
+        elif is_paid == '0': deals = deals.filter(is_paid=False)
+
+        if request.GET.get('export') == 'excel':
+            response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+            response['Content-Disposition'] = 'attachment; filename="deals_registry.csv"'
+            writer = csv.writer(response, delimiter=';')
+            writer.writerow(['Индекс', 'Название', 'Компания', 'ИНН', 'Тип работы', 'Этап', 'Сумма (₽)', 'Оплачено', 'Номер счёта', 'Дата оплаты', 'Ответственный', 'Дата создания'])
+            for d in deals:
+                writer.writerow([d.index, d.title, d.company.name, d.company.inn or "—", d.get_work_type_display(), d.stage_ref.name if d.stage_ref else "—", d.amount, "Да" if d.is_paid else "Нет", d.invoice_number or "—", d.payment_date.strftime('%d.%m.%Y') if d.payment_date else "—", d.responsible.username if d.responsible else "—", d.created_at.strftime('%d.%m.%Y')])
+            return response
+
+        total_sum = deals.aggregate(Sum('amount'))['amount__sum'] or 0
+        paid_sum = deals.filter(is_paid=True).aggregate(Sum('amount'))['amount__sum'] or 0
+        unpaid_sum = total_sum - paid_sum
+
+        return render(request, 'crm/deal_registry.html', {
+            'active_tab': 'deals',
+            'deals': deals[:500],
+            'total_sum': total_sum,
+            'paid_sum': paid_sum,
+            'unpaid_sum': unpaid_sum,
+            'companies': Company.objects.all().order_by('name'),
+            'responsibles': User.objects.filter(deal__isnull=False).distinct().order_by('username'),
+        })
+
+
+# ============================================================
+#  УПРАВЛЕНИЕ РЕЕСТРОМ
+# ============================================================
+@login_required
+def contract_registry_edit(request, contract_id=None):
+    if not (request.user.is_superuser or request.user.is_staff): raise PermissionDenied
+    contract = get_object_or_404(BrokerContract, id=contract_id) if contract_id else None
+
+    if request.method == 'POST':
+        form = BrokerContractForm(request.POST, request.FILES, instance=contract)
+        if form.is_valid():
+            form.save()
+            flash_messages.success(request, 'Договор сохранен.')
+            return redirect(f"{reverse('deal_registry')}?tab=contracts")
+    else:
+        form = BrokerContractForm(instance=contract)
+
+    return render(request, 'crm/registry_form.html', {
+        'form': form, 
+        'title': 'Договор с брокером', 
+        'back_url': f"{reverse('deal_registry')}?tab=contracts"
+    })
+
+@login_required
+def contract_registry_delete(request, contract_id):
+    if not (request.user.is_superuser or request.user.is_staff): raise PermissionDenied
+    get_object_or_404(BrokerContract, id=contract_id).delete()
+    flash_messages.success(request, 'Запись удалена.')
+    return redirect(f"{reverse('deal_registry')}?tab=contracts")
+
+
+@login_required
+def invoice_registry_edit(request, invoice_id=None):
+    if not (request.user.is_superuser or request.user.is_staff): raise PermissionDenied
+    invoice = get_object_or_404(BrokerInvoice, id=invoice_id) if invoice_id else None
+
+    if request.method == 'POST':
+        form = BrokerInvoiceForm(request.POST, request.FILES, instance=invoice)
+        if form.is_valid():
+            form.save()
+            flash_messages.success(request, 'Счёт сохранен.')
+            return redirect(f"{reverse('deal_registry')}?tab=invoices")
+    else:
+        form = BrokerInvoiceForm(instance=invoice)
+
+    return render(request, 'crm/registry_form.html', {
+        'form': form, 
+        'title': 'Счёт брокера', 
+        'back_url': f"{reverse('deal_registry')}?tab=invoices"
+    })
+
+@login_required
+def closing_doc_registry_edit(request, doc_id=None):
+    if not (request.user.is_superuser or request.user.is_staff): raise PermissionDenied
+    doc = get_object_or_404(ClosingDocument, id=doc_id) if doc_id else None
+
+    if request.method == 'POST':
+        form = ClosingDocumentForm(request.POST, request.FILES, instance=doc)
+        if form.is_valid():
+            form.save()
+            flash_messages.success(request, 'Документ сохранен.')
+            return redirect(f"{reverse('deal_registry')}?tab=closing")
+    else:
+        form = ClosingDocumentForm(instance=doc)
+
+    return render(request, 'crm/registry_form.html', {
+        'form': form, 
+        'title': 'Закрывающий документ', 
+        'back_url': f"{reverse('deal_registry')}?tab=closing"
+    })
+
+
+# ============================================================
+#  ГЕНЕРАЦИЯ ДОГОВОРА
+# ============================================================
+@login_required
+def contract_generate(request, deal_id):
+    deal = get_object_or_404(Deal, id=deal_id)
+    if not request.user.is_superuser and deal.responsible != request.user:
+        return redirect('dashboard')
+
+    if request.method == 'POST':
+        broker_id = request.POST.get('broker')
+        broker = get_object_or_404(Broker, id=broker_id) if broker_id else deal.broker
+
+        if not broker:
+            flash_messages.error(request, 'Выберите брокера для создания договора.')
+            return redirect('contract_generate', deal_id=deal.id)
+
+        contract_date_str = request.POST.get('contract_date')
+        try:
+            contract_date = datetime.datetime.strptime(contract_date_str, '%Y-%m-%d').date() if contract_date_str else timezone.now().date()
+        except ValueError:
+            contract_date = timezone.now().date()
+
+        prefix = request.POST.get('contract_prefix', 'ЭД').strip().upper()
+        
+        existing_contracts = BrokerContract.objects.filter(
+            broker=broker, 
+            contract_number__endswith=f"-{prefix}"
+        )
+        
+        max_num = 0
+        for c in existing_contracts:
+            num_part = c.contract_number.split('-')[0].strip()
+            if num_part.isdigit():
+                max_num = max(max_num, int(num_part))
+                
+        new_number = f"{max_num + 1}-{prefix}"
+
+        template_name = 'contract_ip.docx' if broker.broker_type == 'IP' else 'contract_le.docx'
+        template_path = os.path.join(settings.MEDIA_ROOT, 'templates_docx', template_name)
+
+        if not os.path.exists(template_path):
+            flash_messages.error(request, f'ОШИБКА: Шаблон {template_name} не найден в папке media/templates_docx/')
+            return redirect('contract_generate', deal_id=deal.id)
+
+        doc = DocxDocument(template_path)
+
+        date_str = f"{contract_date.day} {MONTH_NAMES_GENITIVE[contract_date.month]} {contract_date.year} г."
+
+        company = deal.company
+        replacements = {
+            '{{ contract_number }}': new_number,
+            '{{ contract_date }}': date_str,
+            
+            '{{ company_name }}': company.name or '—',
+            '{{ company_short_name }}': company.short_name or company.name or '—',
+            '{{ company_inn }}': company.inn or '—',
+            '{{ company_kpp }}': company.kpp or '—',
+            '{{ company_ogrn }}': company.ogrn or '—',
+            '{{ company_edo }}': company.edo or '—',
+            '{{ company_email }}': company.email or '—',
+            '{{ company_phone }}': company.phone or '—',
+            '{{ company_address }}': company.legal_address or '—',
+            '{{ company_authorized }}': company.authorized_person or '—',
+            '{{ company_authorized_initials }}': company.authorized_person_initials or '—',
+            '{{ company_authorized_position }}': company.authorized_position or '—',
+            '{{ company_bank_name }}': company.bank_name or '—',
+            '{{ company_bank_account }}': company.bank_account or '—',
+            '{{ company_bank_corr }}': company.bank_corr or '—',
+            '{{ company_bank_bik }}': company.bank_bik or '—',
+            
+            '{{ broker_name }}': broker.name,
+            '{{ broker_inn }}': broker.inn or '—',
+            '{{ broker_kpp }}': broker.kpp or '—',
+            '{{ broker_ogrn }}': broker.ogrn or '—',
+            '{{ broker_director }}': broker.director or '—',
+            '{{ broker_address }}': broker.address or '—',
+            '{{ broker_phone }}': broker.phone or '—',
+            '{{ broker_edo }}': broker.edo or '—',
+            '{{ broker_bank_name }}': broker.bank_name or '—',
+            '{{ broker_bank_account }}': broker.bank_account or '—',
+            '{{ broker_bank_corr }}': broker.bank_corr or '—',
+            '{{ broker_bank_bik }}': broker.bank_bik or '—',
+            
+            '{{ deal_amount }}': f"{deal.amount:,.2f} ₽",
+            '{{ work_type }}': deal.get_work_type_display(),
+        }
+
+        def replace_text_in_doc(document, key, value):
+            for p in document.paragraphs:
+                if key in p.text:
+                    for run in p.runs:
+                        if key in run.text: run.text = run.text.replace(key, str(value))
+            
+            for table in document.tables:
+                for row in table.rows:
+                    for cell in row.cells:
+                        for p in cell.paragraphs:
+                            if key in p.text:
+                                for run in p.runs:
+                                    if key in run.text: run.text = run.text.replace(key, str(value))
+            
+            for section in document.sections:
+                for p in section.header.paragraphs:
+                    if key in p.text:
+                        for run in p.runs:
+                            if key in run.text: run.text = run.text.replace(key, str(value))
+                for p in section.footer.paragraphs:
+                    if key in p.text:
+                        for run in p.runs:
+                            if key in run.text: run.text = run.text.replace(key, str(value))
+
+            for txbx in document.element.body.iter(qn('w:txbxContent')):
+                for p in txbx.iter(qn('w:p')):
+                    for r in p.iter(qn('w:t')):
+                        if r.text and key in r.text: r.text = r.text.replace(key, str(value))
+
+        for key, val in replacements.items():
+            replace_text_in_doc(doc, key, val)
+
+        save_dir = os.path.join(settings.MEDIA_ROOT, 'contracts', broker.name)
+        os.makedirs(save_dir, exist_ok=True)
+        filename = f"Договор_№{new_number}_{contract_date.strftime('%d%m%Y')}.docx"
+        filepath = os.path.join(save_dir, filename)
+        doc.save(filepath)
+
+        deal.broker = broker
+        deal.contract_number = new_number
+        deal.contract_date = contract_date
+        deal.save()
+
+        BrokerContract.objects.create(
+            broker=broker,
+            contract_number=new_number,
+            contract_date=contract_date,
+            deal=deal,
+            created_by=request.user,
+            file=f"contracts/{broker.name}/{filename}"
+        )
+
+        Document.objects.create(
+            deal=deal,
+            file=f"contracts/{broker.name}/{filename}",
+            doc_type="Договор с брокером",
+            uploaded_by=request.user
+        )
+
+        flash_messages.success(request, f'Договор №{new_number} успешно сгенерирован и сохранен!')
+        return redirect('deal_detail', deal_id=deal.id)
+
+    return render(request, 'crm/contract_form.html', {
+        'deal': deal,
+        'brokers': Broker.objects.all(),
+    })
+
+
+@login_required
+def print_choose(request, deal_id):
+    deal = get_object_or_404(Deal, id=deal_id)
+    if not request.user.is_superuser and deal.responsible != request.user:
+        return redirect('dashboard')
+    
+    generated_contracts = BrokerContract.objects.filter(deal=deal)
+    generated_docs = deal.documents.all()
+
+    return render(request, 'crm/print_choose.html', {
+        'deal': deal,
+        'generated_contracts': generated_contracts,
+        'generated_docs': generated_docs,
+    })
+
+
+@login_required
+def print_generate(request, deal_id, doc_type):
+    deal = get_object_or_404(Deal, id=deal_id)
+
+    if doc_type == 'invoice':
+        buffer = generate_invoice_pdf(deal)
+        filename = f"Инвойс_{deal.index}.pdf"
+    elif doc_type == 'contract':
+        buffer = generate_contract_pdf(deal)
+        filename = f"Договор_{deal.contract_number or deal.index}.pdf"
+    else:
+        return redirect('deal_detail', deal_id=deal.id)
+
+    response = HttpResponse(buffer.read(), content_type='application/pdf')
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return response
+
+
+# ============================================================
+#  МЕССЕНДЖЕРЫ
+# ============================================================
+@login_required
+def messages_inbox(request):
+    all_messages = Message.objects.select_related('channel').order_by('-created_at')
+    channel_type = request.GET.get('channel')
+    if channel_type:
+        all_messages = all_messages.filter(channel__channel_type=channel_type)
+
+    chats = {}
+    for msg in all_messages:
+        chat_key = msg.external_chat_id or (msg.sender if msg.direction == 'in' else msg.recipient)
+        if not chat_key: continue
+        key = f"{msg.channel_id}_{chat_key}"
+        if key not in chats:
+            chat_name = msg.sender if msg.direction == 'in' else msg.recipient
+            chats[key] = {
+                'channel_id': msg.channel_id,
+                'chat_id': chat_key,
+                'name': chat_name or "Без имени",
+                'channel_name': msg.channel.get_channel_type_display(),
+                'last_message': msg.text[:60] + ('...' if len(msg.text) > 60 else ''),
+                'timestamp': msg.created_at
+            }
+
+    chat_list = list(chats.values())
+    chat_list.sort(key=lambda x: x['timestamp'], reverse=True)
+    return render(request, 'crm/messages_inbox.html', {'chats': chat_list})
+
+
+@login_required
+def get_chat_history(request):
+    channel_id = request.GET.get('channel_id')
+    chat_id = request.GET.get('chat_id')
+    if not channel_id or not chat_id:
+        return JsonResponse({'status': 'error', 'message': 'Не переданы параметры'}, status=400)
+
+    messages = Message.objects.filter(
+        channel_id=channel_id, external_chat_id=chat_id
+    ).order_by('created_at')
+    if not messages.exists():
+        messages = Message.objects.filter(
+            channel_id=channel_id
+        ).filter(Q(sender=chat_id) | Q(recipient=chat_id)).order_by('created_at')
+
+    data = [{
+        'id': m.id, 'direction': m.direction, 'text': m.text,
+        'sender': m.sender, 'recipient': m.recipient,
+        'created_at': m.created_at.strftime('%d.%m.%Y %H:%M'),
+    } for m in messages]
+    return JsonResponse({'status': 'success', 'messages': data})
+
+
+@csrf_exempt
+def telegram_webhook(request, channel_id):
+    if request.method != 'POST':
+        return JsonResponse({'ok': False}, status=405)
+    channel = get_object_or_404(Channel, id=channel_id, channel_type='telegram')
+    try:
+        update = json.loads(request.body)
+    except (json.JSONDecodeError, TypeError):
+        return JsonResponse({'ok': False, 'error': 'Invalid JSON'}, status=400)
+
+    msg = update.get('message') or update.get('edited_message')
+    if not msg:
+        return JsonResponse({'ok': True})
+
+    text = msg.get('text', '')
+    from_user = msg.get('from', {})
+    sender_name = f"{from_user.get('first_name', '')} {from_user.get('last_name', '')}".strip()
+    chat_id = str(msg.get('chat', {}).get('id'))
+    external_id = str(msg.get('message_id'))
+    contact = ContactPerson.objects.filter(phone__contains=chat_id).first()
+
+    Message.objects.create(
+        channel=channel, direction='in',
+        external_id=external_id, external_chat_id=chat_id,
+        sender=sender_name or chat_id, recipient='Бот', text=text,
+        contact=contact, company=contact.company if contact else None,
+    )
+    return JsonResponse({'ok': True})
+
+
+@csrf_exempt
+def wazzup_webhook(request):
+    if request.method != 'POST':
+        return JsonResponse({'status': 'ok'})
+    try:
+        data = json.loads(request.body)
+    except (json.JSONDecodeError, TypeError):
+        return JsonResponse({'status': 'error', 'message': 'Invalid JSON'}, status=400)
+
+    for m in data.get('messages', []):
+        if m.get('type') != 'text': continue
+        wazzup_channel_id = m.get('channelId')
+        chat_id = m.get('chatId')
+        text = m.get('text', '')
+        sender = m.get('senderName') or chat_id
+        channel = Channel.objects.filter(wazzup_channel_id=wazzup_channel_id).first()
+        if not channel: continue
+        Message.objects.create(
+            channel=channel, direction='in',
+            sender=sender, recipient='CRM',
+            external_chat_id=chat_id, text=text,
+            external_id=m.get('messageId'),
+        )
+    return JsonResponse({'status': 'ok'})
+
+
+@login_required
+def send_message_view(request, channel_id):
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Только POST'}, status=405)
+    channel = get_object_or_404(Channel, id=channel_id)
+    try:
+        data = json.loads(request.body)
+    except (json.JSONDecodeError, TypeError):
+        return JsonResponse({'status': 'error'}, status=400)
+
+    text = data.get('text', '').strip()
+    recipient = data.get('recipient', '').strip()
+    if not text or not recipient:
+        return JsonResponse({'status': 'error', 'message': 'Требуются text и recipient'}, status=400)
+
+    if channel.channel_type == 'email':
+        result = send_email_message(channel, recipient, data.get('subject', 'Сообщение из CRM'), text)
+    elif channel.channel_type == 'telegram' and not channel.wazzup_api_key:
+        result = send_telegram_message(channel, recipient, text)
+    elif channel.channel_type in ('telegram', 'whatsapp', 'avito'):
+        result = send_wazzup_message(channel, recipient, text)
+    else:
+        return JsonResponse({'status': 'error', 'message': f'Канал {channel.channel_type} не поддерживается'}, status=400)
+
+    if result.get('success'):
+        Message.objects.create(
+            channel=channel, direction='out',
+            sender='CRM', recipient=recipient,
+            external_chat_id=recipient, text=text,
+            external_id=result.get('message_id'),
+        )
+        return JsonResponse({'status': 'success'})
+    return JsonResponse({'status': 'error', 'message': result.get('error', 'Ошибка отправки')}, status=500)
+
+
+@login_required
+def fetch_emails(request, channel_id):
+    import imaplib
+    import email
+    from email.header import decode_header
+
+    channel = get_object_or_404(Channel, id=channel_id, channel_type='email')
+    if not all([channel.imap_server, channel.email_login, channel.email_password]):
+        return JsonResponse({'status': 'error', 'message': 'IMAP не настроен'}, status=400)
+
+    try:
+        mail = imaplib.IMAP4_SSL(channel.imap_server, channel.imap_port or 993)
+        mail.login(channel.email_login, channel.email_password)
+        mail.select('INBOX')
+        status, data = mail.search(None, 'UNSEEN')
+        if status != 'OK':
+            return JsonResponse({'status': 'error', 'message': 'Не удалось получить список писем'}, status=500)
+
+        count = 0
+        for num in data[0].split():
+            status, msg_data = mail.fetch(num, '(RFC822)')
+            if status != 'OK': continue
+            msg = email.message_from_bytes(msg_data[0][1])
+            subject = decode_header(msg['Subject'])[0][0]
+            if isinstance(subject, bytes): subject = subject.decode(errors='ignore')
+            sender = msg['From']
+
+            body = ''
+            if msg.is_multipart():
+                for part in msg.walk():
+                    if part.get_content_type() == 'text/plain':
+                        body = part.get_payload(decode=True).decode(errors='ignore'); break
+            else:
+                body = msg.get_payload(decode=True).decode(errors='ignore')
+
+            Message.objects.create(
+                channel=channel, direction='in',
+                sender=sender, recipient=channel.email_login,
+                external_chat_id=sender,
+                text=f"Тема: {subject}\n\n{body}",
+            )
+            count += 1
+        mail.logout()
+        return JsonResponse({'status': 'success', 'loaded': count})
+    except Exception as e:
+        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
+
+
+# ============================================================
+#  ЗАРПЛАТА
+# ============================================================
+@login_required
+def my_salary(request):
+    year = int(request.GET.get('year', timezone.now().year))
+    if year < 2000 or year > 2100: year = timezone.now().year
+
+    salaries = Salary.objects.filter(user=request.user, year=year)
+    by_month = {s.month: s for s in salaries}
+
+    months_data = []
+    for m in range(1, 13):
+        s = by_month.get(m)
+        months_data.append({
+            'month': m, 'name': MONTH_NAMES[m],
+            'accrued': s.accrued if s else 0,
+            'bonus': s.bonus if s else 0,
+            'penalty': s.penalty if s else 0,
+            'paid': s.paid if s else 0,
+            'to_pay': s.to_pay if s else 0,
+            'has_data': bool(s),
+        })
+
+    total_accrued = sum(x['accrued'] for x in months_data)
+    total_paid = sum(x['paid'] for x in months_data)
+
+    return render(request, 'crm/my_salary.html', {
+        'year': year, 'prev_year': year - 1, 'next_year': year + 1,
+        'months_data': months_data,
+        'total_accrued': total_accrued, 'total_paid': total_paid,
+    })
+
+
+@login_required
+def payroll(request):
+    if not (request.user.is_superuser or request.user.is_staff):
+        raise PermissionDenied
+    year = int(request.GET.get('year', timezone.now().year))
+    month = int(request.GET.get('month', timezone.now().month))
+
+    users = User.objects.filter(is_active=True).order_by('username')
+    rows = []
+    for u in users:
+        s = Salary.objects.filter(user=u, year=year, month=month).first()
+        earned = Deal.objects.filter(
+            responsible=u, is_paid=True,
+            created_at__year=year, created_at__month=month,
+        ).aggregate(Sum('amount'))['amount__sum'] or 0
+        
+        penalties_sum = Penalty.objects.filter(
+            user=u, date__year=year, date__month=month
+        ).aggregate(Sum('amount'))['amount__sum'] or 0
+
+        rows.append({'user': u, 'salary': s, 'earned': earned, 'penalties_sum': penalties_sum})
+
+    return render(request, 'crm/payroll.html', {
+        'rows': rows, 'year': year, 'month': month,
+        'month_name': MONTH_NAMES[month],
+        'prev_month': month - 1 if month > 1 else 12,
+        'next_month': month + 1 if month < 12 else 1,
+        'prev_year_link': year - 1 if month == 1 else year,
+        'next_year_link': year + 1 if month == 12 else year,
+    })
+
+
+@login_required
+def payroll_edit(request, user_id):
+    if not (request.user.is_superuser or request.user.is_staff):
+        raise PermissionDenied
+    employee = get_object_or_404(User, id=user_id)
+    year = int(request.GET.get('year', timezone.now().year))
+    month = int(request.GET.get('month', timezone.now().month))
+
+    salary, _ = Salary.objects.get_or_create(user=employee, year=year, month=month)
+
+    if request.method == 'POST':
+        form = SalaryForm(request.POST, instance=salary)
+        if form.is_valid():
+            form.save()
+            return redirect(f"{reverse('payroll')}?year={year}&month={month}")
+    else:
+        form = SalaryForm(instance=salary)
+
+    return render(request, 'crm/payroll_edit.html', {
+        'form': form, 'employee': employee,
+        'year': year, 'month': month,
+        'month_name': MONTH_NAMES[month], 'salary': salary,
+    })
+
+
+@login_required
+def payroll_auto_calculate(request):
+    if not (request.user.is_superuser or request.user.is_staff):
+        raise PermissionDenied
+    if request.method != 'POST':
+        return redirect('payroll')
+    year = int(request.POST.get('year', timezone.now().year))
+    month = int(request.POST.get('month', timezone.now().month))
+
+    updated_count = 0
+    total_amount = 0
+
+    for user in User.objects.filter(is_active=True):
+        deals = Deal.objects.filter(
+            responsible=user, is_paid=True,
+            created_at__year=year, created_at__month=month,
+        )
+        if not deals.exists(): continue
+        accrued_sum = 0
+        for deal in deals:
+            percent = CommissionRule.get_percent_for(deal)
+            if percent:
+                accrued_sum += float(deal.amount) * float(percent) / 100
+        salary, _ = Salary.objects.get_or_create(user=user, year=year, month=month)
+        salary.accrued = accrued_sum
+        salary.save()
+        updated_count += 1
+        total_amount += accrued_sum
+
+    flash_messages.success(request, f'Рассчитано для {updated_count} сотрудников на сумму {total_amount:.2f} ₽.')
+    return redirect(f"{reverse('payroll')}?year={year}&month={month}")
+
+
+# ============================================================
+#  КОМИССИИ
+# ============================================================
+def can_manage_commissions(user):
+    return user.is_superuser or user.groups.filter(name='finance').exists()
+
+
+@login_required
+def commission_rules(request):
+    if not can_manage_commissions(request.user):
+        raise PermissionDenied
+
+    rules = CommissionRule.objects.all().order_by('-is_active', 'user__username', 'work_type')
+
+    if request.method == 'POST':
+        user_id = request.POST.get('user')
+        work_type = request.POST.get('work_type') or None
+        percent = request.POST.get('percent')
+        is_active = 'is_active' in request.POST
+
+        try:
+            percent_val = float(percent)
+            if 0 <= percent_val <= 100:
+                CommissionRule.objects.create(
+                    user_id=user_id if user_id else None,
+                    work_type=work_type if work_type else None,
+                    percent=percent_val,
+                    is_active=is_active,
+                    created_by=request.user,
+                )
+                flash_messages.success(request, 'Правило добавлено.')
+            else:
+                flash_messages.error(request, 'Процент должен быть от 0 до 100.')
+        except (ValueError, TypeError):
+            flash_messages.error(request, 'Некорректный процент.')
+
+        return redirect('commission_rules')
+
+    return render(request, 'crm/commission_rules.html', {
+        'rules': rules,
+        'users': User.objects.filter(is_active=True).order_by('username'),
+        'work_types': WORK_TYPES,
+    })
+
+
+@login_required
+def commission_rule_delete(request, rule_id):
+    if not can_manage_commissions(request.user):
+        raise PermissionDenied
+    rule = get_object_or_404(CommissionRule, id=rule_id)
+    rule.delete()
+    flash_messages.success(request, 'Правило удалено.')
+    return redirect('commission_rules')
+
+
+@login_required
+def stage_list(request):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    return redirect('/admin/crm/pipelinestage/')
+
+
+# ============================================================
+#  КАДРЫ
+# ============================================================
+@login_required
+def hr_management(request):
+    if not (request.user.is_superuser or request.user.is_staff):
+        raise PermissionDenied
+
+    active_tab = request.GET.get('tab', 'positions')
+    today = timezone.now().date()
+    upcoming_birthdays = []
+
+    for profile in UserProfile.objects.filter(birth_date__isnull=False):
+        bday = profile.birth_date.replace(year=today.year)
+        if bday < today: bday = bday.replace(year=today.year + 1)
+        days_left = (bday - today).days
+        if 0 <= days_left <= 30:
+            upcoming_birthdays.append({'name': profile.user.get_full_name() or profile.user.username, 'type': 'Сотрудник', 'date': bday, 'days_left': days_left})
+
+    for child in Child.objects.filter(birth_date__isnull=False).select_related('employee__user'):
+        bday = child.birth_date.replace(year=today.year)
+        if bday < today: bday = bday.replace(year=today.year + 1)
+        days_left = (bday - today).days
+        if 0 <= days_left <= 30:
+            upcoming_birthdays.append({'name': f"{child.name} (ребенок {child.employee.user.username})", 'type': 'Ребенок', 'date': bday, 'days_left': days_left})
+
+    upcoming_birthdays.sort(key=lambda x: x['days_left'])
+
+    if active_tab == 'positions':
+        positions = Position.objects.all()
+        return render(request, 'crm/hr_management.html', {'active_tab': 'positions', 'positions': positions, 'upcoming_birthdays': upcoming_birthdays})
+    elif active_tab == 'employees':
+        employees = User.objects.filter(is_active=True).select_related('profile')
+        return render(request, 'crm/hr_management.html', {'active_tab': 'employees', 'employees': employees, 'upcoming_birthdays': upcoming_birthdays})
+    elif active_tab == 'penalties':
+        penalties = Penalty.objects.select_related('user', 'deal').order_by('-date')
+        return render(request, 'crm/hr_management.html', {'active_tab': 'penalties', 'penalties': penalties, 'upcoming_birthdays': upcoming_birthdays})
+
+@login_required
+def position_edit(request, position_id=None):
+    if not (request.user.is_superuser or request.user.is_staff): raise PermissionDenied
+    position = get_object_or_404(Position, id=position_id) if position_id else None
+    if request.method == 'POST':
+        form = PositionForm(request.POST, request.FILES, instance=position)
+        if form.is_valid():
+            form.save()
+            flash_messages.success(request, 'Должность сохранена.')
+            return redirect(f"{reverse('hr_management')}?tab=positions")
+    else:
+        form = PositionForm(instance=position)
+    return render(request, 'crm/registry_form.html', {'form': form, 'title': 'Должность', 'back_url': f"{reverse('hr_management')}?tab=positions"})
+
+@login_required
+def penalty_edit(request, penalty_id=None):
+    if not (request.user.is_superuser or request.user.is_staff): raise PermissionDenied
+    penalty = get_object_or_404(Penalty, id=penalty_id) if penalty_id else None
+    if request.method == 'POST':
+        form = PenaltyForm(request.POST, instance=penalty)
+        if form.is_valid():
+            p = form.save(commit=False)
+            p.created_by = request.user
+            p.save()
+            flash_messages.success(request, 'Штраф зафиксирован.')
+            return redirect(f"{reverse('hr_management')}?tab=penalties")
+    else:
+        form = PenaltyForm(instance=penalty)
+    return render(request, 'crm/registry_form.html', {'form': form, 'title': 'Штраф', 'back_url': f"{reverse('hr_management')}?tab=penalties"})
+
+@login_required
+def assign_position(request, user_id):
+    if not (request.user.is_superuser or request.user.is_staff): raise PermissionDenied
+    user = get_object_or_404(User, id=user_id)
+    if request.method == 'POST':
+        form = EmployeePositionForm(request.POST)
+        if form.is_valid():
+            emp_pos = form.save(commit=False)
+            emp_pos.user = user
+            emp_pos.save()
+            flash_messages.success(request, f'Должность назначена сотруднику {user.username}.')
+            return redirect(f"{reverse('hr_management')}?tab=employees")
+    else:
+        form = EmployeePositionForm(initial={'user': user})
+    return render(request, 'crm/registry_form.html', {'form': form, 'title': f'Назначить должность: {user.username}', 'back_url': f"{reverse('hr_management')}?tab=employees"})
+
+@login_required
+def remove_position(request, emp_pos_id):
+    if not (request.user.is_superuser or request.user.is_staff): raise PermissionDenied
+    emp_pos = get_object_or_404(EmployeePosition, id=emp_pos_id)
+    emp_pos.delete()
+    flash_messages.success(request, 'Должность снята с сотрудника.')
+    return redirect(f"{reverse('hr_management')}?tab=employees")
+
+
+# ============================================================
+#  ОЗНАКОМЛЕНИЕ
+# ============================================================
+@login_required
+def view_instruction(request, emp_pos_id):
+    emp_pos = get_object_or_404(EmployeePosition, id=emp_pos_id, user=request.user)
+    if request.method == 'POST':
+        emp_pos.is_instructed = True
+        emp_pos.instructed_at = timezone.now()
+        emp_pos.save()
+        flash_messages.success(request, 'Вы успешно ознакомились с должностной инструкцией.')
+        return redirect('profile_settings')
+    return render(request, 'crm/view_instruction.html', {'emp_pos': emp_pos})
+
+
+# ============================================================
+#  СПРАВОЧНИК
+# ============================================================
+@login_required
+def reference_list(request):
+    articles = ReferenceArticle.objects.filter(is_published=True)
+    return render(request, 'crm/reference_list.html', {'articles': articles})
+
+@login_required
+def reference_detail(request, article_id):
+    article = get_object_or_404(ReferenceArticle, id=article_id)
+    return render(request, 'crm/reference_detail.html', {'article': article})
+
+
+# ============================================================
+#  ЧЕК-ЛИСТЫ
+# ============================================================
+@login_required
+def checklist_start(request, section_code):
+    if section_code not in ['sec1', 'sec2', 'sec3']:
+        return redirect('dashboard')
+        
+    first_question = QuestionBlock.objects.filter(section=section_code).order_by('order').first()
+    if not first_question:
+        flash_messages.error(request, 'В этом разделе еще нет вопросов.')
+        return redirect('dashboard')
+
+    request.session[f'checklist_{section_code}_current'] = first_question.id
+    return redirect('checklist_view', section_code=section_code)
+
+@login_required
+def checklist_view(request, section_code):
+    if section_code not in ['sec1', 'sec2', 'sec3']:
+        return redirect('dashboard')
+        
+    question_id = request.session.get(f'checklist_{section_code}_current')
+    if not question_id:
+        return redirect('checklist_start', section_code=section_code)
+
+    question = get_object_or_404(QuestionBlock, id=question_id)
+
+    if request.method == 'POST':
+        answer_id = request.POST.get('answer_id')
+        answer = get_object_or_404(AnswerOption, id=answer_id, question=question)
+
+        if answer.action == 'stop':
+            return render(request, 'crm/checklist_stop.html', {'question': question, 'answer': answer, 'section_code': section_code})
+        
+        if answer.action == 'next':
+            next_q = QuestionBlock.objects.filter(section=section_code, order__gt=question.order).order_by('order').first()
+            if next_q:
+                request.session[f'checklist_{section_code}_current'] = next_q.id
+                return redirect('checklist_view', section_code=section_code)
+            else:
+                return render(request, 'crm/checklist_finish.html', {'section_code': section_code})
+
+        if answer.action == 'to_main':
+            return redirect('dashboard')
+
+        if answer.next_question:
+            request.session[f'checklist_{section_code}_current'] = answer.next_question.id
+            return redirect('checklist_view', section_code=section_code)
+
+    return render(request, 'crm/checklist_view.html', {'question': question, 'section_code': section_code})
+
+
+# ============================================================
+#  ТЕСТИРОВАНИЕ
+# ============================================================
+@login_required
+def quiz_start(request):
+    request.session['quiz_questions'] = list(QuizQuestion.objects.values_list('id', flat=True))
+    random.shuffle(request.session['quiz_questions'])
+    request.session['quiz_current_idx'] = 0
+    request.session['quiz_correct'] = 0
+    request.session['quiz_details'] = []
+    return redirect('quiz_view')
+
+@login_required
+def quiz_view(request):
+    questions_ids = request.session.get('quiz_questions', [])
+    current_idx = request.session.get('quiz_current_idx', 0)
+
+    if not questions_ids or current_idx >= len(questions_ids):
+        return redirect('quiz_finish')
+
+    q_id = questions_ids[current_idx]
+    question = get_object_or_404(QuizQuestion, id=q_id)
+
+    if request.method == 'POST':
+        option_id = request.POST.get('option_id')
+        option = get_object_or_404(QuizOption, id=option_id, question=question)
+        if option.is_correct:
+            request.session['quiz_correct'] += 1
+        
+        details = request.session.get('quiz_details', [])
+        details.append({'question': question.title, 'answer': option.text, 'is_correct': option.is_correct})
+        request.session['quiz_details'] = details
+        request.session['quiz_current_idx'] += 1
+
+        return redirect('quiz_view')
+
+    return render(request, 'crm/quiz_view.html', {'question': question, 'current': current_idx + 1, 'total': len(questions_ids)})
+
+@login_required
+def quiz_finish(request):
+    correct = request.session.get('quiz_correct', 0)
+    total = len(request.session.get('quiz_questions', []))
+    details = request.session.get('quiz_details', [])
+    percent = int((correct / total) * 100) if total > 0 else 0
+
+    QuizResult.objects.create(
+        user=request.user,
+        score=correct,
+        total_questions=total,
+        details={'answers': details}
+    )
+
+    if percent >= 75:
+        status = "успешно"
+    else:
+        status = "с ошибками"
+    flash_messages.info(request, f'Сотрудник {request.user.username} прошел тест на {percent}% ({status}).')
+
+    return render(request, 'crm/quiz_finish.html', {
+        'correct': correct, 'total': total, 'percent': percent, 'details': details
+    })
+
+
+@login_required
+def my_quiz_results(request):
+    results = QuizResult.objects.filter(user=request.user).order_by('-created_at')
+    return render(request, 'crm/my_quiz_results.html', {'results': results})
+
+
+@login_required
+def all_quiz_results(request):
+    if not (request.user.is_superuser or request.user.is_staff):
+        raise PermissionDenied
+
+    results = QuizResult.objects.all().select_related('user').order_by('-created_at')
+    
+    user_id = request.GET.get('user')
+    if user_id:
+        results = results.filter(user_id=user_id)
+
+    employees = User.objects.filter(quiz_results__isnull=False).distinct()
+
+    return render(request, 'crm/all_quiz_results.html', {
+        'results': results,
+        'employees': employees,
+        'selected_user': user_id
+    })
+
+# ============================================================
+#  ПОИСКОВИК
+# ============================================================
+
+@login_required
+def global_search(request):
+    query = request.GET.get('q', '').strip()
+    
+    if not query:
+        return render(request, 'crm/search_results.html', {'query': '', 'results': {}})
+
+    results = {
+        'deals': [],
+        'articles': [],
+        'quiz': []
+    }
+
+    deals = Deal.objects.select_related('company', 'responsible').filter(
+        Q(index__icontains=query) | 
+        Q(title__icontains=query) | 
+        Q(company__name__icontains=query) |
+        Q(company__inn__icontains=query)
+    )
+    
+    if not request.user.is_superuser:
+        deals = deals.filter(responsible=request.user)
+        
+    results['deals'] = deals[:10]
+
+    articles = ReferenceArticle.objects.filter(
+        Q(title__icontains=query) | 
+        Q(content__icontains=query)
+    ).filter(is_published=True)
+    results['articles'] = articles[:10]
+
+    quiz_questions = QuizQuestion.objects.filter(
+        Q(title__icontains=query) | 
+        Q(explanation__icontains=query)
+    )
+    results['quiz'] = quiz_questions[:10]
+
+    return render(request, 'crm/search_results.html', {
+        'query': query,
+        'results': results
+    })
+
+# ============================================================
+#  ДЕКЛАРАЦИИ (ДТ)
+# ============================================================
+
+@login_required
+def declaration_list(request):
+    if request.user.is_superuser or request.user.is_staff:
+        qs = Declaration.objects.select_related('deal', 'sender', 'receiver', 'declarant').all()
+    else:
+        qs = Declaration.objects.select_related('deal', 'sender', 'receiver', 'declarant').filter(
+            Q(declarant=request.user) | Q(access_users=request.user) | Q(deal__responsible=request.user)
+        ).distinct()
+
+    search = request.GET.get('search', '').strip()
+    if search:
+        qs = qs.filter(
+            Q(index__icontains=search) |
+            Q(deal__index__icontains=search) |
+            Q(sender__name__icontains=search) |
+            Q(receiver__name__icontains=search) |
+            Q(declarant__username__icontains=search) |
+            Q(declarant_info__icontains=search)
+        )
+
+    status_filter = request.GET.get('status', '').strip()
+    if status_filter:
+        qs = qs.filter(status=status_filter)
+
+    declarant_filter = request.GET.get('declarant', '').strip()
+    if declarant_filter:
+        qs = qs.filter(declarant_id=declarant_filter)
+
+    qs = qs.order_by('-created_at')
+
+    return render(request, 'crm/declaration_list.html', {
+        'declarations': qs,
+        'status_choices': Declaration.STATUS_CHOICES,
+        'declarants': User.objects.filter(declarations__isnull=False).distinct().order_by('username'),
+        'active_status': status_filter,
+        'active_declarant': declarant_filter,
+        'search_query': search,
+    })
+
+
+@login_required
+def declaration_create(request, deal_id=None):
+    deal = None
+    if deal_id:
+        deal = get_object_or_404(Deal, id=deal_id)
+        if not request.user.is_superuser and deal.responsible != request.user:
+            return redirect('dashboard')
+
+    if request.method == 'POST':
+        form = DeclarationForm(request.POST)
+        if form.is_valid():
+            declaration = form.save(commit=False)
+            declaration.deal = deal
+            declaration.declarant = request.user
+            if not declaration.declarant_info:
+                declaration.declarant_info = request.user.get_full_name() or request.user.username
+            declaration.save()
+            declaration.access_users.add(request.user)
+
+            if deal and not deal.dt_number:
+                deal.dt_number = declaration.index
+                deal.save(update_fields=['dt_number'])
+
+            flash_messages.success(request, f'Декларация {declaration.index} создана.')
+            return redirect('declaration_detail', declaration_id=declaration.id)
+    else:
+        initial = {}
+        if deal:
+            initial['sender'] = deal.company_id
+            initial['receiver'] = deal.company_id
+            initial['declarant_info'] = request.user.get_full_name() or request.user.username
+        form = DeclarationForm(initial=initial)
+
+    return render(request, 'crm/declaration_form.html', {
+        'form': form,
+        'deal': deal,
+        'title': 'Новая декларация',
+    })
+
+
+@login_required
+def declaration_detail(request, declaration_id):
+    declaration = get_object_or_404(
+        Declaration.objects.select_related('deal', 'sender', 'receiver', 'declarant'),
+        id=declaration_id
+    )
+
+    if not (request.user.is_superuser or request.user.is_staff or
+            declaration.declarant == request.user or
+            declaration.access_users.filter(id=request.user.id).exists() or
+            (declaration.deal and declaration.deal.responsible == request.user)):
+        return redirect('dashboard')
+
+    if request.method == 'POST' and 'save_declaration' in request.POST:
+        form = DeclarationForm(request.POST, instance=declaration)
+        if form.is_valid():
+            form.save()
+            flash_messages.success(request, 'Декларация сохранена.')
+            return redirect('declaration_detail', declaration_id=declaration.id)
+    else:
+        form = DeclarationForm(instance=declaration)
+
+    field_settings = {
+        fs.field_code: fs for fs in DeclarationFieldSettings.objects.filter(user=request.user)
+    }
+
+    profile, _ = UserProfile.objects.get_or_create(user=request.user)
+    global_settings_obj, _ = GlobalSettings.objects.get_or_create(id=1)
+    preset = profile.declaration_layout_preset or global_settings_obj.declaration_layout_preset or 'ved'
+
+    fields_rendered = []
+    default_widths = {'2': 2, '8': 2, '14': 2, '19': 2}
+
+    for code, name in DECLARATION_FIELDS.items():
+        fs = field_settings.get(code)
+        width = fs.width_span if (fs and fs.width_span) else default_widths.get(code, 1)
+        is_visible = fs.is_visible if fs else True
+        order = fs.order if (fs and fs.order) else 0
+        if order == 0:
+            try:
+                order = int(code)
+            except ValueError:
+                order = 999
+
+        fields_rendered.append({
+            'code': code,
+            'name': name,
+            'is_visible': is_visible,
+            'width_span': width,
+            'order': order,
+            'field': form[FORM_FIELD_MAP.get(code, '')] if code in FORM_FIELD_MAP else None,
+        })
+    fields_rendered.sort(key=lambda x: x['order'])
+
+    items = list(declaration.items.all().order_by('item_number'))
+    total_items = len(items)
+
+    current_item = None
+    current_index = 0
+    if preset == 'ved' and total_items > 0:
+        item_param = request.GET.get('item')
+        if item_param:
+            try:
+                current_index = int(item_param) - 1
+            except ValueError:
+                current_index = 0
+            current_index = max(0, min(current_index, total_items - 1))
+        else:
+            current_index = 0
+        current_item = items[current_index]
+        item_form = DeclarationItemForm(instance=current_item)
+    else:
+        item_form = DeclarationItemForm()
+
+    if request.method == 'POST' and 'save_item' in request.POST and preset == 'ved' and current_item:
+        item_form = DeclarationItemForm(request.POST, instance=current_item)
+        if item_form.is_valid():
+            item_form.save()
+            flash_messages.success(request, f'Товар №{current_item.item_number} сохранён.')
+            return redirect(f"{reverse('declaration_detail', args=[declaration.id])}?item={current_item.item_number}")
+        else:
+            flash_messages.error(request, 'Ошибка при сохранении товара. Проверьте поля.')
+
+    return render(request, 'crm/declaration_detail.html', {
+        'declaration': declaration,
+        'form': form,
+        'fields': fields_rendered,
+        'items': items,
+        'total_items': total_items,
+        'preset': preset,
+        'current_item': current_item,
+        'current_index': current_index,
+        'item_form': item_form,
+    })
+
+
+FORM_FIELD_MAP = {
+    '1': 'declaration_type',
+    '2': 'sender',
+    '3': 'forms_count',
+    '4': 'departure_spec',
+    '5': 'total_goods',
+    '6': 'total_places',
+    '7': 'reference_number',
+    '8': 'receiver',
+    '9': 'fin_responsible',
+    '11': 'trade_country',
+    '12': 'total_customs_value',
+    '14': 'declarant_company',
+    '15': 'country_departure',
+    '16': 'country_origin',
+    '17': 'country_destination',
+    '18': 'transport_at_departure',
+    '19': 'containers',
+    '20': 'delivery_terms',
+    '21': 'transport_at_border',
+    '22': 'invoice_amount',
+    '23': 'currency_rate',
+    '24': 'deal_character',
+    '25': 'transport_mode_border',
+    '26': 'transport_mode_inside',
+    '29': 'customs_office',
+    '30': 'goods_location',
+    '54': 'place_and_date',
+    'C': 'service_notes',
+    'D': 'completion_info',
+}
+
+
+@login_required
+def declaration_item_edit(request, declaration_id, item_id=None):
+    declaration = get_object_or_404(Declaration, id=declaration_id)
+
+    if not (request.user.is_superuser or request.user.is_staff or
+            declaration.declarant == request.user or
+            declaration.access_users.filter(id=request.user.id).exists()):
+        return redirect('dashboard')
+
+    item = get_object_or_404(DeclarationItem, id=item_id, declaration=declaration) if item_id else None
+
+    if request.method == 'POST':
+        form = DeclarationItemForm(request.POST, instance=item)
+        if form.is_valid():
+            obj = form.save(commit=False)
+            obj.declaration = declaration
+            if not obj.item_number:
+                obj.item_number = declaration.items.count() + 1
+            obj.save()
+            declaration.total_goods = declaration.items.count()
+            declaration.save(update_fields=['total_goods'])
+            flash_messages.success(request, 'Товар сохранён.')
+            return redirect('declaration_detail', declaration_id=declaration.id)
+    else:
+        form = DeclarationItemForm(instance=item)
+        if not item:
+            form.initial['item_number'] = declaration.items.count() + 1
+
+    return render(request, 'crm/declaration_item_form.html', {
+        'form': form,
+        'declaration': declaration,
+        'item': item,
+    })
+
+
+@login_required
+def declaration_item_delete(request, declaration_id, item_id):
+    declaration = get_object_or_404(Declaration, id=declaration_id)
+    item = get_object_or_404(DeclarationItem, id=item_id, declaration=declaration)
+
+    if not (request.user.is_superuser or request.user.is_staff or
+            declaration.declarant == request.user or
+            declaration.access_users.filter(id=request.user.id).exists()):
+        return redirect('dashboard')
+
+    item.delete()
+    declaration.total_goods = declaration.items.count()
+    declaration.save(update_fields=['total_goods'])
+    flash_messages.success(request, 'Товар удалён.')
+    return redirect('declaration_detail', declaration_id=declaration.id)
+
+
+@login_required
+def declaration_transfer(request, declaration_id):
+    if not (request.user.is_superuser or request.user.is_staff):
+        raise PermissionDenied
+
+    declaration = get_object_or_404(Declaration, id=declaration_id)
+
+    if request.method == 'POST':
+        new_declarant_id = request.POST.get('new_declarant')
+        if new_declarant_id:
+            new_declarant = get_object_or_404(User, id=new_declarant_id)
+            if declaration.declarant:
+                declaration.access_users.add(declaration.declarant)
+            declaration.declarant = new_declarant
+            declaration.access_users.add(new_declarant)
+            declaration.save()
+            flash_messages.success(request, f'Декларация передана пользователю {new_declarant.username}.')
+            return redirect('declaration_detail', declaration_id=declaration.id)
+
+    users = User.objects.filter(is_active=True).exclude(id=declaration.declarant_id).order_by('username')
+    return render(request, 'crm/declaration_transfer.html', {
+        'declaration': declaration,
+        'users': users,
+    })
+
+
+@login_required
+def declaration_delete(request, declaration_id):
+    if not (request.user.is_superuser or request.user.is_staff):
+        raise PermissionDenied
+
+    declaration = get_object_or_404(Declaration, id=declaration_id)
+    if request.method == 'POST':
+        declaration.delete()
+        flash_messages.success(request, 'Декларация удалена.')
+        return redirect('declaration_list')
+
+    return render(request, 'crm/declaration_delete.html', {'declaration': declaration})
+
+# ============================================================
+#  ДОКУМЕНТЫ ДЕКЛАРАЦИИ (ГРАФА 44)
+# ============================================================
+
+@login_required
+def declaration_documents(request, declaration_id):
+    declaration = get_object_or_404(Declaration, id=declaration_id)
+
+    if not (request.user.is_superuser or request.user.is_staff or
+            declaration.declarant == request.user or
+            declaration.access_users.filter(id=request.user.id).exists()):
+        return redirect('dashboard')
+
+    documents = declaration.documents.select_related('related_item').order_by('id')
+
+    if request.method == 'POST':
+        form = DeclarationDocumentForm(request.POST, request.FILES)
+        if form.is_valid():
+            doc = form.save(commit=False)
+            doc.declaration = declaration
+            doc.save()
+            flash_messages.success(request, 'Документ добавлен.')
+            return redirect('declaration_documents', declaration_id=declaration.id)
+        else:
+            flash_messages.error(request, 'Ошибка при добавлении документа.')
+    else:
+        form = DeclarationDocumentForm()
+
+    return render(request, 'crm/declaration_documents.html', {
+        'declaration': declaration,
+        'documents': documents,
+        'form': form,
+        'items': declaration.items.all().order_by('item_number'),
+    })
+
+
+@login_required
+def declaration_document_delete(request, declaration_id, doc_id):
+    declaration = get_object_or_404(Declaration, id=declaration_id)
+    doc = get_object_or_404(DeclarationDocument, id=doc_id, declaration=declaration)
+
+    if not (request.user.is_superuser or request.user.is_staff or
+            declaration.declarant == request.user or
+            declaration.access_users.filter(id=request.user.id).exists()):
+        return redirect('dashboard')
+
+    doc.delete()
+    flash_messages.success(request, 'Документ удалён.')
+    return redirect('declaration_documents', declaration_id=declaration.id)
+
+
+@login_required
+def declaration_document_edit(request, declaration_id, doc_id):
+    declaration = get_object_or_404(Declaration, id=declaration_id)
+    doc = get_object_or_404(DeclarationDocument, id=doc_id, declaration=declaration)
+
+    if not (request.user.is_superuser or request.user.is_staff or
+            declaration.declarant == request.user or
+            declaration.access_users.filter(id=request.user.id).exists()):
+        return redirect('dashboard')
+
+    if request.method == 'POST':
+        form = DeclarationDocumentForm(request.POST, request.FILES, instance=doc)
+        if form.is_valid():
+            form.save()
+            flash_messages.success(request, 'Документ обновлён.')
+            return redirect('declaration_documents', declaration_id=declaration.id)
+    else:
+        form = DeclarationDocumentForm(instance=doc)
+
+    return render(request, 'crm/declaration_document_form.html', {
+        'declaration': declaration,
+        'doc': doc,
+        'form': form,
+    })
+
+
+@login_required
+def api_company_details(request, company_id):
+    company = get_object_or_404(Company, id=company_id)
+    return JsonResponse({
+        'id': company.id,
+        'name': company.name,
+        'short_name': company.short_name,
+        'inn': company.inn,
+        'kpp': company.kpp,
+        'ogrn': company.ogrn,
+        'legal_address': company.legal_address,
+        'email': company.email,
+        'phone': company.phone,
+        'website': company.website,
+        'bank_name': company.bank_name,
+        'bank_account': company.bank_account,
+        'bank_corr': company.bank_corr,
+        'bank_bik': company.bank_bik,
+        'authorized_person': company.authorized_person,
+        'authorized_position': company.authorized_position,
+    })

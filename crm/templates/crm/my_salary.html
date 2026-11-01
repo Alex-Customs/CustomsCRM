@@ -1,0 +1,101 @@
+{% extends 'crm/base.html' %}
+
+{% block title %}Моя зарплата — Таможенная CRM{% endblock %}
+
+{% block extra_css %}
+<style>
+    .year-nav {
+        display: flex; align-items: center; gap: 20px; margin-bottom: 25px;
+    }
+    .year-nav a {
+        background: var(--bg-panel); border: 1px solid var(--border-color);
+        color: var(--text-main); padding: 8px 16px; border-radius: 6px;
+        text-decoration: none; transition: all 0.2s; font-weight: bold;
+    }
+    .year-nav a:hover { background: var(--bg-hover); border-color: var(--accent); }
+    .year-nav h2 { margin: 0; color: var(--text-main); }
+
+    .months-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 15px;
+        margin-bottom: 25px;
+    }
+    .month-card {
+        background: var(--bg-panel);
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        padding: 15px;
+        transition: all 0.2s;
+    }
+    .month-card.has-data { border-left: 3px solid var(--accent); }
+    .month-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+    
+    .month-name { font-weight: bold; color: var(--text-main); font-size: 15px; margin-bottom: 10px; }
+    .month-row {
+        display: flex; justify-content: space-between; font-size: 13px;
+        margin-bottom: 5px; color: var(--text-muted);
+    }
+    .month-row .val { font-weight: bold; color: var(--text-main); }
+    .month-row .val.green { color: var(--accent); }
+    .month-row .val.red { color: var(--danger); }
+    .month-total {
+        border-top: 1px solid var(--border-color);
+        padding-top: 8px; margin-top: 8px;
+        display: flex; justify-content: space-between; font-size: 14px;
+        font-weight: bold;
+    }
+
+    .summary-cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 15px;
+    }
+    .summary-card {
+        background: var(--bg-panel); border: 1px solid var(--border-color);
+        border-radius: 10px; padding: 20px; text-align: center;
+    }
+    .summary-label { color: var(--text-muted); font-size: 13px; margin-bottom: 8px; }
+    .summary-value { font-size: 24px; font-weight: bold; color: var(--text-main); }
+    .summary-value.green { color: var(--accent); }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1 style="margin-top: 0; margin-bottom: 20px;">💰 Моя зарплата</h1>
+
+<div class="year-nav">
+    <a href="?year={{ prev_year }}">← {{ prev_year }}</a>
+    <h2>{{ year }}</h2>
+    <a href="?year={{ next_year }}">{{ next_year }} →</a>
+</div>
+
+<div class="months-grid">
+    {% for m in months_data %}
+    <div class="month-card {% if m.has_data %}has-data{% endif %}">
+        <div class="month-name">{{ m.name }}</div>
+        <div class="month-row"><span>Начислено</span><span class="val">{{ m.accrued|floatformat:2 }} ₽</span></div>
+        {% if m.bonus %}<div class="month-row"><span>Премия</span><span class="val green">+{{ m.bonus|floatformat:2 }} ₽</span></div>{% endif %}
+        {% if m.penalty %}<div class="month-row"><span>Удержание</span><span class="val red">-{{ m.penalty|floatformat:2 }} ₽</span></div>{% endif %}
+        <div class="month-row"><span>Выплачено</span><span class="val">{{ m.paid|floatformat:2 }} ₽</span></div>
+        <div class="month-total">
+            <span>К доплате</span>
+            <span style="color: {% if m.to_pay > 0 %}var(--danger){% else %}var(--accent){% endif %};">
+                {{ m.to_pay|floatformat:2 }} ₽
+            </span>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="summary-cards">
+    <div class="summary-card">
+        <div class="summary-label">Начислено за год</div>
+        <div class="summary-value">{{ total_accrued|floatformat:2 }} ₽</div>
+    </div>
+    <div class="summary-card">
+        <div class="summary-label">Выплачено за год</div>
+        <div class="summary-value green">{{ total_paid|floatformat:2 }} ₽</div>
+    </div>
+</div>
+{% endblock %}

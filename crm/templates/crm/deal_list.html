@@ -1,0 +1,127 @@
+{% extends 'crm/base.html' %}
+
+{% block title %}Список сделок — Таможенная CRM{% endblock %}
+
+{% block extra_css %}
+<style>
+    .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    .page-header h2 { margin: 0; color: var(--text-main); }
+    
+    .btn-new {
+        background-color: var(--accent);
+        color: white;
+        padding: 10px 20px;
+        text-decoration: none;
+        border-radius: 6px;
+        font-weight: bold;
+        transition: filter 0.2s;
+        box-shadow: 0 4px 12px rgba(76, 175, 80, 0.3);
+    }
+    .btn-new:hover {
+        filter: brightness(1.1);
+        transform: translateY(-1px);
+        box-shadow: 0 6px 18px rgba(76, 175, 80, 0.45);
+    }
+
+    /* Таблица */
+    .table-wrapper {
+        background-color: var(--bg-panel);
+        border-radius: 10px;
+        overflow: hidden;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+        border: 1px solid var(--border-color);
+        overflow-x: auto;
+    }
+    table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+    th, td {
+        text-align: left;
+        padding: 15px;
+        border-bottom: 1px solid var(--border-color);
+    }
+    th {
+        background-color: var(--bg-main);
+        color: var(--text-muted);
+        font-weight: normal;
+        text-transform: uppercase;
+        font-size: 13px;
+        letter-spacing: 1px;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background-color: var(--bg-hover); }
+    
+    /* Ссылки и статусы */
+    a.deal-link {
+        color: var(--text-main);
+        text-decoration: none;
+        font-weight: bold;
+    }
+    a.deal-link:hover { color: var(--accent); }
+    
+    .amount { font-weight: bold; color: var(--text-main); }
+    .index { color: var(--accent); font-weight: bold; }
+    .date-col { color: var(--text-muted); }
+
+    /* Адаптивность: скрываем некоторые колонки на мобильных */
+    @media (max-width: 768px) {
+        .hide-on-mobile { display: none; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>Все сделки</h2>
+    <a href="{% url 'deal_create' %}" class="btn-new">+ Новая сделка</a>
+</div>
+
+<div class="table-wrapper">
+    <table>
+        <thead>
+            <tr>
+                <th>Индекс</th>
+                <th>Название</th>
+                <th class="hide-on-mobile">Клиент</th>
+                <th>Этап</th>
+                <th>Сумма</th>
+                <th class="hide-on-mobile">Дата</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for deal in deals %}
+            <tr>
+                <td><span class="index">{{ deal.index }}</span></td>
+                <td><a href="{% url 'deal_detail' deal.id %}" class="deal-link">{{ deal.title }}</a></td>
+                <td class="hide-on-mobile">{{ deal.company.name }}</td>
+                <td>
+                    {% if deal.stage_ref %}
+                        <span style="background-color: {{ deal.stage_ref.color }}; color: #fff; padding: 4px 10px; border-radius: 4px; font-size: 12px; white-space: nowrap;">
+                            {{ deal.stage_ref.name }}
+                        </span>
+                    {% else %}
+                        <span style="color: var(--text-muted);">—</span>
+                    {% endif %}
+                </td>
+                <td class="amount">{{ deal.amount|floatformat:2 }} ₽</td>
+                <td class="date-col hide-on-mobile">{{ deal.created_at|date:"d.m.Y" }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 30px;">
+                    Сделок пока нет. Создайте первую через кнопку «+ Новая сделка».
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

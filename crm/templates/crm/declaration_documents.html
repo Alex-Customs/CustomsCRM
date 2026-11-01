@@ -1,0 +1,137 @@
+{% extends 'crm/base.html' %}
+{% block title %}Документы — {{ declaration.index }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .docs-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
+    .docs-header h2 { margin: 0; }
+    .btn-back { color: var(--accent); text-decoration: none; font-size: 14px; }
+    .btn-back:hover { text-decoration: underline; }
+
+    .add-doc-panel {
+        background: var(--bg-panel); border: 1px solid var(--border-color);
+        border-radius: 10px; padding: 20px; margin-bottom: 20px;
+    }
+    .add-doc-panel h3 { margin-top: 0; color: var(--accent); font-size: 15px; }
+    .form-grid {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 12px; margin-bottom: 15px;
+    }
+    .form-grid label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
+    .form-grid input, .form-grid select {
+        width: 100%; background: var(--bg-main); border: 1px solid var(--border-color);
+        color: var(--text-main); padding: 8px 10px; border-radius: 6px; font-family: inherit; font-size: 13px;
+    }
+    .form-grid input:focus, .form-grid select:focus { outline: none; border-color: var(--accent); }
+
+    .table-container { background: var(--bg-panel); border-radius: 10px; padding: 20px; border: 1px solid var(--border-color); overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { color: var(--text-muted); font-weight: normal; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; background: var(--bg-main); padding: 10px; text-align: left; border-bottom: 2px solid var(--border-color); }
+    td { padding: 10px; border-bottom: 1px solid var(--border-color); }
+    tr:hover td { background: var(--bg-hover); }
+    .doc-code { color: var(--accent); font-weight: bold; }
+    .item-badge { background: var(--bg-main); color: var(--accent); padding: 2px 8px; border-radius: 4px; font-size: 11px; }
+    .btn-icon { background: transparent; border: none; cursor: pointer; font-size: 16px; padding: 4px 8px; border-radius: 4px; transition: all 0.15s; }
+    .btn-icon:hover { background: var(--bg-hover); }
+    .btn-icon.danger { color: var(--danger); }
+    .btn-icon.danger:hover { background: var(--danger); color: #fff; }
+    .empty-state { text-align: center; color: var(--text-muted); padding: 40px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<a href="{% url 'declaration_detail' declaration.id %}" class="btn-back">← К декларации {{ declaration.index }}</a>
+
+<div class="docs-header">
+    <h2>📎 Документы (графа 44)</h2>
+</div>
+
+<!-- Форма добавления -->
+<div class="add-doc-panel">
+    <h3>➕ Добавить документ</h3>
+    <form method="POST" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="form-grid">
+            <div>
+                <label>Код документа (графа 44)</label>
+                {{ form.doc_code }}
+            </div>
+            <div>
+                <label>Наименование</label>
+                {{ form.name }}
+            </div>
+            <div>
+                <label>Номер</label>
+                {{ form.number }}
+            </div>
+            <div>
+                <label>Дата</label>
+                {{ form.date }}
+            </div>
+            <div>
+                <label>Привязать к товару</label>
+                <select name="related_item" id="id_related_item">
+                    <option value="">— Ко всей ДТ —</option>
+                    {% for item in items %}
+                        <option value="{{ item.id }}">Товар №{{ item.item_number }} ({{ item.tnved_code|default:"—" }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label>Файл</label>
+                {{ form.file }}
+            </div>
+        </div>
+        <button type="submit" class="btn" style="background: var(--accent); padding: 10px 25px;">Добавить документ</button>
+    </form>
+</div>
+
+<!-- Список документов -->
+<div class="table-container">
+    <table>
+        <thead>
+            <tr>
+                <th>Код</th>
+                <th>Наименование</th>
+                <th>Номер</th>
+                <th>Дата</th>
+                <th>Товар</th>
+                <th>Файл</th>
+                <th>Действия</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for doc in documents %}
+            <tr>
+                <td><span class="doc-code">{{ doc.doc_code|default:"—" }}</span></td>
+                <td>{{ doc.name|default:"—" }}</td>
+                <td>{{ doc.number|default:"—" }}</td>
+                <td>{{ doc.date|date:"d.m.Y"|default:"—" }}</td>
+                <td>
+                    {% if doc.related_item %}
+                        <span class="item-badge">Товар №{{ doc.related_item.item_number }}</span>
+                    {% else %}
+                        <span style="color: var(--text-muted); font-size: 12px;">Вся ДТ</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if doc.file %}
+                        <a href="{{ doc.file.url }}" target="_blank" style="color: #2196F3;">📥 Скачать</a>
+                    {% else %}
+                        <span style="color: var(--text-muted);">—</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <a href="{% url 'declaration_document_edit' declaration.id doc.id %}" class="btn-icon" title="Редактировать">✏️</a>
+                    <a href="{% url 'declaration_document_delete' declaration.id doc.id %}" class="btn-icon danger" title="Удалить" onclick="return confirm('Удалить документ?')">🗑️</a>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="7" class="empty-state">Документов пока нет. Добавьте первый выше.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

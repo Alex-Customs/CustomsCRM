@@ -1,0 +1,35 @@
+{% extends 'crm/base.html' %}
+{% block title %}{{ title }} — Реестр{% endblock %}
+
+{% block extra_css %}
+<style>
+    .form-container { background: var(--bg-panel); border-radius: 14px; padding: 35px; border: 1px solid var(--border-color); max-width: 600px; margin: 0 auto; }
+    h2 { text-align: center; margin-top: 0; margin-bottom: 20px; }
+    .form-group { margin-bottom: 20px; }
+    .form-group label { display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 14px; }
+    .form-input { width: 100%; background: var(--bg-main); border: 1px solid var(--border-color); color: var(--text-main); padding: 12px; border-radius: 8px; box-sizing: border-box; font-family: inherit; }
+    .btn-row { display: flex; gap: 12px; margin-top: 28px; }
+    .btn-submit { flex: 1; background: var(--accent); color: white; border: none; padding: 15px; border-radius: 8px; cursor: pointer; font-size: 16px; font-weight: bold; }
+    .btn-cancel { flex: 0 0 auto; padding: 15px 22px; border-radius: 8px; text-decoration: none; background-color: var(--bg-hover); color: var(--text-main); font-weight: bold; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="form-container">
+    <h2>{{ title }}</h2>
+    <form method="POST" enctype="multipart/form-data">
+        {% csrf_token %}
+        {% for field in form %}
+            <div class="form-group">
+                <label>{{ field.label }}</label>
+                {{ field }}
+                {% if field.errors %}<div style="color: var(--danger); font-size: 12px;">{{ field.errors }}</div>{% endif %}
+            </div>
+        {% endfor %}
+        <div class="btn-row">
+            <button type="submit" class="btn-submit">💾 Сохранить</button>
+            <a href="{{ back_url }}" class="btn-cancel">Отмена</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

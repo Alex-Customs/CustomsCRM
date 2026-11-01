@@ -1,0 +1,23 @@
+{% extends 'crm/base.html' %}
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<div style="max-width: 700px; margin: 0 auto; background: var(--bg-panel); padding: 30px; border-radius: 10px; border: 1px solid var(--border-color);">
+    <h2 style="margin-top: 0;">{{ title }}</h2>
+    {% if deal %}
+        <p style="color: var(--text-muted);">Сделка: <b>{{ deal.index }}</b> — {{ deal.title }}</p>
+    {% endif %}
+
+    <form method="POST">
+        {% csrf_token %}
+        {% for field in form %}
+            <div style="margin-bottom: 15px;">
+                <label style="display: block; margin-bottom: 5px; color: var(--text-muted); font-size: 13px;">{{ field.label }}</label>
+                {{ field }}
+                {% if field.errors %}<div style="color: var(--danger); font-size: 12px;">{{ field.errors }}</div>{% endif %}
+            </div>
+        {% endfor %}
+        <button type="submit" class="btn" style="width: 100%; background: var(--accent); padding: 14px;">Создать декларацию</button>
+    </form>
+</div>
+{% endblock %}

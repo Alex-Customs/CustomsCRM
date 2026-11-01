@@ -1,0 +1,11 @@
+{% extends 'crm/base.html' %}
+{% block title %}Чек-лист завершен{% endblock %}
+
+{% block content %}
+<div class="panel" style="max-width: 600px; margin: 0 auto; text-align: center;">
+    <h1 style="color: var(--accent); font-size: 40px; margin-bottom: 20px;">✅</h1>
+    <h2 style="margin-top: 0;">Раздел завершен!</h2>
+    <p style="color: var(--text-muted); margin-bottom: 30px;">Вы успешно прошли все вопросы этого раздела.</p>
+    <a href="{% url 'dashboard' %}" class="btn" style="padding: 15px 40px; font-size: 16px; width: 100%;">На главную</a>
+</div>
+{% endblock %}

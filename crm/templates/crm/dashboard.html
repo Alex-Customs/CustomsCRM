@@ -1,0 +1,267 @@
+{% extends 'crm/base.html' %}
+
+{% block title %}Рабочий стол — Таможенная CRM{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* ... ваш старый CSS для дашборда ... */
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 20px;
+        margin-bottom: 30px;
+    }
+    .stat-card {
+        background-color: var(--bg-panel);
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        padding: 20px;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    }
+    .stat-card h3 {
+        margin: 0;
+        font-size: 13px;
+        color: var(--text-muted);
+        text-transform: uppercase;
+        letter-spacing: 1px;
+    }
+    .stat-card .value {
+        font-size: 32px;
+        font-weight: bold;
+        margin-top: 10px;
+        color: var(--text-main);
+    }
+    .stat-card.accent-blue .value { color: #2196F3; }
+    .stat-card.accent-green .value { color: var(--accent); }
+
+    .dashboard-blocks {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+        margin-bottom: 20px;
+    }
+    @media (max-width: 900px) {
+        .dashboard-blocks { grid-template-columns: 1fr; }
+    }
+
+    .block-panel {
+        background-color: var(--bg-panel);
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        padding: 20px;
+    }
+    .block-panel h3 {
+        margin-top: 0;
+        margin-bottom: 15px;
+        font-size: 16px;
+        color: var(--text-main);
+        border-bottom: 1px solid var(--border-color);
+        padding-bottom: 10px;
+    }
+
+    .task-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background-color: var(--bg-main);
+        padding: 12px;
+        border-radius: 8px;
+        margin-bottom: 10px;
+        border-left: 3px solid var(--warning);
+        transition: background 0.2s;
+    }
+    .task-item:hover { background-color: var(--bg-hover); }
+    .task-title { font-weight: bold; color: var(--text-main); margin-bottom: 5px; }
+    .task-deal { font-size: 12px; color: var(--accent); }
+    .task-date { font-size: 12px; color: var(--warning); }
+    .task-link { font-size: 12px; color: var(--text-muted); text-decoration: underline; }
+    .task-link:hover { color: var(--text-main); }
+
+    .recent-deals-table { width: 100%; border-collapse: collapse; }
+    .recent-deals-table th {
+        text-align: left; padding: 8px 5px; font-size: 13px;
+        color: var(--text-muted); border-bottom: 1px solid var(--border-color); font-weight: normal;
+    }
+    .recent-deals-table td {
+        padding: 10px 5px; border-bottom: 1px solid var(--border-color); font-size: 14px;
+    }
+    .recent-deals-table tr:last-child td { border-bottom: none; }
+    .recent-deals-table a { color: var(--text-main); text-decoration: none; }
+    .recent-deals-table a:hover { color: var(--accent); }
+    .deal-index { color: var(--accent); font-weight: bold; }
+
+    .chart-container {
+        background-color: var(--bg-panel);
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        padding: 20px;
+        margin-bottom: 20px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1 style="margin-top: 0; margin-bottom: 25px;">Рабочий стол</h1>
+
+<!-- Карточки статистики -->
+<div class="stats-grid">
+    <div class="stat-card accent-blue">
+        <h3>Всего сделок</h3>
+        <div class="value">{{ total_deals }}</div>
+    </div>
+    <div class="stat-card accent-green">
+        <h3>В работе</h3>
+        <div class="value">{{ active_deals }}</div>
+    </div>
+    <div class="stat-card">
+        <h3>Общая сумма</h3>
+        <div class="value">{{ total_amount|floatformat:2 }} ₽</div>
+    </div>
+</div>
+
+<!-- Две колонки: Задачи и Последние сделки -->
+<div class="dashboard-blocks">
+    
+    <!-- Блок задач -->
+    <div class="block-panel">
+        <h3>Мои задачи</h3>
+        {% for task in user_tasks %}
+            <div class="task-item">
+                <div style="flex-grow: 1;">
+                    <div class="task-title">{{ task.description }}</div>
+                    <div class="task-deal">{{ task.deal.title }} ({{ task.deal.index }})</div>
+                </div>
+                <div style="text-align: right;">
+                    <div class="task-date">{{ task.due_date|date:"d.m H:i" }}</div>
+                    <a href="{% url 'deal_detail' task.deal.id %}" class="task-link">В сделку →</a>
+                </div>
+            </div>
+        {% empty %}
+            <div style="color: var(--text-muted); text-align: center; padding: 20px 0;">Нет активных задач 🎉</div>
+        {% endfor %}
+    </div>
+
+    <!-- Таблица последних сделок -->
+    <div class="block-panel">
+        <h3>Последние сделки</h3>
+        <table class="recent-deals-table">
+            <thead>
+                <tr>
+                    <th>Индекс</th>
+                    <th>Название</th>
+                    <th>Этап</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for deal in recent_deals %}
+                <tr>
+                    <td><span class="deal-index">{{ deal.index }}</span></td>
+                    <td><a href="{% url 'deal_detail' deal.id %}">{{ deal.title }}</a></td>
+                    <td>
+                        {% if deal.stage_ref %}
+                            <span style="background-color: {{ deal.stage_ref.color }}; color: #fff; padding: 2px 8px; border-radius: 4px; font-size: 11px; white-space: nowrap;">
+                                {{ deal.stage_ref.name }}
+                            </span>
+                        {% else %}
+                            <span style="color: var(--text-muted);">—</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="3" style="text-align: center; color: var(--text-muted); padding: 20px;">Сделок пока нет</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    
+</div>
+
+<!-- График -->
+<div class="chart-container">
+    <h3 style="margin-top: 0;">Статистика по этапам</h3>
+    <div style="width: 100%; max-width: 800px; margin: 0 auto; padding-top: 20px;">
+        <canvas id="myChart"></canvas>
+    </div>
+</div>
+
+<!-- РЕЕСТР ДОГОВОРОВ С БРОКЕРАМИ (для руководства) -->
+{% if broker_contracts %}
+<div class="block-panel" style="grid-column: 1 / -1; margin-top: 20px;">
+    <h3>📄 Реестр договоров с брокерами (последние 10)</h3>
+    <div style="overflow-x: auto;">
+        <table class="recent-deals-table">
+            <thead>
+                <tr>
+                    <th>Номер</th>
+                    <th>Брокер</th>
+                    <th>Тип</th>
+                    <th>Дата</th>
+                    <th>Сделка</th>
+                    <th>Создал</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for contract in broker_contracts %}
+                <tr>
+                    <td><strong style="color: var(--accent);">№ {{ contract.contract_number }}</strong></td>
+                    <td>{{ contract.broker.name }}</td>
+                    <td>
+                        <span style="font-size: 11px; background: var(--bg-main); padding: 2px 6px; border-radius: 4px;">
+                            {{ contract.broker.get_broker_type_display }}
+                        </span>
+                    </td>
+                    <td>{{ contract.contract_date|date:"d.m.Y" }}</td>
+                    <td>
+                        {% if contract.deal %}
+                            <a href="{% url 'deal_detail' contract.deal.id %}">{{ contract.deal.index }}</a>
+                        {% else %}
+                            —
+                        {% endif %}
+                    </td>
+                    <td>{{ contract.created_by.username|default:"—" }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    const ctx = document.getElementById('myChart').getContext('2d');
+    const stagesData = JSON.parse('{{ chart_data|safe }}');
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    const textColor = isLight ? '#333' : '#888';
+    const gridColor = isLight ? '#e0e0e0' : '#33334d';
+    const accentColor = '{{ user.profile.accent_color|default:"#4CAF50" }}';
+
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: stagesData.labels,
+            datasets: [{
+                label: 'Количество сделок',
+                data: stagesData.values,
+                backgroundColor: accentColor,
+                borderWidth: 0,
+                borderRadius: 5
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: { labels: { color: textColor } }
+            },
+            scales: {
+                y: { ticks: { color: textColor }, grid: { color: gridColor } },
+                x: { ticks: { color: textColor }, grid: { display: false } }
+            }
+        }
+    });
+</script>
+{% endblock %}

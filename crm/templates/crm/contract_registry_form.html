@@ -1,0 +1,56 @@
+{% extends 'crm/base.html' %}
+
+{% block title %}{% if contract %}Редактирование{% else %}Новый{% endif %} договор — Реестр{% endblock %}
+
+{% block extra_css %}
+<style>
+    .form-container { background: var(--bg-panel); border-radius: 14px; padding: 35px; border: 1px solid var(--border-color); max-width: 600px; margin: 0 auto; }
+    h2 { text-align: center; margin-top: 0; margin-bottom: 20px; }
+    .form-group { margin-bottom: 20px; }
+    .form-group label { display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 14px; }
+    .form-input { width: 100%; background: var(--bg-main); border: 1px solid var(--border-color); color: var(--text-main); padding: 12px; border-radius: 8px; box-sizing: border-box; font-family: inherit; }
+    .btn-row { display: flex; gap: 12px; margin-top: 28px; }
+    .btn-submit { flex: 1; background: var(--accent); color: white; border: none; padding: 15px; border-radius: 8px; cursor: pointer; font-size: 16px; font-weight: bold; }
+    .btn-cancel { flex: 0 0 auto; padding: 15px 22px; border-radius: 8px; text-decoration: none; background-color: var(--bg-hover); color: var(--text-main); font-weight: bold; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="form-container">
+    <h2>{% if contract %}✏️ Редактирование договора{% else %}➕ Новый договор в реестр{% endif %}</h2>
+    
+    <form method="POST" enctype="multipart/form-data">
+        {% csrf_token %}
+        
+        <div class="form-group">
+            <label>Брокер</label>
+            {{ form.broker }}
+        </div>
+        <div class="form-group">
+            <label>Номер договора</label>
+            {{ form.contract_number }}
+        </div>
+        <div class="form-group">
+            <label>Дата договора</label>
+            {{ form.contract_date }}
+        </div>
+        <div class="form-group">
+            <label>Связанная сделка (если есть)</label>
+            {{ form.deal }}
+        </div>
+        <div class="form-group">
+            <label>Комментарий</label>
+            {{ form.comment }}
+        </div>
+        <div class="form-group">
+            <label>Файл договора (Word/PDF)</label>
+            {{ form.file }}
+        </div>
+
+        <div class="btn-row">
+            <button type="submit" class="btn-submit">💾 Сохранить</button>
+            <a href="{% url 'deal_registry' %}?tab=contracts" class="btn-cancel">Отмена</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

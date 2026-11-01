@@ -1,0 +1,293 @@
+{% extends 'crm/base.html' %}
+
+{% block title %}{{ company.name }} — Таможенная CRM{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Шапка компании */
+    .company-header {
+        background: var(--bg-panel);
+        padding: 25px 30px;
+        border-radius: 12px;
+        border: 1px solid var(--border-color);
+        margin-bottom: 25px;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 20px;
+        flex-wrap: wrap;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+    }
+    .company-header-main { flex: 1; min-width: 250px; }
+    .company-title {
+        font-size: 26px; font-weight: 600; margin: 0 0 10px 0;
+        color: var(--text-main); word-break: break-word;
+    }
+    .company-subtitle {
+        color: var(--text-muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 15px;
+    }
+    .company-subtitle span { display: flex; align-items: center; gap: 5px; }
+    .company-subtitle b { color: var(--text-main); }
+
+    /* Кнопки действий */
+    .company-actions {
+        display: flex; flex-direction: column; gap: 10px;
+    }
+    .btn-action {
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        padding: 10px 16px; border-radius: 8px; text-decoration: none;
+        font-size: 14px; font-weight: bold; white-space: nowrap;
+        transition: all 0.2s; border: none; cursor: pointer;
+    }
+    .btn-primary {
+        background: var(--accent);
+        color: #fff; box-shadow: 0 4px 12px rgba(76,175,80,0.3);
+    }
+    .btn-primary:hover { transform: translateY(-2px); filter: brightness(1.1); box-shadow: 0 6px 18px rgba(76,175,80,0.45); }
+    .btn-secondary {
+        background: #2196F3;
+        color: #fff; box-shadow: 0 4px 12px rgba(33,150,243,0.3);
+    }
+    .btn-secondary:hover { transform: translateY(-2px); filter: brightness(1.1); box-shadow: 0 6px 18px rgba(33,150,243,0.45); }
+
+    /* Сетка */
+    .company-grid {
+        display: grid;
+        grid-template-columns: 2fr 1fr;
+        gap: 20px;
+    }
+    @media (max-width: 1100px) { .company-grid { grid-template-columns: 1fr; } }
+
+    /* Панели */
+    .panel {
+        background-color: var(--bg-panel);
+        border-radius: 10px;
+        padding: 20px;
+        border: 1px solid var(--border-color);
+        margin-bottom: 20px;
+    }
+    .panel h3 {
+        margin: 0 0 15px 0;
+        font-size: 14px;
+        color: var(--text-muted);
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        border-bottom: 1px solid var(--border-color);
+        padding-bottom: 10px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    .panel h3 .count {
+        background: var(--bg-main); color: var(--accent); padding: 2px 8px;
+        border-radius: 10px; font-size: 12px; font-weight: bold;
+    }
+
+    /* Реквизиты */
+    .props-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; }
+    .prop { display: flex; flex-direction: column; gap: 3px; }
+    .prop-label { color: var(--text-muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .prop-value { color: var(--text-main); font-weight: 500; font-size: 14px; word-break: break-word; }
+    .prop-value.empty { color: #555; font-style: italic; }
+    .prop.full { grid-column: 1 / -1; }
+    .prop-value a { color: #2196F3; text-decoration: none; }
+    .prop-value a:hover { text-decoration: underline; }
+
+    /* Заметки */
+    .notes-box {
+        background: var(--bg-main); border-radius: 8px; padding: 12px;
+        font-size: 14px; line-height: 1.6; color: var(--text-main);
+        white-space: pre-wrap; border-left: 3px solid var(--accent);
+    }
+    .notes-box.empty { color: #555; font-style: italic; border-left-color: var(--border-color); }
+
+    /* Сделки (таблица) */
+    .deals-table { width: 100%; border-collapse: collapse; }
+    .deals-table th {
+        text-align: left; padding: 8px 10px; color: var(--text-muted);
+        font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px;
+        border-bottom: 1px solid var(--border-color); font-weight: normal;
+    }
+    .deals-table td {
+        padding: 12px 10px; border-bottom: 1px solid var(--border-color); font-size: 14px;
+    }
+    .deals-table tr:last-child td { border-bottom: none; }
+    .deals-table tr:hover td { background: var(--bg-hover); }
+    .deals-table a { color: var(--text-main); text-decoration: none; }
+    .deals-table a:hover { color: var(--accent); }
+    .deal-index { color: var(--accent); font-weight: bold; font-size: 13px; }
+    .badge {
+        background: var(--accent); color: white; padding: 3px 8px;
+        border-radius: 4px; font-size: 11px; white-space: nowrap;
+    }
+    .amount { font-weight: bold; color: var(--text-main); }
+
+    /* Контакты */
+    .contact-card {
+        background: var(--bg-main); border-radius: 8px; padding: 12px;
+        margin-bottom: 10px; border-left: 3px solid #2196F3;
+        transition: background 0.2s;
+    }
+    .contact-card:hover { background: var(--bg-hover); }
+    .contact-name { font-weight: bold; color: var(--text-main); font-size: 14px; margin-bottom: 3px; }
+    .contact-role { color: var(--text-muted); font-size: 12px; margin-bottom: 8px; }
+    .contact-info { font-size: 13px; color: var(--text-main); line-height: 1.6; }
+    .contact-info a { color: #64b5f6; text-decoration: none; }
+    .contact-info a:hover { text-decoration: underline; }
+
+    /* Пустые состояния */
+    .empty-state {
+        color: var(--text-muted); text-align: center; padding: 30px 0; font-size: 14px; font-style: italic;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<a href="/deals/" class="btn-back" style="display: inline-block; margin-bottom: 20px; color: var(--accent); text-decoration: none;">← Назад к сделкам</a>
+
+<!-- Шапка -->
+<div class="company-header">
+    <div class="company-header-main">
+        <h1 class="company-title">🏢 {{ company.name }}</h1>
+        <div class="company-subtitle">
+            {% if company.inn %}<span>ИНН: <b>{{ company.inn }}</b></span>{% endif %}
+            {% if company.kpp %}<span>КПП: <b>{{ company.kpp }}</b></span>{% endif %}
+            {% if company.ogrn %}<span>ОГРН: <b>{{ company.ogrn }}</b></span>{% endif %}
+            {% if not company.inn and not company.kpp and not company.ogrn %}
+                <span style="color:var(--text-muted);">Реквизиты не заполнены</span>
+            {% endif %}
+        </div>
+    </div>
+    <div class="company-actions">
+        <a href="{% url 'company_edit' company.id %}" class="btn-action btn-secondary">
+            ✏️ Редактировать
+        </a>
+        <a href="{% url 'deal_create' %}?company={{ company.id }}" class="btn-action btn-primary">
+            ➕ Новая сделка
+        </a>
+    </div>
+</div>
+
+<div class="company-grid">
+    <!-- ЛЕВАЯ КОЛОНКА -->
+    <div>
+        <!-- Сделки -->
+        <div class="panel">
+            <h3>
+                <span>📁 Сделки компании</span>
+                <span class="count">{{ deals|length }}</span>
+            </h3>
+
+            {% if deals %}
+                <div style="overflow-x: auto;">
+                    <table class="deals-table">
+                        <thead>
+                            <tr>
+                                <th>Индекс</th>
+                                <th>Название</th>
+                                <th>Этап</th>
+                                <th>Сумма</th>
+                                <th>Дата</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for deal in deals %}
+                            <tr>
+                                <td><span class="deal-index">{{ deal.index }}</span></td>
+                                <td><a href="{% url 'deal_detail' deal.id %}">{{ deal.title }}</a></td>
+                                <td><span class="badge">{{ deal.stage }}</span></td>
+                                <td class="amount">{{ deal.amount|floatformat:2 }} ₽</td>
+                                <td style="color: var(--text-muted);">{{ deal.created_at|date:"d.m.Y" }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="empty-state">Сделок пока нет</div>
+            {% endif %}
+        </div>
+
+        <!-- Заметки -->
+        <div class="panel">
+            <h3>📝 Пояснения для декларантов</h3>
+            {% if company.notes_for_declarants %}
+                <div class="notes-box">{{ company.notes_for_declarants }}</div>
+            {% else %}
+                <div class="notes-box empty">Пока ничего не добавлено</div>
+            {% endif %}
+        </div>
+
+        <div class="panel">
+            <h3>📝 Пояснения для руководства</h3>
+            {% if company.notes_for_management %}
+                <div class="notes-box">{{ company.notes_for_management }}</div>
+            {% else %}
+                <div class="notes-box empty">Пока ничего не добавлено</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- ПРАВАЯ КОЛОНКА -->
+    <div>
+        <!-- Реквизиты -->
+        <div class="panel">
+            <h3>💼 Реквизиты</h3>
+            <div class="props-grid">
+                <div class="prop">
+                    <span class="prop-label">ИНН</span>
+                    <span class="prop-value {% if not company.inn %}empty{% endif %}">{{ company.inn|default:"—" }}</span>
+                </div>
+                <div class="prop">
+                    <span class="prop-label">КПП</span>
+                    <span class="prop-value {% if not company.kpp %}empty{% endif %}">{{ company.kpp|default:"—" }}</span>
+                </div>
+                <div class="prop">
+                    <span class="prop-label">ОГРН</span>
+                    <span class="prop-value {% if not company.ogrn %}empty{% endif %}">{{ company.ogrn|default:"—" }}</span>
+                </div>
+                <div class="prop">
+                    <span class="prop-label">Сайт</span>
+                    <span class="prop-value {% if not company.website %}empty{% endif %}">
+                        {% if company.website %}
+                            <a href="{{ company.website }}" target="_blank" rel="noopener">{{ company.website }}</a>
+                        {% else %}—{% endif %}
+                    </span>
+                </div>
+                <div class="prop full">
+                    <span class="prop-label">Email</span>
+                    <span class="prop-value {% if not company.email %}empty{% endif %}">{{ company.email|default:"—" }}</span>
+                </div>
+                <div class="prop full">
+                    <span class="prop-label">Телефон</span>
+                    <span class="prop-value {% if not company.phone %}empty{% endif %}">{{ company.phone|default:"—" }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Контакты -->
+        <div class="panel">
+            <h3>
+                <span>👤 Контактные лица</span>
+                <span class="count">{{ contacts|length }}</span>
+            </h3>
+
+            {% for contact in contacts %}
+                <div class="contact-card">
+                    <div class="contact-name">{{ contact.full_name }}</div>
+                    <div class="contact-role">{{ contact.position|default:"Должность не указана" }}</div>
+                    <div class="contact-info">
+                        {% if contact.phone %}📞 {{ contact.phone }}<br>{% endif %}
+                        {% if contact.email %}✉️ <a href="mailto:{{ contact.email }}">{{ contact.email }}</a>{% endif %}
+                        {% if not contact.phone and not contact.email %}
+                            <span style="color:var(--text-muted);">Нет контактных данных</span>
+                        {% endif %}
+                    </div>
+                </div>
+            {% empty %}
+                <div class="empty-state">Нет контактов</div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

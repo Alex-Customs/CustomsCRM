@@ -1,0 +1,13 @@
+{% extends 'crm/base.html' %}
+{% block title %}Остановка — Чек-лист{% endblock %}
+
+{% block content %}
+<div class="panel" style="max-width: 600px; margin: 0 auto; text-align: center; border-top: 4px solid var(--danger);">
+    <h1 style="color: var(--danger); font-size: 40px; margin-bottom: 20px;">🛑 СТОП</h1>
+    <h3 style="margin-bottom: 20px;">{{ question.title }}</h3>
+    <p style="font-size: 16px; color: var(--text-main); background: var(--bg-main); padding: 20px; border-radius: 8px; margin-bottom: 30px;">
+        {{ answer.stop_message|linebreaks }}
+    </p>
+    <a href="{% url 'dashboard' %}" class="btn" style="background: var(--danger); padding: 15px 30px; font-size: 16px;">Вернуться на главную</a>
+</div>
+{% endblock %}

@@ -1,0 +1,40 @@
+{% extends 'crm/base.html' %}
+{% block title %}Мои тесты — Таможенная CRM{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+    <h2>📊 Мои результаты тестов</h2>
+    <a href="{% url 'quiz_start' %}" class="btn">Пройти новый тест</a>
+</div>
+
+<div class="table-container">
+    <table>
+        <thead>
+            <tr>
+                <th>Дата</th>
+                <th>Результат</th>
+                <th>Оценка</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in results %}
+            <tr>
+                <td>{{ r.created_at|date:"d.m.Y H:i" }}</td>
+                <td>{{ r.score }} из {{ r.total_questions }}</td>
+                <td>
+                    <span style="font-weight: bold; color: {% if r.percent >= 75 %}var(--accent){% elif r.percent >= 50 %}var(--warning){% else %}var(--danger){% endif %};">
+                        {{ r.percent }}%
+                    </span>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="3" style="text-align: center; padding: 30px; color: var(--text-muted);">
+                    Вы еще не проходили тесты.
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

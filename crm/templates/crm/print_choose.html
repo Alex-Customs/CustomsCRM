@@ -1,0 +1,71 @@
+{% extends 'crm/base.html' %}
+{% block title %}Печать — {{ deal.index }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .doc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-top: 30px; }
+    .doc-card {
+        background: var(--bg-panel); border: 1px solid var(--border-color); border-radius: 10px;
+        padding: 20px; text-decoration: none; text-align: center; color: var(--text-main);
+        transition: all 0.2s; display: block;
+    }
+    .doc-card:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+    .doc-card h3 { color: var(--accent); margin-top: 0; margin-bottom: 10px; }
+    .doc-card p { color: var(--text-muted); font-size: 14px; margin: 0; }
+    
+    .section-title { margin-top: 40px; margin-bottom: 15px; font-size: 18px; color: var(--text-main); border-bottom: 1px solid var(--border-color); padding-bottom: 10px; }
+    .file-list { list-style: none; padding: 0; margin: 0; }
+    .file-list li { padding: 10px; background: var(--bg-main); border-radius: 6px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+    .file-list a { color: #2196F3; text-decoration: none; font-weight: bold; }
+    .file-list a:hover { text-decoration: underline; }
+</style>
+{% endblock %}
+
+{% block content %}
+<h2>🖨️ Печать документов по сделке {{ deal.index }}</h2>
+
+<div class="doc-grid">
+    <a href="{% url 'contract_generate' deal.id %}" class="doc-card">
+    <h3>📄 Договор (Word)</h3>
+    <p>Сгенерировать из шаблона с подстановкой данных</p>
+    </a>
+
+    <a href="{% url 'print_generate' deal.id 'invoice' %}" class="doc-card">
+        <h3>💰 Коммерческий инвойс</h3>
+        <p>Счет на оплату / Invoice</p>
+    </a>
+</div>
+
+{% if generated_contracts %}
+<div class="section-title">📄 Сгенерированные договоры с брокерами (Word)</div>
+<ul class="file-list">
+    {% for c in generated_contracts %}
+    <li>
+        <div>
+            <b>Договор №{{ c.contract_number }}</b> от {{ c.contract_date|date:"d.m.Y" }} 
+            <span style="color: var(--text-muted);">({{ c.broker.name }})</span>
+        </div>
+        {% if c.file %}
+            <a href="{{ c.file.url }}" target="_blank">📥 Скачать .docx</a>
+        {% else %}
+            <span style="color: var(--text-muted);">Файл не найден</span>
+        {% endif %}
+    </li>
+    {% endfor %}
+</ul>
+{% endif %}
+
+{% if generated_docs %}
+<div class="section-title">📁 Другие документы по сделке</div>
+<ul class="file-list">
+    {% for doc in generated_docs %}
+    <li>
+        <div>
+            <b>{{ doc.doc_type|default:"Файл" }}</b> — {{ doc.file.name }}
+        </div>
+        <a href="{{ doc.file.url }}" target="_blank">📥 Скачать</a>
+    </li>
+    {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

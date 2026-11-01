@@ -1,0 +1,181 @@
+{% extends 'crm/base.html' %}
+{% block title %}Настройки раскладки ДТ — CRM{% endblock %}
+
+{% block extra_css %}
+<style>
+    .layout-container { max-width: 1000px; margin: 0 auto; }
+    
+    .preset-panel {
+        background: var(--bg-panel); border: 1px solid var(--border-color);
+        border-radius: 10px; padding: 20px; margin-bottom: 20px;
+    }
+    .preset-panel h3 { margin-top: 0; color: var(--accent); }
+    .preset-info {
+        background: var(--bg-main); border-radius: 8px; padding: 12px;
+        margin-bottom: 15px; font-size: 13px; color: var(--text-muted);
+        border-left: 3px solid var(--accent);
+    }
+    .preset-info b { color: var(--text-main); }
+    .preset-buttons { display: flex; gap: 10px; flex-wrap: wrap; }
+    .preset-btn {
+        flex: 1; min-width: 200px; padding: 15px; border-radius: 8px;
+        border: 2px solid var(--border-color); background: var(--bg-main);
+        color: var(--text-main); cursor: pointer; text-align: left;
+        transition: all 0.2s; font-family: inherit;
+    }
+    .preset-btn:hover { border-color: var(--accent); }
+    .preset-btn.active { border-color: var(--accent); background: rgba(76,175,80,0.1); }
+    .preset-btn .name { font-weight: bold; font-size: 15px; margin-bottom: 5px; }
+    .preset-btn .desc { font-size: 12px; color: var(--text-muted); }
+    .preset-btn .badge-global {
+        display: inline-block; background: var(--warning); color: #fff;
+        font-size: 10px; padding: 2px 6px; border-radius: 3px; margin-left: 8px;
+    }
+
+    .fields-table { width: 100%; border-collapse: collapse; }
+    .fields-table th {
+        background: var(--bg-main); color: var(--text-muted);
+        padding: 10px; text-align: left; font-size: 11px;
+        text-transform: uppercase; border-bottom: 2px solid var(--border-color);
+        position: sticky; top: 0; z-index: 10;
+    }
+    .fields-table td {
+        padding: 8px 10px; border-bottom: 1px solid var(--border-color);
+        font-size: 13px; vertical-align: middle;
+    }
+    .fields-table tr:hover td { background: var(--bg-hover); }
+    .fields-table .field-code {
+        font-weight: bold; color: var(--accent); font-size: 14px;
+        background: var(--bg-main); padding: 4px 8px; border-radius: 4px;
+        display: inline-block; min-width: 30px; text-align: center;
+    }
+    .fields-table .field-name { color: var(--text-main); }
+    
+    .fields-table input[type="checkbox"] {
+        width: 18px; height: 18px; cursor: pointer; accent-color: var(--accent);
+    }
+    .fields-table select, .fields-table input[type="number"] {
+        background: var(--bg-main); border: 1px solid var(--border-color);
+        color: var(--text-main); padding: 5px 8px; border-radius: 4px;
+        font-family: inherit; font-size: 13px;
+    }
+    .fields-table select:focus, .fields-table input:focus {
+        outline: none; border-color: var(--accent);
+    }
+    
+    .hidden-row td { opacity: 0.5; }
+    .hidden-row .field-name { text-decoration: line-through; color: var(--text-muted); }
+
+    .btn-save {
+        background: var(--accent); color: #fff; border: none;
+        padding: 14px 30px; border-radius: 8px; cursor: pointer;
+        font-size: 15px; font-weight: bold; width: 100%;
+        transition: filter 0.2s;
+    }
+    .btn-save:hover { filter: brightness(1.1); }
+
+    .table-scroll { max-height: 500px; overflow-y: auto; border-radius: 8px; border: 1px solid var(--border-color); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="layout-container">
+    <h2 style="margin-top: 0;">⚙️ Настройки раскладки ДТ</h2>
+    <p style="color: var(--text-muted); margin-bottom: 20px;">
+        Настройте, как будет выглядеть форма декларации. Вы можете выбрать базовый пресет
+        и дополнительно настроить видимость и ширину каждой графы.
+    </p>
+
+    <!-- Выбор пресета -->
+    <div class="preset-panel">
+        <h3>📐 Базовый пресет</h3>
+        <div class="preset-info">
+            Глобальный пресет (задан руководителем): <b>{{ global_preset }}</b>.
+            {% if current_preset == 'custom' or not current_preset %}
+                Вы используете <b>пользовательскую</b> настройку.
+            {% else %}
+                Вы используете пресет: <b>{{ current_preset }}</b>.
+            {% endif %}
+        </div>
+        <form method="POST">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="change_preset">
+            <div class="preset-buttons">
+                {% for value, label in preset_choices %}
+                <button type="submit" name="preset" value="{{ value }}" 
+                        class="preset-btn {% if current_preset == value %}active{% endif %}">
+                    <div class="name">
+                        {{ label }}
+                        {% if global_preset == value %}<span class="badge-global">глобальный</span>{% endif %}
+                    </div>
+                    <div class="desc">
+                        {% if value == 'ved' %}Товары открываются в отдельных окнах с навигацией{% elif value == 'alta' %}Все товары в виде единой таблицы-простыни{% else %}Ваша персональная настройка граф{% endif %}
+                    </div>
+                </button>
+                {% endfor %}
+            </div>
+        </form>
+    </div>
+
+    <!-- Настройка отдельных граф -->
+    <div class="preset-panel">
+        <h3>🔧 Настройка отдельных граф</h3>
+        <p style="color: var(--text-muted); font-size: 13px; margin-top: 0;">
+            Отметьте, какие графы показывать, задайте их ширину (1–6 колонок) и порядок.
+            Ширина 1 — узкое поле (для кодов), ширина 3–4 — для описаний.
+        </p>
+        
+        <form method="POST">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save_fields">
+            
+            <div class="table-scroll">
+                <table class="fields-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 60px;">Графа</th>
+                            <th>Название</th>
+                            <th style="width: 80px; text-align: center;">Видима</th>
+                            <th style="width: 100px;">Ширина</th>
+                            <th style="width: 100px;">Порядок</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for field in fields %}
+                        <tr class="{% if not field.is_visible %}hidden-row{% endif %}">
+                            <td><span class="field-code">{{ field.code }}</span></td>
+                            <td class="field-name">{{ field.name }}</td>
+                            <td style="text-align: center;">
+                                <input type="checkbox" name="visible_{{ field.code }}" 
+                                       {% if field.is_visible %}checked{% endif %}>
+                            </td>
+                            <td>
+                                <select name="width_{{ field.code }}">
+                                    {% for i in "123456"|make_list %}
+                                        <option value="{{ i }}" {% if field.width_span|stringformat:"s" == i %}selected{% endif %}>{{ i }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                            <td>
+                                <input type="number" name="order_{{ field.code }}" 
+                                       value="{{ field.order }}" min="0" step="1" style="width: 70px;">
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            
+            <button type="submit" class="btn-save" style="margin-top: 20px;">
+                💾 Сохранить настройки полей
+            </button>
+        </form>
+    </div>
+
+    <div style="text-align: center; margin-top: 20px;">
+        <a href="{% url 'profile_settings' %}" style="color: var(--accent); text-decoration: none;">
+            ← Вернуться в профиль
+        </a>
+    </div>
+</div>
+{% endblock %}
