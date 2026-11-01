@@ -1,3 +1,63 @@
 from django.db import models
+from crm.models import Company, Deal, ContactPerson
 
-# Create your models here.
+
+class Channel(models.Model):
+    CHANNEL_CHOICES = [
+        ('telegram', 'Telegram'),
+        ('whatsapp', 'WhatsApp'),
+        ('email', 'Email'),
+        ('avito', 'Avito'),
+    ]
+    name = models.CharField("Название", max_length=100)
+    channel_type = models.CharField("Тип канала", max_length=20, choices=CHANNEL_CHOICES)
+    is_active = models.BooleanField("Активен", default=True)
+
+    # Telegram
+    bot_token = models.CharField("Токен бота", max_length=255, blank=True, null=True)
+
+    # Email
+    imap_server = models.CharField("IMAP сервер", max_length=255, blank=True, null=True)
+    imap_port = models.PositiveIntegerField("IMAP порт", default=993)
+    smtp_server = models.CharField("SMTP сервер", max_length=255, blank=True, null=True)
+    smtp_port = models.PositiveIntegerField("SMTP порт", default=465)
+    email_login = models.CharField("Email логин", max_length=255, blank=True, null=True)
+    email_password = models.CharField("Email пароль", max_length=255, blank=True, null=True)
+
+    # Wazzup
+    wazzup_api_key = models.CharField("Wazzup API ключ", max_length=255, blank=True, null=True)
+    wazzup_channel_id = models.CharField("Wazzup ID канала", max_length=100, blank=True, null=True)
+
+    class Meta:
+        verbose_name = "Канал связи"
+        verbose_name_plural = "Каналы связи"
+
+    def __str__(self):
+        return f"{self.name} ({self.get_channel_type_display()})"
+
+
+class Message(models.Model):
+    DIRECTION_CHOICES = [
+        ('in', 'Входящее'),
+        ('out', 'Исходящее'),
+    ]
+    channel = models.ForeignKey(Channel, on_delete=models.CASCADE, related_name='messages', verbose_name="Канал")
+    direction = models.CharField("Направление", max_length=5, choices=DIRECTION_CHOICES)
+    sender = models.CharField("Отправитель", max_length=255)
+    recipient = models.CharField("Получатель", max_length=255)
+    text = models.TextField("Текст")
+    external_id = models.CharField("ID во внешней системе", max_length=255, blank=True, null=True)
+    external_chat_id = models.CharField("ID чата во внешней системе", max_length=255, blank=True, null=True)
+    contact = models.ForeignKey(ContactPerson, on_delete=models.SET_NULL, null=True, blank=True, related_name='messages', verbose_name="Контакт")
+    company = models.ForeignKey(Company, on_delete=models.SET_NULL, null=True, blank=True, related_name='messages', verbose_name="Компания")
+    deal = models.ForeignKey(Deal, on_delete=models.SET_NULL, null=True, blank=True, related_name='messages', verbose_name="Сделка")
+    is_read = models.BooleanField("Прочитано", default=False)
+    created_at = models.DateTimeField("Дата", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Сообщение"
+        verbose_name_plural = "Сообщения"
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"[{self.get_direction_display()}] {self.text[:50]}"

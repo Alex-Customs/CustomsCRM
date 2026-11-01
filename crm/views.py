@@ -18,25 +18,46 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.contrib import messages as flash_messages
 
+# --- ИМПОРТЫ ИЗ ЯДРА CRM ---
 from .models import (
     Deal, Company, Task, CalculationHistory, DealHistory,
-    Broker, Channel, Message, ContactPerson, Salary, CommissionRule,
-    PipelineStage, WORK_TYPES, DocumentChecklistItem, StageTaskTemplate,
+    Broker, ContactPerson, 
+    PipelineStage, DocumentChecklistItem, StageTaskTemplate,
     Document, BrokerContract, BrokerInvoice, ClosingDocument,
-    Position, EmployeePosition, Penalty, Child, UserProfile, GlobalSettings,
-    QuestionBlock, AnswerOption, QuizQuestion, QuizOption, QuizResult, ReferenceArticle,
-    DeclarationFieldSettings,
-    Declaration, DeclarationItem, DeclarationDocument,
 )
+
+# --- ИМПОРТЫ ИЗ CORE ---
+from core.models import UserProfile, GlobalSettings, Child, WORK_TYPES
+
+# --- ИМПОРТЫ ИЗ ДЕКЛАРАЦИЙ ---
+from declarations.models import (
+    Declaration, DeclarationItem, DeclarationDocument, DeclarationFieldSettings
+)
+
+# --- ИМПОРТЫ ИЗ HR ---
+from hr.models import Salary, CommissionRule, Position, EmployeePosition, Penalty
+
+# --- ИМПОРТЫ ИЗ QUIZZES ---
+from quizzes.models import QuestionBlock, AnswerOption, QuizQuestion, QuizOption, QuizResult
+
+# --- ИМПОРТЫ ИЗ REFERENCES ---
+from references.models import ReferenceArticle
+
+# --- ИМПОРТЫ ИЗ MESSAGING ---
+from messaging.models import Channel, Message
+
+# --- ИМПОРТЫ ФОРМ ---
 from .forms import (
     TaskForm, DocumentForm, CalculationForm,
-    DealForm, DealEditForm,
-    ContactForm, CompanyForm,
-    UserProfileForm, SalaryForm, BrokerContractForm, 
-    BrokerInvoiceForm, ClosingDocumentForm,
-    PositionForm, EmployeePositionForm, PenaltyForm, ChildForm, GlobalSettingsForm,
-    DeclarationFieldSettingsForm, DeclarationForm, DeclarationItemForm, DeclarationDocumentForm,
+    DealForm, DealEditForm, ContactForm, CompanyForm,
+    BrokerContractForm, BrokerInvoiceForm, ClosingDocumentForm,
 )
+from core.forms import UserProfileForm, GlobalSettingsForm, ChildForm
+from declarations.forms import (
+    DeclarationFieldSettingsForm, DeclarationForm, DeclarationItemForm, DeclarationDocumentForm
+)
+from hr.forms import SalaryForm, PositionForm, EmployeePositionForm, PenaltyForm
+
 from .calculator import CustomsCalculator
 from .services import get_company_by_inn
 from .documents import generate_contract_docx, generate_contract_pdf, generate_invoice_pdf
@@ -44,7 +65,6 @@ from .services_messaging import (
     send_telegram_message, send_email_message, send_wazzup_message,
 )
 from .utils import create_default_checklist, create_tasks_for_stage
-
 
 MONTH_NAMES = [
     '', 'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
@@ -55,6 +75,8 @@ MONTH_NAMES_GENITIVE = [
     '', 'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
     'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'
 ]
+
+# ... (весь остальной код вьюх остается без изменений, он будет использовать правильные модели)
 
 
 # ============================================================
