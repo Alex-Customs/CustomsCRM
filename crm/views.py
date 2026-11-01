@@ -335,42 +335,65 @@ def dashboard(request):
 
 
 # ============================================================
-#  СПИСОК И ВОРОНКА
+#  СПИСОК СДЕЛОК И ВОРОНКА (ОБЪЕДИНЕННЫЕ)
 # ============================================================
 @login_required
-def deal_list(request):
+def deals_view(request):
+    """Отображает сделки в виде списка или канбана в зависимости от параметра view."""
+    view_type = request.GET.get('view', 'list')  # по умолчанию — список
+    
+    # Базовый queryset с оптимизацией (select_related убирает N+1 запросы)
     if request.user.is_superuser:
-        deals = Deal.objects.select_related('stage_ref', 'company').all().order_by('-created_at')
+        deals_qs = Deal.objects.select_related('stage_ref', 'company', 'responsible').all()
     else:
-        deals = Deal.objects.select_related('stage_ref', 'company').filter(responsible=request.user).order_by('-created_at')
-    return render(request, 'crm/deal_list.html', {'deals': deals})
+        deals_qs = Deal.objects.select_related('stage_ref', 'company', 'responsible').filter(responsible=request.user)
+        
+    # Поиск и фильтры (общие для обоих видов)
+    search = request.GET.get('search', '').strip()
+    if search:
+        deals_qs = deals_qs.filter(
+            Q(index__icontains=search) | 
+            Q(title__icontains=search) | 
+            Q(company__name__icontains=search)
+        )
+        
+    responsible_id = request.GET.get('responsible')
+    if responsible_id:
+        deals_qs = deals_qs.filter(responsible_id=responsible_id)
 
+    if view_type == 'kanban':
+        # Логика для Канбана
+        stages_qs = PipelineStage.objects.filter(is_active=True).order_by('order')
+        deals_by_stage = {stage.id: [] for stage in stages_qs}
+        unassigned = []
 
-@login_required
-def kanban(request):
-    if request.user.is_superuser:
-        all_deals = Deal.objects.select_related('stage_ref', 'company').all()
+        for deal in deals_qs:
+            if deal.stage_ref_id and deal.stage_ref_id in deals_by_stage:
+                deals_by_stage[deal.stage_ref_id].append(deal)
+            else:
+                unassigned.append(deal)
+
+        board = [{'stage': s, 'deals': deals_by_stage.get(s.id, [])} for s in stages_qs]
+
+        return render(request, 'crm/deals.html', {
+            'view_type': 'kanban',
+            'stages': stages_qs,
+            'board': board,
+            'unassigned': unassigned,
+            'search_query': search,
+            'responsibles': User.objects.filter(is_active=True)
+        })
+    
     else:
-        all_deals = Deal.objects.select_related('stage_ref', 'company').filter(responsible=request.user)
-
-    stages_qs = PipelineStage.objects.filter(is_active=True).order_by('order')
-    deals_by_stage = {stage.id: [] for stage in stages_qs}
-    unassigned = []
-
-    for deal in all_deals:
-        if deal.stage_ref_id and deal.stage_ref_id in deals_by_stage:
-            deals_by_stage[deal.stage_ref_id].append(deal)
-        else:
-            unassigned.append(deal)
-
-    board = [{'stage': s, 'deals': deals_by_stage.get(s.id, [])} for s in stages_qs]
-
-    return render(request, 'crm/kanban.html', {
-        'stages': stages_qs,
-        'deals_by_stage': deals_by_stage,
-        'board': board,
-        'unassigned': unassigned,
-    })
+        # Логика для Списка
+        deals_qs = deals_qs.order_by('-created_at')
+        
+        return render(request, 'crm/deals.html', {
+            'view_type': 'list',
+            'deals': deals_qs,
+            'search_query': search,
+            'responsibles': User.objects.filter(is_active=True)
+        })
 
 
 @login_required

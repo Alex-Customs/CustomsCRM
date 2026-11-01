@@ -196,7 +196,7 @@
 {% endblock %}
 
 {% block content %}
-<a href="/kanban/" class="btn-back">← Назад к воронке</a>
+<a href="{% url 'deals' %}?view=kanban" class="btn-back">← Назад к воронке</a>
 
 <!-- Шапка сделки -->
 <div class="deal-header">

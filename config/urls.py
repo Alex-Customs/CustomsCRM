@@ -13,8 +13,8 @@ urlpatterns = [
 
     # Главные страницы
     path('', views.dashboard, name='dashboard'),
-    path('deals/', views.deal_list, name='deal_list'),
-    path('kanban/', views.kanban, name='kanban'),
+    path('deals/', views.deals_view, name='deals'),
+    path('api/deal/update-stage/', views.update_deal_stage, name='update_deal_stage'),
 
     # Сделки
     path('deal/create/', views.deal_create, name='deal_create'),

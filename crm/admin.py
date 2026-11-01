@@ -1,13 +1,16 @@
 from django.contrib import admin
 from django.contrib import messages
+from django.utils.html import format_html
 
 from .models import (
     Company, Broker, ContactPerson, Deal, Task, Document,
     CalculationHistory, DealHistory, PipelineStage,
     DocumentChecklistItem, StageTaskTemplate,
-    BrokerContract, BrokerInvoice, ClosingDocument,
+    BrokerContract, BrokerInvoice, ClosingDocument
 )
 from .services import get_company_by_inn
+from core.models import UserProfile, GlobalSettings, Child
+from hr.models import Salary, CommissionRule
 
 
 # ============================================================

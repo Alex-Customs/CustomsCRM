@@ -3,9 +3,12 @@ from django.contrib.auth.models import User
 
 from .models import (
     Task, Document, Deal, Company, ContactPerson, PipelineStage,
-    BrokerContract, Broker, BrokerInvoice, ClosingDocument,
+    BrokerContract, Broker, BrokerInvoice, ClosingDocument
 )
-from core.models import WORK_TYPES
+from core.models import UserProfile, GlobalSettings, Child, WORK_TYPES
+from hr.models import (
+    Salary, CommissionRule, Position, EmployeePosition, Penalty
+)
 
 class UserChoiceField(forms.ModelChoiceField):
     """Поле выбора пользователя, которое показывает ФИО вместо логина."""
@@ -59,6 +62,8 @@ class DealForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['work_type'].choices = [('', '— Выберите тип работы —')] + list(WORK_TYPES)
+        self.fields['company'].empty_label = "— Выберите компанию —"
+        self.fields['amount'].widget.attrs.pop('currency', None)
 
     def clean_amount(self):
         amount = self.cleaned_data.get('amount')
@@ -89,6 +94,7 @@ class DealEditForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields['work_type'].choices = [('', '— Выберите тип работы —')] + list(WORK_TYPES)
         self.fields['stage_ref'].queryset = PipelineStage.objects.filter(is_active=True).order_by('order')
+        self.fields['company'].empty_label = "— Выберите компанию —"
         self.fields['stage_ref'].empty_label = "— Выберите этап —"
         self.fields['stage_ref'].required = False
 
@@ -201,3 +207,43 @@ class ClosingDocumentForm(forms.ModelForm):
             'file': forms.FileInput(attrs={'class': 'form-input'}),
             'comment': forms.Textarea(attrs={'class': 'form-input', 'rows': 2}),
         }
+
+class SalaryForm(forms.ModelForm):
+    class Meta:
+        model = Salary
+        fields = ['accrued', 'paid', 'bonus', 'penalty', 'comment']
+        widgets = {
+            'accrued': forms.NumberInput(attrs={'class': 'form-input', 'step': '0.01'}),
+            'paid': forms.NumberInput(attrs={'class': 'form-input', 'step': '0.01'}),
+            'bonus': forms.NumberInput(attrs={'class': 'form-input', 'step': '0.01'}),
+            'penalty': forms.NumberInput(attrs={'class': 'form-input', 'step': '0.01'}),
+            'comment': forms.Textarea(attrs={'class': 'form-input', 'rows': 2}),
+        }
+
+# ВАЖНО: Формы ниже (Position, EmployeePosition и т.д.) относятся к модулю HR. 
+# Мы оставляем их здесь, чтобы не сломать импорты в views.py на данном этапе.
+# Позже, когда дойдем до шага выделения hr, мы перенесем их в hr/forms.py.
+
+class PositionForm(forms.ModelForm):
+    class Meta:
+        model = Position
+        fields = ['name', 'description', 'instruction_file']
+        widgets = {
+            'name': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Например: Декларант'}),
+            'description': forms.Textarea(attrs={'class': 'form-input', 'rows': 3}),
+            'instruction_file': forms.FileInput(attrs={'class': 'form-input'}),
+        }
+
+class EmployeePositionForm(forms.ModelForm):
+    class Meta:
+        model = EmployeePosition
+        fields = ['user', 'position', 'hired_date']
+        widgets = {
+            'user': forms.Select(attrs={'class': 'form-input'}),
+            'position': forms.Select(attrs={'class': 'form-input'}),
+            'hired_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+        }
+
+# ВНИМАНИЕ: UserProfileForm и GlobalSettingsForm перенесены в core/forms.py.
+# Если views.py выдает ошибку на них, мы добавим их импорт позже, 
+# либо вы можете импортировать их прямо в views.py из core.forms

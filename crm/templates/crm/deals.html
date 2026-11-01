@@ -1,0 +1,321 @@
+{% extends 'crm/base.html' %}
+{% load static %}
+
+{% block content %}
+<style>
+    /* --- СТИЛИ ДЛЯ ПЕРЕКЛЮЧАТЕЛЯ --- */
+    .view-toggle-container {
+        display: flex;
+        background: var(--bg-panel);
+        border-radius: 8px;
+        padding: 5px;
+        border: 1px solid var(--border-color);
+        width: fit-content;
+        margin-bottom: 20px;
+    }
+    .view-toggle-container a {
+        padding: 8px 20px;
+        text-decoration: none;
+        color: var(--text-muted);
+        font-weight: 500;
+        border-radius: 6px;
+        transition: all 0.2s;
+    }
+    .view-toggle-container a:hover {
+        color: var(--text-main);
+    }
+    .view-toggle-container a.active {
+        background: var(--accent);
+        color: white;
+    }
+
+    /* --- СТИЛИ ДЛЯ КАНБАНА --- */
+    .kanban-wrapper {
+        display: flex;
+        gap: 20px;
+        overflow-x: auto;
+        padding-bottom: 20px;
+        align-items: flex-start;
+        min-height: 60vh;
+    }
+    
+    .kanban-column {
+        flex: 0 0 320px; /* Фиксированная ширина 320px */
+        background: var(--bg-panel);
+        border-radius: 8px;
+        display: flex;
+        flex-direction: column;
+        border: 1px solid var(--border-color);
+        box-shadow: 0 2px 8px rgba(0,0,0,0.02);
+    }
+    
+    .kanban-column-header {
+        padding: 15px 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 3px solid var(--border-color); /* Цветная полоска */
+        border-radius: 8px 8px 0 0;
+        background: var(--bg-panel);
+    }
+
+    /* Автоматические цвета для первых 6 колонок */
+    .kanban-column:nth-child(1) .kanban-column-header { border-bottom-color: #64b5f6; }
+    .kanban-column:nth-child(2) .kanban-column-header { border-bottom-color: #ffb74d; }
+    .kanban-column:nth-child(3) .kanban-column-header { border-bottom-color: #ba68c8; }
+    .kanban-column:nth-child(4) .kanban-column-header { border-bottom-color: #e57373; }
+    .kanban-column:nth-child(5) .kanban-column-header { border-bottom-color: #4db6ac; }
+    .kanban-column:nth-child(6) .kanban-column-header { border-bottom-color: #90a4ae; }
+
+    .kanban-column-title {
+        font-weight: bold;
+        font-size: 15px;
+        color: var(--text-main);
+    }
+
+    .kanban-column-badge {
+        background: var(--bg-hover);
+        color: var(--text-muted);
+        padding: 2px 10px;
+        border-radius: 12px;
+        font-size: 12px;
+        font-weight: bold;
+    }
+    
+    .kanban-cards {
+        padding: 15px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-height: 150px;
+    }
+    
+    .kanban-card {
+        background: var(--bg-main);
+        border: 1px solid var(--border-color);
+        border-radius: 6px;
+        padding: 15px;
+        cursor: grab;
+        transition: transform 0.15s, box-shadow 0.15s;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    
+    .kanban-card:hover {
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        transform: translateY(-2px);
+    }
+    
+    .kanban-card.dragging {
+        opacity: 0.5;
+        cursor: grabbing;
+    }
+
+    .kanban-card-title {
+        display: block;
+        font-weight: bold;
+        color: var(--accent);
+        text-decoration: none;
+        font-size: 14px;
+        margin-bottom: 4px;
+    }
+
+    .kanban-card-company {
+        font-size: 13px;
+        color: var(--text-muted);
+        margin-bottom: 10px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .kanban-card-amount {
+        font-weight: bold;
+        font-size: 14px;
+        color: var(--text-main);
+    }
+
+    .kanban-empty {
+        text-align: center;
+        color: var(--text-muted);
+        font-size: 13px;
+        padding: 20px 0;
+    }
+</style>
+
+<div class="container-fluid py-4">
+    
+    <!-- Шапка -->
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px;">
+        <h1 class="h3" style="margin: 0; color: var(--text-main);">Сделки</h1>
+        <a href="{% url 'deal_create' %}" class="btn">
+            + Новая сделка
+        </a>
+    </div>
+
+    <!-- Панель управления -->
+    <div class="panel" style="margin-bottom: 20px; padding: 15px 20px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">
+            
+            <!-- Переключатель -->
+            <div class="view-toggle-container" style="margin-bottom: 0;">
+                <a href="?view=list{% if search_query %}&search={{ search_query }}{% endif %}" 
+                   class="{% if view_type == 'list' %}active{% endif %}">
+                    Список
+                </a>
+                <a href="?view=kanban{% if search_query %}&search={{ search_query }}{% endif %}" 
+                   class="{% if view_type == 'kanban' %}active{% endif %}">
+                    Канбан
+                </a>
+            </div>
+
+            <!-- Поиск -->
+            <form method="get" style="display: flex; gap: 10px; margin: 0;">
+                <input type="hidden" name="view" value="{{ view_type }}">
+                <input type="text" name="search" class="form-input" placeholder="Поиск по номеру, названию, компании..." value="{{ search_query }}" style="width: 300px; padding: 8px 15px;">
+                <button type="submit" class="btn btn-secondary">Найти</button>
+                {% if search_query %}
+                    <a href="?view={{ view_type }}" class="btn btn-secondary" style="text-decoration: none;">Сброс</a>
+                {% endif %}
+            </form>
+        </div>
+    </div>
+
+    <!-- СПИСОК -->
+    {% if view_type == 'list' %}
+        <div class="panel" style="padding: 0; overflow: hidden;">
+            <div style="overflow-x: auto;">
+                <table style="width: 100%; border-collapse: collapse; text-align: left;">
+                    <thead style="background: var(--bg-main); border-bottom: 1px solid var(--border-color);">
+                        <tr>
+                            <th style="padding: 15px; color: var(--text-muted); font-weight: 600;">Номер</th>
+                            <th style="padding: 15px; color: var(--text-muted); font-weight: 600;">Название</th>
+                            <th style="padding: 15px; color: var(--text-muted); font-weight: 600;">Компания</th>
+                            <th style="padding: 15px; color: var(--text-muted); font-weight: 600;">Этап</th>
+                            <th style="padding: 15px; color: var(--text-muted); font-weight: 600;">Сумма</th>
+                            <th style="padding: 15px; color: var(--text-muted); font-weight: 600;">Ответственный</th>
+                            <th style="padding: 15px; color: var(--text-muted); font-weight: 600;">Действия</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for deal in deals %}
+                        <tr style="border-bottom: 1px solid var(--border-color);">
+                            <td style="padding: 15px;"><a href="{% url 'deal_detail' deal.id %}" style="color: var(--accent); font-weight: bold; text-decoration: none;">{{ deal.index }}</a></td>
+                            <td style="padding: 15px; color: var(--text-main);">{{ deal.title }}</td>
+                            <td style="padding: 15px; color: var(--text-main);">{{ deal.company.name }}</td>
+                            <td style="padding: 15px;"><span style="background: var(--bg-hover); padding: 4px 10px; border-radius: 12px; font-size: 12px; color: var(--text-muted);">{{ deal.stage_ref.name|default:"—" }}</span></td>
+                            <td style="padding: 15px; color: var(--text-main); font-weight: bold;">{{ deal.amount }} ₽</td>
+                            <td style="padding: 15px; color: var(--text-main);">{{ deal.responsible.get_full_name|default:deal.responsible.username }}</td>
+                            <td style="padding: 15px;">
+                                <a href="{% url 'deal_edit' deal.id %}" class="btn btn-secondary" style="padding: 4px 10px; font-size: 12px; text-decoration: none;">Ред.</a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="7" style="padding: 30px; text-align: center; color: var(--text-muted);">Сделок пока нет</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    {% endif %}
+
+    <!-- КАНБАН -->
+    {% if view_type == 'kanban' %}
+        <div class="kanban-wrapper">
+            {% for col in board %}
+            <div class="kanban-column" data-stage-id="{{ col.stage.id }}">
+                
+                <div class="kanban-column-header">
+                    <span class="kanban-column-title">{{ col.stage.name }}</span>
+                    <span class="kanban-column-badge">{{ col.deals|length }}</span>
+                </div>
+
+                <div class="kanban-cards">
+                    {% for deal in col.deals %}
+                    <div class="kanban-card" draggable="true" data-deal-id="{{ deal.id }}">
+                        <a href="{% url 'deal_detail' deal.id %}" class="kanban-card-title">
+                            {{ deal.index }}
+                        </a>
+                        <div class="kanban-card-company" title="{{ deal.title }}">
+                            {{ deal.title }}
+                        </div>
+                        
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <span class="kanban-card-amount">{{ deal.amount }} ₽</span>
+                            <span style="font-size: 11px; color: var(--text-muted);">{{ deal.company.name|truncatechars:15 }}</span>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div class="kanban-empty">Пусто</div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Скрипт Drag-and-Drop -->
+        <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const cards = document.querySelectorAll('.kanban-card');
+            const columns = document.querySelectorAll('.kanban-column');
+
+            cards.forEach(card => {
+                card.addEventListener('dragstart', () => {
+                    card.classList.add('dragging');
+                });
+                card.addEventListener('dragend', () => {
+                    card.classList.remove('dragging');
+                });
+            });
+
+            columns.forEach(column => {
+                const cardContainer = column.querySelector('.kanban-cards');
+                
+                column.addEventListener('dragover', e => {
+                    e.preventDefault();
+                    const draggingCard = document.querySelector('.dragging');
+                    if (draggingCard) {
+                        cardContainer.appendChild(draggingCard);
+                    }
+                });
+
+                column.addEventListener('drop', e => {
+                    e.preventDefault();
+                    const draggingCard = document.querySelector('.dragging');
+                    if (!draggingCard) return;
+
+                    const dealId = draggingCard.dataset.dealId;
+                    const newStageId = column.dataset.stageId;
+
+                    fetch("{% url 'update_deal_stage' %}", {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': '{{ csrf_token }}'
+                        },
+                        body: JSON.stringify({
+                            deal_id: dealId,
+                            stage_id: newStageId
+                        })
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.status === 'error') {
+                            alert('Ошибка: ' + data.message);
+                            window.location.reload();
+                        } else {
+                            window.location.reload();
+                        }
+                    })
+                    .catch(error => {
+                        console.error('Ошибка:', error);
+                        window.location.reload();
+                    });
+                });
+            });
+        });
+        </script>
+    {% endif %}
+</div>
+{% endblock %}
