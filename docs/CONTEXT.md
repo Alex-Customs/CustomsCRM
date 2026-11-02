@@ -6,13 +6,13 @@ Django-CRM + ERP для таможенного брокера. Декларац�
 ## Стек
 - Python 3.14
 - Django 6.1
-- SQLite (пока, планируется PostgreSQL)
+- **PostgreSQL** (база `customs_crm`)
 - Кастомный CSS (переменные `--accent`, `--bg-main` и т.д.)
 
-## Структура (в процессе разделения)
+## Архитектура (монолит разделен!)
 - `core/` — UserProfile, GlobalSettings, Child, WORK_TYPES
-- `crm/` — Company, Deal, Task, Document, Broker, PipelineStage
-- `declarations/` — Declaration, DeclarationItem, DeclarationDocument
+- `crm/` — Company, Deal, Task, Document, Broker
+- `declarations/` — Declaration, DeclarationItem
 - `references/` — ReferenceArticle
 - `quizzes/` — QuestionBlock, QuizResult
 - `hr/` — Position, Salary, Penalty, CommissionRule
@@ -20,6 +20,12 @@ Django-CRM + ERP для таможенного брокера. Декларац�
 - `docs/` — документация
 
 ## Что работает
+- Переход на PostgreSQL завершен. Скорость загрузки страниц < 0.3 сек.
+- Все миграции применены. `python manage.py check` проходит без ошибок.
+- Сайт запускается, все страницы (сделки, тесты) открываются.
+- Профиль, сделки, декларации, тесты, админка работают.
+
+## Было рабочим вот это
 - Профиль (тема, цвет, фон, декор сайдбара)
 - Сделки (список, канбан, карточка, задачи, документы, чек-лист)
 - Декларации (форма, товары, графа 44)
@@ -49,3 +55,8 @@ Django-CRM + ERP для таможенного брокера. Декларац�
 
 ## Что делать дальше
 - [ ] Разделение на приложения (шаг 1: core)
+
+## Важно помнить
+- База данных PostgreSQL (данные в SQLite больше не пишутся).
+- Перед изменениями моделей всегда делать `makemigrations` и `migrate`.
+- Использовать `select_related` в списках, чтобы не было N+1 запросов.

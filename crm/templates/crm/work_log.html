@@ -218,6 +218,16 @@
                 <option value="unpaid" {% if request.GET.status == 'unpaid' %}selected{% endif %}>Ожидает оплаты</option>
             </select>
         </div>
+
+        <div class="filter-group">
+            <label>Статус сделки</label>
+            <select name="closing_status" class="filter-input">
+                <option value="">Все статусы</option>
+                <option value="open" {% if request.GET.closing_status == 'open' %}selected{% endif %}>В работе</option>
+                <option value="won" {% if request.GET.closing_status == 'won' %}selected{% endif %}>Успешно</option>
+                <option value="lost" {% if request.GET.closing_status == 'lost' %}selected{% endif %}>Провалена</option>
+            </select>
+        </div>
         
         <div class="filter-actions">
             <button type="submit" class="btn-filter">Применить</button>
@@ -237,6 +247,7 @@
                     <th>Тип работы</th>
                     <th>Сумма</th>
                     <th>Оплата</th>
+                    <th>Статус</th> <!-- ДОБАВИЛИ -->
                     <th>Счёт №</th>
                     <th>Ответственный</th>
                 </tr>
@@ -256,11 +267,21 @@
                             <span class="status-unpaid">Не оплачено</span>
                         {% endif %}
                     </td>
+                    <td>
+                        <!-- ВЫВОД СТАТУСА -->
+                        {% if deal.closing_status == 'won' %}
+                            <span class="status-paid" style="background: #E8F5E9; color: #2E7D32;">Успешно</span>
+                        {% elif deal.closing_status == 'lost' %}
+                            <span class="status-unpaid" style="background: #FFEBEE; color: #C62828;">Провалена</span>
+                        {% else %}
+                            <span class="status-paid" style="background: #E3F2FD; color: #1565C0;">В работе</span>
+                        {% endif %}
+                    </td>
                     <td>{{ deal.invoice_number|default:"—" }}</td>
                     <td><span class="user-badge">{{ deal.responsible.get_full_name|default:deal.responsible.username }}</span></td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 30px;">Сделок пока нет.</td></tr>
+                <tr><td colspan="9" style="text-align: center; color: var(--text-muted); padding: 30px;">Сделок пока нет.</td></tr>
                 {% endfor %}
             </tbody>
         </table>

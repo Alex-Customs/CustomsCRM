@@ -22,6 +22,7 @@ urlpatterns = [
     path('deal/<int:deal_id>/contract/', views.contract_generate, name='contract_generate'),
     path('deal/<int:deal_id>/', views.deal_detail, name='deal_detail'),
     path('api/toggle-checklist/', views.toggle_checklist_item, name='toggle_checklist_item'),
+    path('deal/<int:deal_id>/close/', views.deal_close, name='deal_close'),
 
     # Компании
     path('company/create/', views.company_create, name='company_create'),
@@ -70,6 +71,8 @@ urlpatterns = [
 
     # Воронки / этапы
     path('stages/', views.stage_list, name='stage_list'),
+    path('deal/<int:deal_id>/update-dt/', views.deal_update_dt, name='deal_update_dt'),
+    path('api/advance-stage/', views.api_advance_stage, name='api_advance_stage'),
 
     # Авторизация
     path('login/', auth_views.LoginView.as_view(template_name='crm/login.html'), name='login'),
@@ -131,6 +134,9 @@ urlpatterns = [
     path('declarations/<int:declaration_id>/documents/add/', views.declaration_documents, name='declaration_document_add'),
     path('declarations/<int:declaration_id>/documents/<int:doc_id>/edit/', views.declaration_document_edit, name='declaration_document_edit'),
     path('declarations/<int:declaration_id>/documents/<int:doc_id>/delete/', views.declaration_document_delete, name='declaration_document_delete'),
+
+    # Добавление КТС, если ДТ выпустили в 12 статусе
+    path('deal/<int:deal_id>/kts-check/', views.deal_kts_check, name='deal_kts_check'),
 ]
 
 if settings.DEBUG:

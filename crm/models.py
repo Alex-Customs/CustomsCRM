@@ -120,6 +120,18 @@ class Deal(models.Model):
     created_at = models.DateTimeField("Дата создания", auto_now_add=True)
     dt_number = models.CharField("Номер ДТ", max_length=50, blank=True, null=True)
 
+    # --- ПОЛЯ ДЛЯ ЗАКРЫТИЯ, УСПЕШНОГО И НЕУСПЕШНОГО ---
+    CLOSING_STATUS_CHOICES = (
+        ('open', 'В работе'),
+        ('won', 'Успешно реализована'),
+        ('lost', 'Провалена'),
+    )
+    closing_status = models.CharField("Статус закрытия", max_length=10, choices=CLOSING_STATUS_CHOICES, default='open')
+    closing_reason = models.TextField("Причина отказа / Комментарий", blank=True, null=True)
+    # -------------------------------
+
+    is_paid = models.BooleanField("Оплачено", default=False)
+
     is_paid = models.BooleanField("Оплачено", default=False)
     invoice_number = models.CharField("Номер счёта", max_length=50, blank=True, null=True)
     payment_date = models.DateField("Дата оплаты", blank=True, null=True)
@@ -148,11 +160,31 @@ class Task(models.Model):
     description = models.CharField("Что сделать", max_length=255)
     due_date = models.DateTimeField("Дедлайн")
     is_completed = models.BooleanField("Выполнено", default=False)
-    assigned_to = models.ForeignKey(User, on_delete=models.CASCADE, verbose_name="Исполнитель")
+
+    # Типы задач
+    TASK_TYPES = (
+        ('call', 'Звонок'),
+        ('meeting', 'Встреча'),
+        ('email', 'Письмо'),
+        ('doc', 'Документ'),
+        ('other', 'Другое'),
+    )
+    task_type = models.CharField("Тип задачи", max_length=20, choices=TASK_TYPES, default='other')
+    result = models.TextField("Результат / Комментарий", blank=True, null=True)
+    
+    # Кто выполняет и кто поставил (только по одному разу!)
+    assigned_to = models.ForeignKey(User, on_delete=models.CASCADE, related_name='tasks_assigned', verbose_name="Исполнитель")
+    assigned_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='tasks_created', verbose_name="Постановщик")
+    
+    created_at = models.DateTimeField("Дата создания", auto_now_add=True)
 
     class Meta:
         verbose_name = "Задача"
         verbose_name_plural = "Задачи"
+        ordering = ['-due_date']
+
+    def __str__(self):
+        return f"{self.get_task_type_display()}: {self.description[:30]}"
 
 
 def upload_to(instance, filename):

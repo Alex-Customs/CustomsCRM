@@ -16,13 +16,25 @@ class UserChoiceField(forms.ModelChoiceField):
         return obj.get_full_name() or obj.username
 
 class TaskForm(forms.ModelForm):
+    assigned_to = UserChoiceField(
+        queryset=User.objects.filter(is_active=True),
+        label="Исполнитель",
+        widget=forms.Select(attrs={'class': 'form-input'})
+    )
+
     class Meta:
         model = Task
-        fields = ['description', 'due_date']
+        fields = ['description', 'due_date', 'task_type', 'assigned_to']
         widgets = {
             'description': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Что нужно сделать?'}),
             'due_date': forms.DateTimeInput(attrs={'class': 'form-input', 'type': 'datetime-local'}),
+            'task_type': forms.Select(attrs={'class': 'form-input'}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if 'assigned_to' in self.fields:
+            self.fields['assigned_to'].empty_label = "— Выберите сотрудника —"
 
 class DocumentForm(forms.ModelForm):
     class Meta:
@@ -247,3 +259,12 @@ class EmployeePositionForm(forms.ModelForm):
 # ВНИМАНИЕ: UserProfileForm и GlobalSettingsForm перенесены в core/forms.py.
 # Если views.py выдает ошибку на них, мы добавим их импорт позже, 
 # либо вы можете импортировать их прямо в views.py из core.forms
+
+class CloseDealForm(forms.ModelForm):
+    class Meta:
+        model = Deal
+        fields = ['closing_status', 'closing_reason']
+        widgets = {
+            'closing_status': forms.Select(attrs={'class': 'form-input'}),
+            'closing_reason': forms.Textarea(attrs={'class': 'form-input', 'rows': 3, 'placeholder': 'Укажите причину (например: клиент выбрал другого брокера, дорого, передумал)'}),
+        }

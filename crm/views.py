@@ -51,6 +51,7 @@ from .forms import (
     TaskForm, DocumentForm, CalculationForm,
     DealForm, DealEditForm, ContactForm, CompanyForm,
     BrokerContractForm, BrokerInvoiceForm, ClosingDocumentForm,
+    CloseDealForm
 )
 from core.forms import UserProfileForm, GlobalSettingsForm, ChildForm
 from declarations.forms import (
@@ -455,7 +456,7 @@ def deal_detail(request, deal_id):
             if task_form.is_valid():
                 task = task_form.save(commit=False)
                 task.deal = deal
-                task.assigned_to = request.user
+                task.assigned_by = request.user
                 task.save()
                 return redirect('deal_detail', deal_id=deal.id)
 
@@ -497,6 +498,16 @@ def deal_detail(request, deal_id):
                     total_payments=calc_result['total_payments'],
                 )
 
+    # Считаем прогресс по чек-листу документов
+    checklist_items = deal.checklist.all()
+    total_checklist = checklist_items.count()
+    received_checklist = checklist_items.filter(is_received=True).count()
+    
+    if total_checklist > 0:
+        progress_percent = int((received_checklist / total_checklist) * 100)
+    else:
+        progress_percent = 0
+
     return render(request, 'crm/deal_detail.html', {
         'deal': deal,
         'tasks': deal.tasks.all().order_by('is_completed', 'due_date'),
@@ -508,7 +519,10 @@ def deal_detail(request, deal_id):
         'calc_history': deal.calculations.all().order_by('-created_at'),
         'contact_form': contact_form,
         'contacts': deal.company.contacts.all(),
-        'checklist': deal.checklist.all(),
+        'checklist': checklist_items,
+        'total_checklist': total_checklist,
+        'received_checklist': received_checklist,
+        'progress_percent': progress_percent,
     })
 
 
@@ -570,6 +584,17 @@ def deal_edit(request, deal_id):
                     closed_stage = PipelineStage.objects.get(name="Закрыта")
                     updated_deal.stage_ref = closed_stage
                     updated_deal.save(update_fields=['stage_ref'])
+                    
+                    # --- ДОБАВЛЯЕМ ЗАПИСЬ В ЖУРНАЛ РАБОТ ---
+                    DealHistory.objects.create(
+                        deal=updated_deal,
+                        user=request.user,
+                        field_name="Статус",
+                        old_value="В работе",
+                        new_value=f"Закрыта (ДТ №{updated_deal.dt_number})",
+                    )
+                    # ---------------------------------------
+
                     flash_messages.info(request, 'Сделка автоматически переведена в статус «Закрыта», так как указан номер ДТ.')
                 except PipelineStage.DoesNotExist:
                     pass
@@ -626,6 +651,8 @@ def toggle_task(request):
         return JsonResponse({'status': 'error', 'message': 'Некорректный JSON'}, status=400)
 
     task_id = data.get('task_id')
+    task_result = data.get('result', '') # Получаем результат из JS
+
     if not task_id:
         return JsonResponse({'status': 'error', 'message': 'task_id обязателен'}, status=400)
 
@@ -634,11 +661,16 @@ def toggle_task(request):
     except Task.DoesNotExist:
         return JsonResponse({'status': 'error', 'message': 'Задача не найдена'}, status=404)
 
-    if not request.user.is_superuser and task.deal.responsible != request.user:
+    if not request.user.is_superuser and task.deal.responsible != request.user and task.assigned_to != request.user:
         return JsonResponse({'status': 'error', 'message': 'Нет прав'}, status=403)
 
     task.is_completed = not task.is_completed
-    task.save(update_fields=['is_completed'])
+    if task.is_completed and task_result:
+        task.result = task_result
+    elif not task.is_completed:
+        task.result = None # Если снимаем галочку, очищаем результат
+        
+    task.save(update_fields=['is_completed', 'result'])
     return JsonResponse({'status': 'success', 'is_completed': task.is_completed})
 
 
@@ -846,6 +878,10 @@ def work_log(request):
 
         total_sum = deals_qs.aggregate(Sum('amount'))['amount__sum'] or 0
         paid_sum = deals_qs.filter(is_paid=True).aggregate(Sum('amount'))['amount__sum'] or 0
+
+        closing_status = request.GET.get('closing_status')
+        if closing_status:
+            deals_qs = deals_qs.filter(closing_status=closing_status)
 
         return render(request, 'crm/work_log.html', {
             'active_tab': 'summary',
@@ -1441,6 +1477,29 @@ def my_salary(request):
             'has_data': bool(s),
         })
 
+    for m in range(1, 13):
+        s = by_month.get(m)
+        # Считаем сумму штрафов за этот месяц
+        penalties_sum = Penalty.objects.filter(
+            user=request.user, date__year=year, date__month=m
+        ).aggregate(Sum('amount'))['amount__sum'] or 0
+
+        # Считаем итог "К доплате" с учетом штрафов
+        if s:
+            to_pay_val = (s.accrued or 0) + (s.bonus or 0) - penalties_sum - (s.paid or 0)
+        else:
+            to_pay_val = 0 - penalties_sum  # Если зарплаты нет, но есть штраф — уходим в минус
+
+        months_data.append({
+            'month': m, 'name': MONTH_NAMES[m],
+            'accrued': s.accrued if s else 0,
+            'bonus': s.bonus if s else 0,
+            'penalty': penalties_sum,  # <--- выводим реальную сумму штрафов
+            'paid': s.paid if s else 0,
+            'to_pay': to_pay_val,      # <--- выводим правильный минус
+            'has_data': bool(s),
+        })
+
     total_accrued = sum(x['accrued'] for x in months_data)
     total_paid = sum(x['paid'] for x in months_data)
 
@@ -1470,8 +1529,20 @@ def payroll(request):
         penalties_sum = Penalty.objects.filter(
             user=u, date__year=year, date__month=month
         ).aggregate(Sum('amount'))['amount__sum'] or 0
+        
+        # Считаем "К доплате" с учетом штрафов
+        if s:
+            total_to_pay = (s.accrued or 0) + (s.bonus or 0) - penalties_sum - (s.paid or 0)
+        else:
+            total_to_pay = 0
 
-        rows.append({'user': u, 'salary': s, 'earned': earned, 'penalties_sum': penalties_sum})
+        rows.append({
+            'user': u, 
+            'salary': s, 
+            'earned': earned, 
+            'penalties_sum': penalties_sum,
+            'total_to_pay': total_to_pay, # <--- передаем в шаблон
+        })
 
     return render(request, 'crm/payroll.html', {
         'rows': rows, 'year': year, 'month': month,
@@ -2313,3 +2384,218 @@ def api_company_details(request, company_id):
         'authorized_person': company.authorized_person,
         'authorized_position': company.authorized_position,
     })
+
+# ============================================================
+#  ЛОГИКА НАЗНАЧЕНИЯ КТС, ЕСЛИ ДТ ВЫПУСК 12
+# ============================================================
+
+@login_required
+def deal_kts_check(request, deal_id):
+    """Проверка необходимости КТС и создание новой сделки/задачи."""
+    deal = get_object_or_404(Deal, id=deal_id)
+    
+    if request.method != 'POST':
+        return redirect('deal_detail', deal_id=deal.id)
+
+    if not request.user.is_superuser and deal.responsible != request.user:
+        flash_messages.error(request, 'Нет прав для этого действия.')
+        return redirect('deal_detail', deal_id=deal.id)
+
+    settings_obj, _ = GlobalSettings.objects.get_or_create(id=1)
+    kts_limit = float(settings_obj.kts_limit or 0)
+    deal_amount = float(deal.amount or 0)
+
+    if deal_amount > kts_limit:
+        # 1. Проверяем, не создана ли уже сделка по КТС для этой сделки
+        existing_kts = Deal.objects.filter(
+            company=deal.company, 
+            work_type='KTS', 
+            title__icontains=deal.index
+        ).exists()
+        
+        if existing_kts:
+            flash_messages.warning(request, 'Сделка по КТС для этого клиента уже существует.')
+            return redirect('deal_detail', deal_id=deal.id)
+
+        # 2. Создаем новую сделку по КТС
+        first_stage = PipelineStage.objects.filter(is_active=True, work_type='KTS').order_by('order').first()
+        new_deal = Deal.objects.create(
+            title=f"КТС по сделке {deal.index}",
+            company=deal.company,
+            work_type='KTS',
+            amount=deal_amount,
+            responsible=deal.responsible,
+            stage_ref=first_stage,
+        )
+        
+        # 3. Ставим задачу в новую сделку
+        Task.objects.create(
+            deal=new_deal,
+            description=f"Сделать КТС (Сумма сделки: {deal_amount} ₽)",
+            due_date=timezone.now() + datetime.timedelta(days=3),
+            assigned_to=deal.responsible,
+            assigned_by=request.user,
+        )
+        
+        # 4. Ставим задачу в текущую сделку (для контроля)
+        Task.objects.create(
+            deal=deal,
+            description=f"Проконтролировать создание КТС (Новая сделка: {new_deal.index})",
+            due_date=timezone.now() + datetime.timedelta(days=1),
+            assigned_to=deal.responsible,
+            assigned_by=request.user,
+        )
+
+        flash_messages.success(request, f'Сумма {deal_amount} ₽ превышает лимит КТС ({kts_limit} ₽). Создана новая сделка {new_deal.index} и задачи.')
+        return redirect('deal_detail', deal_id=new_deal.id) # Перекидываем сразу в новую сделку
+    else:
+        flash_messages.info(request, f'Сумма сделки {deal_amount} ₽ не превышает лимит КТС ({kts_limit} ₽). КТС не требуется.')
+        return redirect('deal_detail', deal_id=deal.id)
+
+# ============================================================
+#  КНОПКА СОХРАНИТЬ В КАРТОЧКУ СДЕЛКИ, КОГДА МЕНЯЕШЬ НОМЕР ДТ
+# ============================================================
+
+
+@login_required
+def deal_update_dt(request, deal_id):
+    deal = get_object_or_404(Deal, id=deal_id)
+    if request.method == 'POST':
+        dt_number = request.POST.get('dt_number', '').strip()
+        if dt_number:
+            deal.dt_number = dt_number
+            # Ищем этап "Закрыта" (или "Успешно реализовано")
+            try:
+                closed_stage = PipelineStage.objects.get(name__icontains="Закрыт")
+                deal.stage_ref = closed_stage
+                flash_messages.success(request, f'Номер ДТ сохранен. Сделка переведена в этап «{closed_stage.name}».')
+            except PipelineStage.DoesNotExist:
+                flash_messages.warning(request, 'Номер ДТ сохранен, но этап «Закрыта» не найден в базе.')
+            
+            deal.save()
+            
+            # Добавляем запись в историю
+            DealHistory.objects.create(
+                deal=deal, user=request.user,
+                field_name="Номер ДТ", old_value="—", new_value=dt_number,
+            )
+        return redirect('deal_detail', deal_id=deal.id)
+    return redirect('deal_detail', deal_id=deal.id)
+
+# ============================================================
+#  КНОПКА СОХРАНИТЬ В КАРТОЧКУ СДЕЛКИ, КОГДА МЕНЯЕШЬ НОМЕР ДТ
+# ============================================================
+
+@login_required
+def deal_close(request, deal_id):
+    deal = get_object_or_404(Deal, id=deal_id)
+    if not request.user.is_superuser and deal.responsible != request.user:
+        return redirect('dashboard')
+
+    # Проверяем активные задачи
+    active_tasks = deal.tasks.filter(is_completed=False)
+
+    if request.method == 'POST':
+        # Проверяем, не хочет ли пользователь принудительно закрыть задачи
+        cancel_tasks = request.POST.get('cancel_tasks') == 'on'
+        
+        if active_tasks.exists() and not cancel_tasks:
+            flash_messages.warning(request, 'У сделки есть незакрытые задачи. Поставьте галочку «Отменить задачи», чтобы закрыть сделку.')
+            return redirect('deal_close', deal_id=deal.id)
+
+        form = CloseDealForm(request.POST, instance=deal)
+        if form.is_valid():
+            closed_deal = form.save()
+            
+            # Если стоит галочка, отменяем все активные задачи
+            if cancel_tasks and active_tasks.exists():
+                active_tasks.update(is_completed=True, result="Отменена при закрытии сделки")
+                flash_messages.info(request, f'Отменено задач: {active_tasks.count()}')
+            
+            # Автоматически ставим этап "Закрыта" или "Успешно реализовано"
+            try:
+                closed_stage = PipelineStage.objects.filter(name__icontains="Закрыт").first()
+                if not closed_stage:
+                    closed_stage = PipelineStage.objects.filter(name__icontains="Реализован").first()
+                
+                if closed_stage:
+                    closed_deal.stage_ref = closed_stage
+                    closed_deal.save(update_fields=['stage_ref'])
+            except Exception:
+                pass
+
+            # Записываем в историю
+            DealHistory.objects.create(
+                deal=closed_deal, user=request.user,
+                field_name="Статус", old_value="В работе", new_value=closed_deal.get_closing_status_display(),
+            )
+
+            if closed_deal.closing_reason:
+                DealHistory.objects.create(
+                    deal=closed_deal, user=request.user,
+                    field_name="Причина", old_value="—", new_value=closed_deal.closing_reason,
+                )
+
+            flash_messages.success(request, 'Сделка закрыта.')
+            return redirect('deal_detail', deal_id=deal.id)
+    else:
+        form = CloseDealForm(instance=deal)
+
+    return render(request, 'crm/deal_close.html', {
+        'deal': deal,
+        'form': form,
+        'active_tasks': active_tasks,
+    })
+
+# ============================================================
+#  ПЕРЕДВИГАТЕЛЬ ПО ВОРОНКЕ
+# ============================================================
+
+@login_required
+def api_advance_stage(request):
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error'}, status=405)
+    try:
+        data = json.loads(request.body)
+        deal_id = data.get('deal_id')
+    except (json.JSONDecodeError, TypeError):
+        return JsonResponse({'status': 'error'}, status=400)
+
+    deal = get_object_or_404(Deal, id=deal_id)
+    
+    total = deal.checklist.count()
+    received = deal.checklist.filter(is_received=True).count()
+    
+    if total > 0 and total == received:
+        current_stage = deal.stage_ref
+        if current_stage:
+            # Ищем следующий этап строго по порядку и типу работы
+            next_stage = PipelineStage.objects.filter(
+                is_active=True, 
+                order__gt=current_stage.order,
+                work_type=deal.work_type
+            ).order_by('order').first()
+            
+            if next_stage:
+                deal.stage_ref = next_stage
+                deal.save(update_fields=['stage_ref'])
+                
+                DealHistory.objects.create(
+                    deal=deal, user=request.user,
+                    field_name="Этап",
+                    old_value=current_stage.name,
+                    new_value=next_stage.name,
+                )
+                return JsonResponse({
+                    'status': 'success', 
+                    'message': f'Сделка переведена на этап: {next_stage.name}'
+                })
+            else:
+                return JsonResponse({
+                    'status': 'error', 
+                    'message': f'Следующий этап не найден. Текущий: {current_stage.name} (order: {current_stage.order}, type: {deal.work_type})'
+                })
+        else:
+            return JsonResponse({'status': 'error', 'message': 'У сделки нет текущего этапа'})
+    
+    return JsonResponse({'status': 'ignored', 'message': 'Не все документы собраны'})

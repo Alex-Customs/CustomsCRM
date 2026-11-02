@@ -38,6 +38,13 @@ class UserProfileForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        
+        # Переводим выпадающие списки на русский
+        if 'theme' in self.fields:
+            self.fields['theme'].empty_label = "— Выберите тему —"
+        if 'declaration_layout_preset' in self.fields:
+            self.fields['declaration_layout_preset'].empty_label = "— Выберите раскладку —"
+
         if self.instance and self.instance.user:
             self.fields['first_name'].initial = self.instance.user.first_name
             self.fields['last_name'].initial = self.instance.user.last_name

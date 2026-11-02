@@ -80,7 +80,7 @@
         <div class="month-row"><span>Выплачено</span><span class="val">{{ m.paid|floatformat:2 }} ₽</span></div>
         <div class="month-total">
             <span>К доплате</span>
-            <span style="color: {% if m.to_pay > 0 %}var(--danger){% else %}var(--accent){% endif %};">
+            <span style="color: {% if m.to_pay < 0 %}var(--danger){% elif m.to_pay > 0 %}var(--accent){% else %}var(--text-muted){% endif %};">
                 {{ m.to_pay|floatformat:2 }} ₽
             </span>
         </div>

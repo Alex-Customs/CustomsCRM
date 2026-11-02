@@ -1,0 +1,47 @@
+{% extends 'crm/base.html' %}
+{% block content %}
+<div class="panel" style="max-width: 600px; margin: 0 auto;">
+    <h2>Закрытие сделки {{ deal.index }}</h2>
+    <p>{{ deal.title }}</p>
+    
+    {% if active_tasks %}
+        <div style="background: #fff3cd; color: #856404; padding: 15px; border-radius: 6px; margin-bottom: 20px; border: 1px solid #ffeeba;">
+            <b>Внимание!</b> У сделки есть <b>{{ active_tasks.count }}</b> незакрытых задач.
+            <ul style="margin: 10px 0 0 20px; font-size: 13px;">
+                {% for task in active_tasks|slice:":5" %}
+                    <li>{{ task.description }} (до {{ task.due_date|date:"d.m.Y" }})</li>
+                {% endfor %}
+                {% if active_tasks.count > 5 %}
+                    <li>... и еще {{ active_tasks.count|add:"-5" }}</li>
+                {% endif %}
+            </ul>
+        </div>
+    {% endif %}
+
+    <form method="POST">
+        {% csrf_token %}
+        <div class="form-group">
+            <label>Результат:</label>
+            {{ form.closing_status }}
+        </div>
+        <div class="form-group" style="margin-top: 15px;">
+            <label>Причина / Комментарий:</label>
+            {{ form.closing_reason }}
+        </div>
+        
+        {% if active_tasks %}
+        <div class="form-group" style="margin-top: 15px; display: flex; align-items: center; gap: 10px;">
+            <input type="checkbox" name="cancel_tasks" id="cancel_tasks" style="width: 20px; height: 20px; cursor: pointer;">
+            <label for="cancel_tasks" style="cursor: pointer; margin: 0; font-weight: bold; color: var(--danger);">
+                Отменить все незакрытые задачи при закрытии
+            </label>
+        </div>
+        {% endif %}
+
+        <div style="margin-top: 20px; display: flex; gap: 10px;">
+            <button type="submit" class="btn btn-danger">Закрыть сделку</button>
+            <a href="{% url 'deal_detail' deal.id %}" class="btn btn-secondary">Отмена</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

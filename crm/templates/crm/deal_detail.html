@@ -217,6 +217,7 @@
         <div class="header-actions-row">
             <a href="{% url 'contract_generate' deal.id %}" class="btn-action btn-contract" title="Создать договор">📄 Договор</a>
             <a href="{% url 'deal_edit' deal.id %}" class="btn-action btn-edit-deal" title="Редактировать сделку">✏️ Редактировать</a>
+            <a href="{% url 'deal_close' deal.id %}" class="btn-action btn-delete" style="background: #f44336;">🔒 Закрыть сделку</a>
             <a href="{% url 'print_choose' deal.id %}" class="btn-action" style="background: linear-gradient(135deg, #FF9800, #F57C00);">🖨️ Печать</a>
         </div>
 
@@ -242,6 +243,14 @@
                     📋 Создать декларацию
                 </a>
             {% endif %}
+            {% if deal.work_type == 'KTS' %}
+                <form method="POST" action="{% url 'deal_kts_check' deal.id %}" style="display: inline;">
+                    {% csrf_token %}
+                    <button type="submit" class="btn" style="background: #ff9800; color: #fff;">
+                        ⚖️ Проверить КТС
+                    </button>
+                </form>
+            {% endif %}
             <a href="{% url 'reference_list' %}" class="btn-action" style="background: #9c27b0;">📚 Справочник</a>
         </div>
     </div>
@@ -256,15 +265,24 @@
 
             <div class="task-list">
                 {% for task in tasks %}
-                    <div class="task-item {% if task.is_completed %}completed{% endif %}">
+                    <div class="task-item {% if task.is_completed %}completed{% endif %}" style="display: flex; gap: 10px; padding: 10px; border-bottom: 1px solid var(--border-color);">
                         <input type="checkbox"
-                               class="task-checkbox"
-                               data-id="{{ task.id }}"
-                               aria-label="Отметить задачу «{{ task.description }}»"
-                               {% if task.is_completed %}checked{% endif %}>
-                        <div class="task-text">
-                            <div>{{ task.description }}</div>
-                            <div class="task-date">До: {{ task.due_date|date:"d.m.Y H:i" }}</div>
+                            class="task-checkbox"
+                            data-id="{{ task.id }}"
+                            aria-label="Отметить задачу «{{ task.description }}»"
+                            {% if task.is_completed %}checked{% endif %}>
+                        <div class="task-text" style="flex: 1;">
+                            <div style="{% if task.is_completed %}text-decoration: line-through; color: var(--text-muted);{% endif %}">
+                                <!-- Иконка типа задачи -->
+                                {% if task.task_type == 'call' %}📞{% elif task.task_type == 'meeting' %}🤝{% elif task.task_type == 'email' %}✉️{% elif task.task_type == 'doc' %}📄{% else %}📌{% endif %}
+                                {{ task.description }}
+                            </div>
+                            {% if task.result %}
+                                <div style="font-size: 12px; color: var(--accent); margin-top: 4px;">Результат: {{ task.result }}</div>
+                            {% endif %}
+                            <div class="task-date" style="font-size: 12px; color: var(--text-muted);">
+                                До: {{ task.due_date|date:"d.m.Y H:i" }} | Исполнитель: {{ task.assigned_to.get_full_name|default:task.assigned_to.username }}
+                            </div>
                         </div>
                     </div>
                 {% empty %}
@@ -274,19 +292,31 @@
 
             <hr class="hr-divider">
 
-            <form method="POST" class="add-task-form">
+            <form method="POST" class="add-task-form" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start;">
                 <input type="hidden" name="add_task" value="1">
                 {% csrf_token %}
-                <div class="form-group">{{ form.description }}</div>
-                <div class="form-group">
-                    <input type="text" 
-                           name="due_date" 
-                           id="id_due_date" 
-                           class="form-input" 
-                           placeholder="Выберите дату и время" 
-                           required>
+                
+                <!-- Тип задачи -->
+                <div class="form-group" style="flex: 0 0 140px;">
+                    {{ form.task_type }}
                 </div>
-                <button type="submit">+ Добавить</button>
+
+                <!-- Описание -->
+                <div class="form-group" style="flex: 1;">
+                    {{ form.description }}
+                </div>
+
+                <!-- Исполнитель -->
+                <div class="form-group" style="flex: 0 0 180px;">
+                    {{ form.assigned_to }}
+                </div>
+
+                <!-- Дата и время -->
+                <div class="form-group" style="flex: 0 0 180px;">
+                    {{ form.due_date }}
+                </div>
+
+                <button type="submit" style="height: 42px;">+ Добавить</button>
             </form>
         </div>
 
@@ -323,15 +353,22 @@
         <!-- Чек-лист документов -->
         <div class="panel">
             <h3>📋 Пакет документов</h3>
-            <div style="display: flex; justify-content: space-between; font-size: 13px; color: var(--text-muted); margin-bottom: 10px;">
-                <span>Собрано: {{ checklist|length }} шт.</span>
-                <span>
-                    {% if checklist %}
-                        {% widthratio checklist|length 100 100 %}% 
-                    {% else %}0%{% endif %}
-                </span>
-            </div>
             
+                <div style="display: flex; justify-content: space-between; font-size: 13px; color: var(--text-muted); margin-bottom: 10px;">
+                    <!-- Добавили id="checklist-count" -->
+                    <span id="checklist-count">Собрано: {{ received_checklist }} из {{ total_checklist }} шт.</span>
+                    <!-- Добавили id="checklist-percent" -->
+                    <span id="checklist-percent" style="font-weight: bold; color: {% if progress_percent == 100 %}var(--accent){% else %}var(--warning){% endif %};">
+                        {{ progress_percent }}%
+                    </span>
+                </div>
+                
+                <!-- Шкала прогресса -->
+                <div style="width: 100%; height: 8px; background: var(--bg-hover); border-radius: 4px; overflow: hidden; margin-bottom: 15px;">
+                    <!-- Добавили id="checklist-bar" -->
+                    <div id="checklist-bar" style="height: 100%; width: {{ progress_percent }}%; background: {% if progress_percent == 100 %}var(--accent){% else %}var(--warning){% endif %}; transition: width 0.3s ease;"></div>
+                </div>
+
             <div class="checklist-container">
                 {% for item in checklist %}
                 <div class="checklist-item {% if item.is_received %}received{% endif %}" style="display: flex; align-items: flex-start; margin-bottom: 8px; background: var(--bg-main); padding: 10px; border-radius: 6px;">
@@ -435,13 +472,26 @@
                 <div class="prop-label">Номер ДТ:</div>
                 <div class="prop-value">
                     {% if deal.dt_number %}
-                        {{ deal.dt_number }}
+                        <!-- Если номер уже есть, показываем его и даем возможность изменить -->
+                        <form method="POST" action="{% url 'deal_update_dt' deal.id %}" style="display: flex; gap: 5px; align-items: center;">
+                            {% csrf_token %}
+                            <input type="text" name="dt_number" value="{{ deal.dt_number }}" 
+                                class="form-input" style="padding: 4px 8px; font-size: 13px; width: 180px;">
+                            <button type="submit" class="btn" style="padding: 4px 10px; font-size: 12px; background: var(--accent); color: white;">✎</button>
+                        </form>
                     {% elif deal.declarations.exists %}
+                        <!-- Если ДТ нет, но есть декларация, показываем ссылку на неё -->
                         <a href="{% url 'declaration_detail' deal.declarations.first.id %}" style="color: var(--accent);">
                             {{ deal.declarations.first.index }}
                         </a>
                     {% else %}
-                        —
+                        <!-- Если ничего нет, показываем поле для ввода -->
+                        <form method="POST" action="{% url 'deal_update_dt' deal.id %}" style="display: flex; gap: 5px; align-items: center;">
+                            {% csrf_token %}
+                            <input type="text" name="dt_number" placeholder="Введите номер ДТ" 
+                                class="form-input" style="padding: 4px 8px; font-size: 13px; width: 180px;">
+                            <button type="submit" class="btn" style="padding: 4px 10px; font-size: 12px; background: var(--accent); color: white;">Сохранить</button>
+                        </form>
                     {% endif %}
                 </div>
             </div>
@@ -543,16 +593,30 @@ document.addEventListener('DOMContentLoaded', () => {
         checkbox.addEventListener('change', function() {
             const taskId = this.getAttribute('data-id');
             const taskItem = this.closest('.task-item');
-            fetch('/api/toggle_task/', {
+            const isChecked = this.checked;
+            let resultText = '';
+
+            // Если задачу выполняют, спрашиваем результат
+            if (isChecked) {
+                resultText = prompt("Введите результат задачи (комментарий):");
+                if (resultText === null) {
+                    this.checked = false; // Отмена, возвращаем галочку
+                    return;
+                }
+            }
+
+            fetch('/api/toggle_task/', {  // Убедитесь, что у вас правильный URL
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
-                body: JSON.stringify({ task_id: taskId })
+                body: JSON.stringify({ task_id: taskId, result: resultText })
             })
             .then(response => response.json())
             .then(data => {
                 if (data.status === 'success') {
                     if (data.is_completed) taskItem.classList.add('completed');
                     else taskItem.classList.remove('completed');
+                    // Перезагружаем страницу, чтобы обновить текст результата (если добавили)
+                    location.reload(); 
                 } else {
                     this.checked = !this.checked;
                     alert(data.message || 'Не удалось обновить задачу');
@@ -601,6 +665,7 @@ document.addEventListener('DOMContentLoaded', () => {
             .then(res => res.json())
             .then(data => {
                 if (data.status === 'success') {
+                    // 1. Визуально отмечаем сам документ
                     if (data.is_received) {
                         parent.classList.add('received');
                         nameDiv.style.textDecoration = 'line-through';
@@ -610,6 +675,49 @@ document.addEventListener('DOMContentLoaded', () => {
                         nameDiv.style.textDecoration = 'none';
                         nameDiv.style.color = 'var(--text-main)';
                     }
+
+                    // 2. ПЕРЕСЧИТЫВАЕМ ШКАЛУ
+                    const totalCheckboxes = document.querySelectorAll('.checklist-checkbox').length;
+                    const checkedCheckboxes = document.querySelectorAll('.checklist-checkbox:checked').length;
+                    const newPercent = totalCheckboxes > 0 ? Math.round((checkedCheckboxes / totalCheckboxes) * 100) : 0;
+
+                    // Обновляем текст и полоску
+                    document.getElementById('checklist-count').innerText = `Собрано: ${checkedCheckboxes} из ${totalCheckboxes} шт.`;
+                    document.getElementById('checklist-percent').innerText = `${newPercent}%`;
+                    
+                    const bar = document.getElementById('checklist-bar');
+                    bar.style.width = `${newPercent}%`;
+                    
+                    // Меняем цвет, если собрано 100%
+                    if (newPercent === 100) {
+                        document.getElementById('checklist-percent').style.color = 'var(--accent)';
+                        bar.style.background = 'var(--accent)';
+                    } else {
+                        document.getElementById('checklist-percent').style.color = 'var(--warning)';
+                        bar.style.background = 'var(--warning)';
+                    }
+
+                    // Если собрали 100%, переводим сделку на следующий этап
+                    if (newPercent === 100) {
+                        fetch('/api/advance-stage/', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-CSRFToken': '{{ csrf_token }}'
+                            },
+                            body: JSON.stringify({ deal_id: {{ deal.id }} })
+                        })
+                        .then(res => res.json())
+                        .then(stageData => {
+                            if (stageData.status === 'success') {
+                                alert(stageData.message);
+                                location.reload();
+                            } else if (stageData.status === 'error') {
+                                alert('Ошибка: ' + stageData.message);
+                            }
+                        });
+                    }
+
                 } else {
                     this.checked = !this.checked;
                     alert(data.message || 'Ошибка');

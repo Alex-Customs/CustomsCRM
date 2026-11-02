@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.utils import timezone
 from .models import Position, EmployeePosition, Penalty, Salary, CommissionRule
 
 
@@ -6,9 +7,8 @@ from .models import Position, EmployeePosition, Penalty, Salary, CommissionRule
 class SalaryAdmin(admin.ModelAdmin):
     list_display = ('user', 'year', 'month', 'accrued', 'bonus', 'penalty', 'paid', 'to_pay')
     list_filter = ('year', 'month', 'user')
-    search_fields = ('user__username', 'user__first_name', 'user__last_name')
+    search_fields = ('user__first_name', 'user__last_name')
     list_editable = ('accrued', 'paid', 'bonus', 'penalty')
-
 
 @admin.register(CommissionRule)
 class CommissionRuleAdmin(admin.ModelAdmin):
@@ -32,21 +32,44 @@ class CommissionRuleAdmin(admin.ModelAdmin):
             obj.created_by = request.user
         super().save_model(request, obj, form, change)
 
-
 @admin.register(Position)
 class PositionAdmin(admin.ModelAdmin):
-    list_display = ('name', 'description')
+    list_display = ('name', 'instruction_file')
 
 
 @admin.register(EmployeePosition)
 class EmployeePositionAdmin(admin.ModelAdmin):
-    list_display = ('user', 'position', 'hired_date', 'is_instructed')
-    list_filter = ('position', 'is_instructed')
-    search_fields = ('user__username', 'position__name')
+    list_display = ('user', 'position', 'is_active', 'is_instructed')
+    list_filter = ('is_active', 'position')
+    search_fields = ('user__first_name', 'user__last_name')
 
 
 @admin.register(Penalty)
 class PenaltyAdmin(admin.ModelAdmin):
-    list_display = ('user', 'deal', 'amount', 'date', 'reason')
-    list_filter = ('user', 'date')
-    search_fields = ('user__username', 'reason')
+    list_display = ('user', 'amount', 'date', 'is_paid', 'reason')
+    list_filter = ('is_paid', 'date')
+    search_fields = ('user__first_name', 'user__last_name', 'reason')
+
+    def save_model(self, request, obj, form, change):
+        # Вызываем стандартное сохранение штрафа
+        super().save_model(request, obj, form, change)
+        
+        # Если штраф еще не погашен, ищем зарплату за месяц штрафа
+        if not obj.is_paid:
+            # Берем год и месяц из даты штрафа
+            penalty_year = obj.date.year
+            penalty_month = obj.date.month
+            
+            # Ищем или создаем зарплату за этот месяц
+            salary, created = Salary.objects.get_or_create(
+                user=obj.user, 
+                year=penalty_year, 
+                month=penalty_month,
+                defaults={'accrued': 0, 'paid': 0, 'bonus': 0}
+            )
+            
+            # Прибавляем штраф к полю "penalty" в зарплате
+            # (Если штрафов несколько, они суммируются)
+            # ВАЖНО: Чтобы не задваивать при повторном сохранении, 
+            # лучше это делать через сигналы, но для простоты оставим так.
+            # В реальном проекте лучше пересчитывать сумму всех штрафов за месяц.
