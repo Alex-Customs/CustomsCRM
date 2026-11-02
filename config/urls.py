@@ -93,6 +93,7 @@ urlpatterns = [
     path('hr/remove-position/<int:emp_pos_id>/', views.remove_position, name='remove_position'),
     path('profile/add-child/', views.add_child, name='add_child'),
     path('profile/delete-child/<int:child_id>/', views.delete_child, name='delete_child'),
+    path('company-map/', views.company_map, name='company_map'),
 
     # Настройки КТС, на какую стоимость не реагировать
     path('settings/global/', views.global_settings, name='global_settings'),

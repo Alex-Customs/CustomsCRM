@@ -1675,7 +1675,7 @@ def stage_list(request):
 
 
 # ============================================================
-#  КАДРЫ
+#  КАДРЫ и СТРУКТУРА КОМПАНИИ
 # ============================================================
 @login_required
 def hr_management(request):
@@ -1711,6 +1711,23 @@ def hr_management(request):
     elif active_tab == 'penalties':
         penalties = Penalty.objects.select_related('user', 'deal').order_by('-date')
         return render(request, 'crm/hr_management.html', {'active_tab': 'penalties', 'penalties': penalties, 'upcoming_birthdays': upcoming_birthdays})
+
+@login_required
+def company_map(request):
+    # Получаем всех активных пользователей с их должностями
+    # select_related убирает N+1 запросы
+    employees = User.objects.filter(is_active=True).select_related('profile').prefetch_related('positions__position')
+    
+    # Для простоты мы сгруппируем их по названию должности. 
+    # В будущем можно добавить поле "Руководитель" в модель, чтобы строить иерархию.
+    # А пока сделаем "Динамическую схему", где у каждого сотрудника есть карточка.
+    
+    # Сортируем: сначала директора и админы, потом остальные
+    employees = sorted(employees, key=lambda u: (not u.is_superuser, u.username))
+    
+    return render(request, 'crm/company_map.html', {
+        'employees': employees,
+    })
 
 @login_required
 def position_edit(request, position_id=None):

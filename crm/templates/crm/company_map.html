@@ -1,0 +1,116 @@
+{% extends 'crm/base.html' %}
+{% block content %}
+<style>
+    .company-map-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px;
+        justify-content: center;
+        padding: 20px 0;
+    }
+    .employee-card {
+        background: var(--bg-panel);
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        padding: 20px;
+        width: 250px;
+        text-align: center;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+        transition: transform 0.2s;
+        position: relative;
+    }
+    .employee-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 8px 20px rgba(0,0,0,0.1);
+    }
+    .employee-card.is-director {
+        border-top: 4px solid #FFD700; /* Золотая полоска для директора */
+    }
+    .emp-avatar {
+        width: 80px;
+        height: 80px;
+        border-radius: 50%;
+        background: var(--bg-hover);
+        margin: 0 auto 15px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 28px;
+        font-weight: bold;
+        color: var(--accent);
+        border: 2px solid var(--accent);
+        overflow: hidden;
+    }
+    .emp-avatar img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .emp-name {
+        font-size: 16px;
+        font-weight: bold;
+        margin-bottom: 5px;
+        color: var(--text-main);
+    }
+    .emp-position {
+        font-size: 13px;
+        color: var(--accent);
+        font-weight: bold;
+        margin-bottom: 10px;
+        background: rgba(33, 150, 243, 0.1);
+        padding: 4px 8px;
+        border-radius: 4px;
+        display: inline-block;
+    }
+    .emp-desc {
+        font-size: 12px;
+        color: var(--text-muted);
+        line-height: 1.4;
+    }
+</style>
+
+<div class="panel">
+    <h2 style="margin-top: 0;">Структура компании</h2>
+    <p class="text-muted" style="margin-bottom: 20px;">Визуальная карта сотрудников и их должностей.</p>
+
+    <div class="company-map-grid">
+        {% for emp in employees %}
+        <div class="employee-card {% if emp.is_superuser %}is-director{% endif %}">
+            
+            <!-- Аватарка -->
+            <div class="emp-avatar">
+                {% if emp.profile.avatar %}
+                    <img src="{{ emp.profile.avatar.url }}" alt="">
+                {% else %}
+                    {{ emp.last_name|first|default:emp.username|first|upper }}
+                {% endif %}
+            </div>
+
+            <!-- Имя -->
+            <div class="emp-name">{{ emp.get_full_name|default:emp.username }}</div>
+            
+            <!-- Роли / Должности -->
+            <div>
+                {% if emp.is_superuser %}
+                    <div class="emp-position" style="color: #d4af37; background: rgba(212, 175, 55, 0.1);">Директор</div>
+                {% endif %}
+                
+                {% for pos in emp.positions.all %}
+                    {% if pos.is_active %}
+                        <div class="emp-position">{{ pos.position.name }}</div>
+                        <!-- Описание должности, если есть -->
+                        {% if pos.position.description %}
+                            <div class="emp-desc">{{ pos.position.description|truncatechars:50 }}</div>
+                        {% endif %}
+                    {% endif %}
+                {% empty %}
+                    {% if not emp.is_superuser %}
+                        <div class="emp-position" style="background: #eee; color: #666;">Сотрудник</div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
