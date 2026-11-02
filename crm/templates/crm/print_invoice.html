@@ -5,39 +5,90 @@
     <meta charset="UTF-8">
     <title>Счёт №{{ invoice.invoice_number }}</title>
     <style>
+        /* Стили для экрана и для печати */
         body { font-family: 'Times New Roman', serif; margin: 0; padding: 20px; color: #000; background: #fff; }
-        .container { max-width: 800px; margin: 0 auto; border: 1px solid #000; padding: 20px; }
-        .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 20px; }
-        .header h1 { margin: 0; font-size: 24px; }
+        .container { 
+            max-width: 800px; 
+            margin: 0 auto; 
+            border: 1px solid #000; 
+            padding: 30px; /* <--- Увеличили отступы внутри (было 20px) */
+            position: relative; 
+            box-sizing: border-box; /* Чтобы отступы не увеличивали ширину */
+        }
+        
+        /* Верхний колонтитул (Логотип и шапка) */
+        .top-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 20px; }
+        .logo-img { max-height: 60px; max-width: 200px; }
+        .company-info { text-align: right; font-size: 12px; }
+        
+        /* Основной контент */
         .bank-details { display: flex; border: 1px solid #000; margin-bottom: 20px; }
-        .bank-details div { padding: 10px; border-right: 1px solid #000; flex: 1; }
+        .bank-details div { padding: 10px; border-right: 1px solid #000; flex: 1; font-size: 13px; }
         .bank-details div:last-child { border-right: none; }
-        .title { font-size: 20px; font-weight: bold; margin-bottom: 10px; }
-        .row { display: flex; justify-content: space-between; margin-bottom: 10px; }
+        .row { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 14px; }
         .row div { flex: 1; }
-        table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 13px; }
         th, td { border: 1px solid #000; padding: 8px; text-align: left; }
         th { background: #eee; }
         .total { text-align: right; font-size: 18px; font-weight: bold; margin-top: 20px; border-top: 2px solid #000; padding-top: 10px; }
-        .qr-code { text-align: center; margin-top: 20px; }
-        .signature { margin-top: 40px; display: flex; justify-content: space-between; }
-        .signature div { width: 45%; border-top: 1px solid #000; padding-top: 5px; }
+        
+        /* QR-код и подпись */
+        .qr-and-signature { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 30px; }
+        .qr-code { text-align: center; }
+        .signature-block { text-align: center; width: 250px; }
+        .signature-img { max-height: 60px; max-width: 150px; margin-bottom: 5px; }
+        
+        /* Нижний колонтитул (контакты) */
+        .footer { margin-top: 40px; border-top: 1px solid #ccc; padding-top: 10px; font-size: 11px; text-align: center; color: #666; }
+
+        /* --- СТИЛИ ДЛЯ ПЕЧАТИ --- */
+        @media print {
+            body { 
+                padding: 0; 
+                margin: 0; 
+            }
+            .container { 
+                border: none; 
+                padding: 0; 
+                max-width: 100%; /* Растягиваем на всю ширину листа А4 */
+                margin: 0 auto; 
+            }
+            /* Принудительно задаем отступы для полей страницы при печати */
+            @page {
+                margin: 15mm; /* Отступ от краев листа (15 мм) */
+            }
+            .no-print { display: none; }
+        }
     </style>
 </head>
 <body>
     <div class="container">
-        <div class="header">
+        <!-- ВЕРХНИЙ КОЛОНТИТУЛ: Логотип и контакты -->
+        <div class="top-header">
             <div>
-                <h1>Счёт на оплату № {{ invoice.invoice_number }}</h1>
-                <p>от {{ invoice.invoice_date|date:"d.m.Y" }} г.</p><br>
-                <p>Договор на услуги № {{ invoice.deal.contract_number|default:"—" }} от {{ invoice.deal.contract_date|date:"d.m.Y"|default:"—" }} г.</p>
+                <!-- Сюда вставляем логотип из папки media/branding/logo.png -->
+                {% if invoice.broker.logo %}
+                    <img src="{{ invoice.broker.logo.url }}" alt="Логотип" class="logo-img">
+                {% endif %}
             </div>
-            <div style="text-align: right;">
-                <h2>{{ invoice.broker.name }}</h2>
-                <p>ИНН: {{ invoice.broker.inn }}</p>
+            <div class="company-info">
+                <strong>{{ invoice.broker.bank_name|default:"—" }}</strong><br>
+                ИНН: 616807082929<br>
+                Тел: +7 (928) 131-75-98<br>
+                Email: 1@e-10.ru
             </div>
         </div>
 
+        <!-- Шапка счета -->
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px;">
+            <div>
+                <h1 style="margin: 0; font-size: 22px;">Счёт на оплату № {{ invoice.invoice_number }}</h1>
+                <p>от {{ invoice.invoice_date|date:"d.m.Y" }} г.</p>
+                <p>Договор на услуги № {{ invoice.deal.contract_number|default:"—" }} от {{ invoice.deal.contract_date|date:"d.m.Y"|default:"—" }} г.</p>
+            </div>
+        </div>
+
+        <!-- Реквизиты банка -->
         <div class="bank-details">
             <div>
                 <strong>Банк получателя:</strong><br>
@@ -53,6 +104,7 @@
             </div>
         </div>
 
+        <!-- Стороны -->
         <div class="row">
             <div><strong>Поставщик:</strong> {{ invoice.broker.name }}, ИНН {{ invoice.broker.inn }}</div>
         </div>
@@ -60,6 +112,7 @@
             <div><strong>Покупатель:</strong> {{ invoice.deal.company.name|default:"—" }}, ИНН {{ invoice.deal.company.inn|default:"—" }}</div>
         </div>
 
+        <!-- Таблица услуг -->
         <table>
             <thead>
                 <tr>
@@ -89,13 +142,31 @@
             Итого к оплате: <strong>{{ invoice.amount|floatformat:2 }} ₽</strong>
         </div>
 
-        <div class="qr-code">
-            <p><strong>Для оплаты отсканируйте QR-код:</strong></p>
-            <img src="data:image/png;base64,{{ qr_code }}" alt="QR-код для оплаты" style="width: 150px; height: 150px;">
+        <!-- QR-код и подпись -->
+        <div class="qr-and-signature">
+            <div class="qr-code">
+                <p><strong>Для оплаты отсканируйте QR-код:</strong></p>
+                <img src="data:image/png;base64,{{ qr_code }}" alt="QR-код" style="width: 140px; height: 140px;">
+            </div>
+            
+            <div class="signature-block">
+                <div>Индивидуальный предприниматель</div>
+                <!-- Сюда вставляем картинку подписи, если она есть -->
+                {% if invoice.broker.signature %}
+                    <img src="{{ invoice.broker.signature.url }}" alt="Подпись" class="signature-img">
+                {% endif %}
+                <div style="border-top: 1px solid #000; padding-top: 5px; margin-top: 5px;">
+                    {{ invoice.broker.director|default:"—" }}
+                </div>
+            </div>
         </div>
 
-        <div class="signature">
-            <div>Индивидуальный предпримениматель  _________________ {{ invoice.broker.director|default:"—" }}</div>
+        <!-- НИЖНИЙ КОЛОНТИТУЛ -->
+        <div class="footer">
+            Счёт сформирован автоматически в системе Таможенная CRM. <br>
+            Оплата данного счёта означает согласие с условиями оказания услуг. <br>
+            По всем вопросам обращайтесь по телефону +7 (928) 131-75-98 (мессенджеры: MAX, TG, WA) <br>
+            или на почту 1@e-10.ru
         </div>
     </div>
 </body>

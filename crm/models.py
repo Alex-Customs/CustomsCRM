@@ -64,6 +64,8 @@ class Broker(models.Model):
     bank_account = models.CharField("Расчётный счёт", max_length=30, blank=True, null=True)
     bank_corr = models.CharField("Корр. счёт", max_length=30, blank=True, null=True)
     bank_bik = models.CharField("БИК", max_length=15, blank=True, null=True)
+    logo = models.ImageField("Логотип (для счетов)", upload_to='branding/logos/', blank=True, null=True)
+    signature = models.ImageField("Подпись (для счетов)", upload_to='branding/signatures/', blank=True, null=True)
 
     class Meta:
         verbose_name = "Брокер"
