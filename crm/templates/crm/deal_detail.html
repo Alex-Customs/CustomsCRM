@@ -203,22 +203,31 @@
     <div class="deal-header-main">
         <div class="deal-index">{{ deal.index }}</div>
         <h1>{{ deal.title }}</h1>
-        <div class="deal-meta">
-            Клиент:
-            <a href="{% url 'company_detail' deal.company.id %}">
-                <b>{{ deal.company.name }}</b>
-            </a>
-            &nbsp;|&nbsp;
-            Ответственный: <b>{{ deal.responsible.get_full_name|default:"Не назначен" }}</b>
-        </div>
+            <div class="deal-meta">
+                Клиент:
+                {% if deal.company %}
+                    <a href="{% url 'company_detail' deal.company.id %}">
+                        <b>{{ deal.company.name }}</b>
+                    </a>
+                {% else %}
+                    <b>Не указана</b>
+                {% endif %}
+                &nbsp;|&nbsp;
+                Ответственный: <b>{{ deal.responsible.get_full_name|default:"Не назначен" }}</b>
+            </div>
     </div>
     <div class="header-actions">
         <!-- Ряд 1: Основные действия -->
         <div class="header-actions-row">
-            <a href="{% url 'contract_generate' deal.id %}" class="btn-action btn-contract" title="Создать договор">📄 Договор</a>
-            <a href="{% url 'deal_edit' deal.id %}" class="btn-action btn-edit-deal" title="Редактировать сделку">✏️ Редактировать</a>
-            <a href="{% url 'deal_close' deal.id %}" class="btn-action btn-delete" style="background: #f44336;">🔒 Закрыть сделку</a>
-            <a href="{% url 'print_choose' deal.id %}" class="btn-action" style="background: linear-gradient(135deg, #FF9800, #F57C00);">🖨️ Печать</a>
+            <div class="header-actions-row">
+            {% if deal.id %}
+                <a href="{% url 'contract_generate' deal.id %}" class="btn-action btn-contract" title="Создать договор">📄 Договор</a>
+                <a href="{% url 'invoice_registry_edit' %}?deal={{ deal.id }}" class="btn-action" style="background: #E91E63; color: white;" title="Выставить счёт">🧾 Счёт</a>
+                <a href="{% url 'deal_edit' deal.id %}" class="btn-action btn-edit-deal" title="Редактировать сделку">✏️ Редактировать</a>
+                <a href="{% url 'deal_close' deal.id %}" class="btn-action btn-delete" style="background: #f44336;">🔒 Закрыть сделку</a>
+                <a href="{% url 'print_choose' deal.id %}" class="btn-action" style="background: linear-gradient(135deg, #FF9800, #F57C00);">🖨️ Печать</a>
+            {% endif %}
+        </div>
         </div>
 
         <!-- Ряд 2: Чек-листы -->
@@ -228,28 +237,31 @@
             <a href="{% url 'checklist_start' 'sec3' %}" class="btn-action" style="background: #F44336;">📝 Проверка ДТ</a>
         </div>
 
-        <!-- Ряд 3: Декларация -->
+                <!-- Ряд 3: Декларация -->
         <div class="header-actions-row">
-            {% if deal.declarations.count > 1 %}
-                <a href="{% url 'declaration_list' %}?search={{ deal.index }}" class="btn-action btn-declaration" title="Все декларации по сделке">
-                    📋 Декларации ({{ deal.declarations.count }})
-                </a>
-            {% elif deal.declarations.exists %}
-                <a href="{% url 'declaration_detail' deal.declarations.first.id %}" class="btn-action btn-declaration">
-                    📋 Перейти в декларацию
-                </a>
-            {% else %}
-                <a href="{% url 'declaration_create_for_deal' deal.id %}" class="btn-action btn-declaration">
-                    📋 Создать декларацию
-                </a>
-            {% endif %}
-            {% if deal.work_type == 'KTS' %}
-                <form method="POST" action="{% url 'deal_kts_check' deal.id %}" style="display: inline;">
-                    {% csrf_token %}
-                    <button type="submit" class="btn" style="background: #ff9800; color: #fff;">
-                        ⚖️ Проверить КТС
-                    </button>
-                </form>
+            {% if deal.id %}
+                {% if deal.declarations.count > 1 %}
+                    <a href="{% url 'declaration_list' %}?search={{ deal.index }}" class="btn-action btn-declaration" title="Все декларации по сделке">
+                        📋 Декларации ({{ deal.declarations.count }})
+                    </a>
+                {% elif deal.declarations.exists %}
+                    <a href="{% url 'declaration_detail' deal.declarations.first.id %}" class="btn-action btn-declaration">
+                        📋 Перейти в декларацию
+                    </a>
+                {% else %}
+                    <a href="{% url 'declaration_create_for_deal' deal.id %}" class="btn-action btn-declaration">
+                        📋 Создать декларацию
+                    </a>
+                {% endif %}
+                
+                {% if deal.work_type == 'KTS' %}
+                    <form method="POST" action="{% url 'deal_kts_check' deal.id %}" style="display: inline;">
+                        {% csrf_token %}
+                        <button type="submit" class="btn" style="background: #ff9800; color: #fff;">
+                            ⚖️ Проверить КТС
+                        </button>
+                    </form>
+                {% endif %}
             {% endif %}
             <a href="{% url 'reference_list' %}" class="btn-action" style="background: #9c27b0;">📚 Справочник</a>
         </div>
@@ -392,199 +404,234 @@
     <!-- ПРАВАЯ КОЛОНКА -->
     <div>
         <!-- Информация -->
-        <div class="panel">
-            <h3>Информация</h3>
-            <div class="property">
-                <div class="prop-label">Компания:</div>
-                <div class="prop-value">
-                    <a href="{% url 'company_detail' deal.company.id %}"
-                       style="color:var(--accent); text-decoration:none;">
-                        {{ deal.company.name }}
-                    </a>
-                </div>
-            </div>
-            <div class="property">
-                <div class="prop-label">ИНН:</div>
-                <div class="prop-value">{{ deal.company.inn|default:"—" }}</div>
-            </div>
-            <div class="property">
-                <div class="prop-label">КПП:</div>
-                <div class="prop-value">{{ deal.company.kpp|default:"—" }}</div>
-            </div>
-            <div class="property">
-                <div class="prop-label">Тип работы:</div>
-                <div class="prop-value">{{ deal.get_work_type_display }}</div>
-            </div>
-            
-            <div class="property">
-                <div class="prop-label">Этап:</div>
-                <div class="prop-value">
-                    {% if deal.stage_ref %}
-                        <span style="background: {{ deal.stage_ref.color }}; color:#fff; padding: 2px 8px; border-radius: 4px; font-size: 12px;">
-                            {{ deal.stage_ref.name }}
-                        </span>
-                    {% else %}
-                        <span style="color: var(--text-muted);">—</span>
-                    {% endif %}
-                </div>
-            </div>
-
-            <div class="property">
-                <div class="prop-label">Сумма:</div>
-                <div class="prop-value">{{ deal.amount|floatformat:2 }} ₽</div>
-            </div>
-            
-            <!-- Договор -->
-            {% if deal.contract_number or deal.broker %}
-            <div class="property">
-                <div class="prop-label">Договор:</div>
-                <div class="prop-value">
-                    <a href="{% url 'contract_generate' deal.id %}" class="contract-badge">
-                        {% if deal.contract_number %}
-                            № {{ deal.contract_number }}
-                            {% if deal.contract_date %}от {{ deal.contract_date|date:"d.m.Y" }}{% endif %}
-                        {% else %}
-                            Создать договор
-                        {% endif %}
-                    </a>
-                </div>
-            </div>
-            {% endif %}
-
-            <div class="property">
-                <div class="prop-label">Оплата:</div>
-                <div class="prop-value">
-                    {% if user.is_staff or user.is_superuser %}
-                    <span id="payment-status" 
-                          class="payment-badge {% if deal.is_paid %}payment-paid{% else %}payment-unpaid{% endif %}"
-                          onclick="togglePayment({{ deal.id }})"
-                          title="Нажмите, чтобы сменить статус">
-                        {% if deal.is_paid %}✅ Оплачено{% else %}❌ Не оплачено{% endif %}
-                    </span>
-                    {% else %}
-                    <span class="payment-badge {% if deal.is_paid %}payment-paid{% else %}payment-unpaid{% endif %}">
-                        {% if deal.is_paid %}✅ Оплачено{% else %}❌ Не оплачено{% endif %}
-                    </span>
-                    {% endif %}
-                </div>
-            </div>
-            <div class="property">
-                <div class="prop-label">Номер ДТ:</div>
-                <div class="prop-value">
-                    {% if deal.dt_number %}
-                        <!-- Если номер уже есть, показываем его и даем возможность изменить -->
-                        <form method="POST" action="{% url 'deal_update_dt' deal.id %}" style="display: flex; gap: 5px; align-items: center;">
-                            {% csrf_token %}
-                            <input type="text" name="dt_number" value="{{ deal.dt_number }}" 
-                                class="form-input" style="padding: 4px 8px; font-size: 13px; width: 180px;">
-                            <button type="submit" class="btn" style="padding: 4px 10px; font-size: 12px; background: var(--accent); color: white;">✎</button>
-                        </form>
-                    {% elif deal.declarations.exists %}
-                        <!-- Если ДТ нет, но есть декларация, показываем ссылку на неё -->
-                        <a href="{% url 'declaration_detail' deal.declarations.first.id %}" style="color: var(--accent);">
-                            {{ deal.declarations.first.index }}
-                        </a>
-                    {% else %}
-                        <!-- Если ничего нет, показываем поле для ввода -->
-                        <form method="POST" action="{% url 'deal_update_dt' deal.id %}" style="display: flex; gap: 5px; align-items: center;">
-                            {% csrf_token %}
-                            <input type="text" name="dt_number" placeholder="Введите номер ДТ" 
-                                class="form-input" style="padding: 4px 8px; font-size: 13px; width: 180px;">
-                            <button type="submit" class="btn" style="padding: 4px 10px; font-size: 12px; background: var(--accent); color: white;">Сохранить</button>
-                        </form>
-                    {% endif %}
-                </div>
-            </div>
-            <div class="property">
-                <div class="prop-label">Дата создания:</div>
-                <div class="prop-value">{{ deal.created_at|date:"d.m.Y" }}</div>
-            </div>
-            <div class="deal-note">
-                ℹ️ Индекс <b>{{ deal.index }}</b> не меняется при редактировании —
-                это защищает документы в папке <code>media/deals/{{ deal.index }}/</code>.
-            </div>
-        </div>
-
-        <!-- Калькулятор -->
-        <div class="panel">
-            <h3>Калькулятор платежей</h3>
-
-            <form method="POST" class="calc-form">
-                {% csrf_token %}
-                <input type="hidden" name="calculate" value="1">
-
-                <div class="calc-row"><label>{{ calc_form.tnved_code.label }}:</label>{{ calc_form.tnved_code }}</div>
-                <div class="calc-row"><label>{{ calc_form.customs_value.label }}:</label>{{ calc_form.customs_value }}</div>
-                <div class="calc-row"><label>{{ calc_form.currency.label }}:</label>{{ calc_form.currency }}</div>
-                <div class="calc-row"><label>{{ calc_form.weight_kg.label }}:</label>{{ calc_form.weight_kg }}</div>
-                <div class="calc-row"><label>{{ calc_form.duty_type.label }}:</label>{{ calc_form.duty_type }}</div>
-                <div class="calc-row"><label>{{ calc_form.duty_rate.label }}:</label>{{ calc_form.duty_rate }}</div>
-                <div class="calc-row"><label>{{ calc_form.vat_rate.label }}:</label>{{ calc_form.vat_rate }}</div>
-                <button type="submit" style="width: 100%; margin-top: 10px;">🧮 Рассчитать</button>
-            </form>
-
-            {% if calc_result %}
-            <div class="calc-result">
-                <div style="color: var(--text-muted); margin-bottom: 10px; font-size: 13px;">Результат:</div>
-                <div class="property"><div class="prop-label">ТС (руб):</div><div class="prop-value">{{ calc_result.customs_value_rub }} ₽</div></div>
-                <div class="property"><div class="prop-label">Пошлина:</div><div class="prop-value">{{ calc_result.duty }} ₽</div></div>
-                <div class="property"><div class="prop-label">НДС:</div><div class="prop-value">{{ calc_result.vat }} ₽</div></div>
-                <div class="property"><div class="prop-label">Сбор:</div><div class="prop-value">{{ calc_result.customs_fee }} ₽</div></div>
-                <hr style="border-color: var(--border-color); margin: 10px 0;">
+            <div class="panel">
+                <h3>Информация</h3>
                 <div class="property">
-                    <div class="prop-label" style="color: var(--accent); font-weight: bold;">ИТОГО:</div>
-                    <div class="prop-value" style="color: var(--accent); font-size: 18px;">{{ calc_result.total_payments }} ₽</div>
-                </div>
-            </div>
-            {% endif %}
-
-            {% if calc_history %}
-            <div style="margin-top: 20px;">
-                <h4 style="color: var(--text-muted); font-size: 14px; border-bottom: 1px solid var(--border-color); padding-bottom: 5px; margin-bottom: 8px;">История расчётов</h4>
-                {% for c in calc_history %}
-                <div class="calc-history-item">
-                    <span>{{ c.created_at|date:"d.m H:i" }} ({{ c.tnved_code }})</span>
-                    <span style="font-weight: bold;">{{ c.total_payments }} ₽</span>
-                </div>
-                {% endfor %}
-            </div>
-            {% endif %}
-        </div>
-
-        <!-- Контакты -->
-        <div class="panel">
-            <h3>Контакты компании</h3>
-
-            <div class="contact-list" style="margin-bottom: 15px;">
-                {% for contact in contacts %}
-                <div class="contact-item">
-                    <div style="font-weight: bold; color: var(--text-main);">{{ contact.full_name }}</div>
-                    <div style="font-size: 12px; color: var(--text-muted);">{{ contact.position|default:"Должность не указана" }}</div>
-                    <div style="font-size: 13px; margin-top: 5px; line-height: 1.5; color: var(--text-main);">
-                        📞 {{ contact.phone|default:"—" }} <br>
-                        ✉️ {{ contact.email|default:"—" }}
+                    <div class="prop-label">Компания:</div>
+                    <div class="prop-value">
+                        {% if deal.company %}
+                            <a href="{% url 'company_detail' deal.company.id %}" style="color:var(--accent); text-decoration:none;">
+                                {{ deal.company.name }}
+                            </a>
+                        {% else %}
+                            <span style="color: var(--text-muted);">Не указана</span>
+                        {% endif %}
                     </div>
                 </div>
-                {% empty %}
-                <p class="empty-state">👤 Нет контактов.</p>
-                {% endfor %}
+                <div class="property">
+                    <div class="prop-label">ИНН:</div>
+                    <div class="prop-value">{{ deal.company.inn|default:"—" }}</div>
+                </div>
+                <div class="property">
+                    <div class="prop-label">КПП:</div>
+                    <div class="prop-value">{{ deal.company.kpp|default:"—" }}</div>
+                </div>
+                <div class="property">
+                    <div class="prop-label">Тип работы:</div>
+                    <div class="prop-value">{{ deal.get_work_type_display|default:"—" }}</div>
+                </div>
+                <div class="property">
+                    <div class="prop-label">Этап:</div>
+                    <div class="prop-value">
+                        {% if deal.stage_ref %}
+                            <span style="background: {{ deal.stage_ref.color }}; color:#fff; padding: 2px 8px; border-radius: 4px; font-size: 12px;">
+                                {{ deal.stage_ref.name }}
+                            </span>
+                        {% else %}
+                            <span style="color: var(--text-muted);">—</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="property">
+                    <div class="prop-label">Сумма:</div>
+                    <div class="prop-value">{{ deal.amount|floatformat:2|default:"0.00" }} ₽</div>
+                </div>
+                
+                <!-- Договор -->
+                {% if deal.contract_number or deal.broker %}
+                <div class="property">
+                    <div class="prop-label">Договор:</div>
+                    <div class="prop-value">
+                        <a href="{% url 'contract_generate' deal.id %}" class="contract-badge">
+                            {% if deal.contract_number %}
+                                № {{ deal.contract_number }}
+                                {% if deal.contract_date %}от {{ deal.contract_date|date:"d.m.Y" }}{% endif %}
+                            {% else %}
+                                Создать договор
+                            {% endif %}
+                        </a>
+                    </div>
+                </div>
+                {% endif %}
+            </div> <!-- ЗАКРЫЛИ БЛОК ИНФОРМАЦИИ -->
+
+            <!-- Счета по сделке (ОТДЕЛЬНАЯ КАРТОЧКА) -->
+            <div class="panel">
+                <h3 style="margin-top: 0; font-size: 16px;">🧾 Счета по сделке</h3>
+                {% if deal.invoices.exists %}
+                    {% for inv in deal.invoices.all %}
+                    <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed var(--border-color); padding: 8px 0; font-size: 13px;">
+                        <div>
+                            <div style="font-weight: bold;">№{{ inv.invoice_number }} от {{ inv.invoice_date|date:"d.m.Y" }}</div>
+                            <div style="color: var(--text-muted);">{{ inv.broker.name }}</div>
+                            <!-- ДОБАВИЛИ КНОПКУ ПЕЧАТИ СЮДА -->
+                            <a href="{% url 'print_invoice' inv.id %}" target="_blank" style="font-size: 12px; color: #2196F3; text-decoration: none; display: inline-block; margin-top: 5px;">
+                                🖨️ Печать
+                            </a>
+                        </div>
+                        <div style="text-align: right;">
+                            <div style="font-weight: bold;">{{ inv.amount }} ₽</div>
+                            <div style="color: {% if inv.is_paid %}var(--accent){% else %}var(--danger){% endif %};">
+                                {% if inv.is_paid %}Оплачен{% else %}Не оплачен{% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p style="color: var(--text-muted); font-size: 13px;">Счетов пока нет.</p>
+                {% endif %}
+            </div> <!-- ЗАКРЫЛИ БЛОК СЧЕТОВ -->
+
+            <!-- ОПЛАТА и НОМЕР ДТ (ОТДЕЛЬНАЯ КАРТОЧКА) -->
+            <div class="panel">
+                <div class="property">
+                    <div class="prop-label">Оплата:</div>
+                    <div class="prop-value">
+                        {% if user.is_staff or user.is_superuser %}
+                        <span id="payment-status" 
+                            class="payment-badge {% if deal.is_paid %}payment-paid{% else %}payment-unpaid{% endif %}"
+                            onclick="togglePayment({{ deal.id }})"
+                            title="Нажмите, чтобы сменить статус">
+                            {% if deal.is_paid %}✅ Оплачено{% else %}❌ Не оплачено{% endif %}
+                        </span>
+                        {% else %}
+                        <span class="payment-badge {% if deal.is_paid %}payment-paid{% else %}payment-unpaid{% endif %}">
+                            {% if deal.is_paid %}✅ Оплачено{% else %}❌ Не оплачено{% endif %}
+                        </span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="property">
+                    <div class="prop-label">Номер ДТ:</div>
+                    <div class="prop-value">
+                        {% if deal.id %}
+                            {% if deal.dt_number %}
+                                <form method="POST" action="{% url 'deal_update_dt' deal.id %}" style="display: flex; gap: 5px; align-items: center;">
+                                    {% csrf_token %}
+                                    <input type="text" name="dt_number" value="{{ deal.dt_number }}" 
+                                        class="form-input" style="padding: 4px 8px; font-size: 13px; width: 180px;">
+                                    <button type="submit" class="btn" style="padding: 4px 10px; font-size: 12px; background: var(--accent); color: white;">✎</button>
+                                </form>
+                            {% elif deal.declarations.exists %}
+                                <a href="{% url 'declaration_detail' deal.declarations.first.id %}" style="color: var(--accent);">
+                                    {{ deal.declarations.first.index }}
+                                </a>
+                            {% else %}
+                                <form method="POST" action="{% url 'deal_update_dt' deal.id %}" style="display: flex; gap: 5px; align-items: center;">
+                                    {% csrf_token %}
+                                    <input type="text" name="dt_number" placeholder="Введите номер ДТ" 
+                                        class="form-input" style="padding: 4px 8px; font-size: 13px; width: 180px;">
+                                    <button type="submit" class="btn" style="padding: 4px 10px; font-size: 12px; background: var(--accent); color: white;">Сохранить</button>
+                                </form>
+                            {% endif %}
+                        {% else %}
+                            <span style="color: var(--text-muted);">—</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="property">
+                    <div class="prop-label">Дата создания:</div>
+                    <div class="prop-value">{{ deal.created_at|date:"d.m.Y"|default:"—" }}</div>
+                </div>
+                <div class="deal-note">
+                    ℹ️ Индекс <b>{{ deal.index }}</b> не меняется при редактировании —
+                    это защищает документы в папке <code>media/deals/{{ deal.index }}/</code>.
+                </div>
+            </div> <!-- ЗАКРЫЛИ БЛОК ОПЛАТЫ -->
+
+
+            <!-- Калькулятор -->
+                <div class="panel">
+                    <h3>Калькулятор платежей</h3>
+
+                    <form method="POST" class="calc-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="calculate" value="1">
+
+                        <div class="calc-row"><label>{{ calc_form.tnved_code.label }}:</label>{{ calc_form.tnved_code }}</div>
+                        <div class="calc-row"><label>{{ calc_form.customs_value.label }}:</label>{{ calc_form.customs_value }}</div>
+                        <div class="calc-row"><label>{{ calc_form.currency.label }}:</label>{{ calc_form.currency }}</div>
+                        <div class="calc-row"><label>{{ calc_form.weight_kg.label }}:</label>{{ calc_form.weight_kg }}</div>
+                        <div class="calc-row"><label>{{ calc_form.duty_type.label }}:</label>{{ calc_form.duty_type }}</div>
+                        <div class="calc-row"><label>{{ calc_form.duty_rate.label }}:</label>{{ calc_form.duty_rate }}</div>
+                        <div class="calc-row"><label>{{ calc_form.vat_rate.label }}:</label>{{ calc_form.vat_rate }}</div>
+                        <button type="submit" style="width: 100%; margin-top: 10px;">🧮 Рассчитать</button>
+                    </form>
+
+                    {% if calc_result %}
+                    <div class="calc-result">
+                        <div style="color: var(--text-muted); margin-bottom: 10px; font-size: 13px;">Результат:</div>
+                        <div class="property"><div class="prop-label">ТС (руб):</div><div class="prop-value">{{ calc_result.customs_value_rub }} ₽</div></div>
+                        <div class="property"><div class="prop-label">Пошлина:</div><div class="prop-value">{{ calc_result.duty }} ₽</div></div>
+                        <div class="property"><div class="prop-label">НДС:</div><div class="prop-value">{{ calc_result.vat }} ₽</div></div>
+                        <div class="property"><div class="prop-label">Сбор:</div><div class="prop-value">{{ calc_result.customs_fee }} ₽</div></div>
+                        <hr style="border-color: var(--border-color); margin: 10px 0;">
+                        <div class="property">
+                            <div class="prop-label" style="color: var(--accent); font-weight: bold;">ИТОГО:</div>
+                            <div class="prop-value" style="color: var(--accent); font-size: 18px;">{{ calc_result.total_payments }} ₽</div>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    {% if calc_history %}
+                    <div style="margin-top: 20px;">
+                        <h4 style="color: var(--text-muted); font-size: 14px; border-bottom: 1px solid var(--border-color); padding-bottom: 5px; margin-bottom: 8px;">История расчётов</h4>
+                        {% for c in calc_history %}
+                        <div class="calc-history-item">
+                            <span>{{ c.created_at|date:"d.m H:i" }} ({{ c.tnved_code }})</span>
+                            <span style="font-weight: bold;">{{ c.total_payments }} ₽</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+
+                <!-- Контакты -->
+                <div class="panel">
+                    <h3>Контакты компании</h3>
+
+                    <div class="contact-list" style="margin-bottom: 15px;">
+                        {% for contact in contacts %}
+                        <div class="contact-item">
+                            <div style="font-weight: bold; color: var(--text-main);">{{ contact.full_name }}</div>
+                            <div style="font-size: 12px; color: var(--text-muted);">{{ contact.position|default:"Должность не указана" }}</div>
+                            <div style="font-size: 13px; margin-top: 5px; line-height: 1.5; color: var(--text-main);">
+                                📞 {{ contact.phone|default:"—" }} <br>
+                                ✉️ {{ contact.email|default:"—" }}
+                            </div>
+                        </div>
+                        {% empty %}
+                        <p class="empty-state">👤 Нет контактов.</p>
+                        {% endfor %}
+                    </div>
+
+                    <hr class="hr-divider">
+
+                    <form method="POST">
+                        {% csrf_token %}
+                        <input type="hidden" name="add_contact" value="1">
+                        <div class="form-group">{{ contact_form.full_name }}</div>
+                        <div class="form-group">{{ contact_form.position }}</div>
+                        <div class="form-group">{{ contact_form.phone }}</div>
+                        <div class="form-group">{{ contact_form.email }}</div>
+                        <button type="submit" style="background-color: #2196F3; width: 100%;">+ Добавить контакт</button>
+                    </form>
+                </div>
             </div>
-
-            <hr class="hr-divider">
-
-            <form method="POST">
-                {% csrf_token %}
-                <input type="hidden" name="add_contact" value="1">
-                <div class="form-group">{{ contact_form.full_name }}</div>
-                <div class="form-group">{{ contact_form.position }}</div>
-                <div class="form-group">{{ contact_form.phone }}</div>
-                <div class="form-group">{{ contact_form.email }}</div>
-                <button type="submit" style="background-color: #2196F3; width: 100%;">+ Добавить контакт</button>
-            </form>
-        </div>
-    </div>
-</div>
-{% endblock %}
+            </div>
+            {% endblock %}
+        </div> <!-- ЗАКРЫЛИ ПРАВУЮ КОЛОНКУ -->
+    </div> <!-- ЗАКРЫЛИ DEAL-GRID -->
 
 {% block extra_js %}
 <script>

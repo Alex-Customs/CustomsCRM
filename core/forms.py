@@ -11,7 +11,7 @@ class UserProfileForm(forms.ModelForm):
             'avatar', 'phone', 'birth_date',
             'education_institution', 'education_faculty', 'education_year',
             'personnel_number', 'hire_date',
-            'theme', 'accent_color', 'bg_image', 'bg_opacity',
+            'theme', 'accent_color', 'bg_image', 'bg_opacity', 'bg_size',
             'declaration_layout_preset',
             'sidebar_deco_image', 'sidebar_deco_size', 'sidebar_deco_opacity',
         ]
@@ -28,6 +28,7 @@ class UserProfileForm(forms.ModelForm):
             'theme': forms.Select(attrs={'class': 'form-input'}),
             'accent_color': forms.TextInput(attrs={'class': 'form-input', 'type': 'color'}),
             'bg_opacity': forms.NumberInput(attrs={'class': 'form-input', 'type': 'range', 'min': '0', 'max': '1', 'step': '0.05'}),
+            'bg_size': forms.NumberInput(attrs={'class': 'form-input', 'type': 'range', 'min': 0, 'max': 2000, 'step': 50}),
             'declaration_layout_preset': forms.Select(attrs={'class': 'form-input'}),
             'sidebar_deco_image': forms.FileInput(attrs={'class': 'form-input', 'accept': 'image/png,image/webp'}),
             'sidebar_deco_size': forms.NumberInput(attrs={'class': 'form-input', 'min': 50, 'max': 1000}),
@@ -79,6 +80,8 @@ class GlobalSettingsForm(forms.ModelForm):
         widgets = {
             'kts_limit': forms.NumberInput(attrs={'class': 'form-input', 'step': '0.01'}),
             'declaration_layout_preset': forms.Select(attrs={'class': 'form-input'}),
+            'bg_opacity': forms.NumberInput(attrs={'class': 'form-input', 'type': 'range', 'min': 0, 'max': 1, 'step': 0.05}),
+            'bg_size': forms.NumberInput(attrs={'class': 'form-input', 'type': 'range', 'min': 0, 'max': 2000, 'step': 50}),
         }
 
 

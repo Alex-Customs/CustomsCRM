@@ -53,6 +53,9 @@ urlpatterns = [
     path('registry/invoice/<int:invoice_id>/edit/', views.invoice_registry_edit, name='invoice_registry_edit'),
     path('registry/closing/add/', views.closing_doc_registry_edit, name='closing_doc_registry_edit'),
     path('registry/closing/<int:doc_id>/edit/', views.closing_doc_registry_edit, name='closing_doc_registry_edit'),
+    path('deal/<int:deal_id>/add-invoice/', views.deal_add_invoice, name='deal_add_invoice'),
+    path('registry/invoice/<int:invoice_id>/delete/', views.invoice_registry_delete, name='invoice_registry_delete'),
+    path('registry/invoice/<int:invoice_id>/print/', views.print_invoice, name='print_invoice'),
 
     # Мессенджеры
     path('messages/', views.messages_inbox, name='messages_inbox'),

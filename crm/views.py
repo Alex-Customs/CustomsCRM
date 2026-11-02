@@ -3,9 +3,12 @@ import os
 import datetime
 import json
 import random
+import qrcode
+import base64
 from docx import Document as DocxDocument
 from docx.oxml.ns import qn
 from django.conf import settings
+from io import BytesIO
 
 from django.shortcuts import render, get_object_or_404, redirect
 from django.http import JsonResponse, HttpResponse
@@ -508,6 +511,13 @@ def deal_detail(request, deal_id):
     else:
         progress_percent = 0
 
+    # Проверяем права на выставление счетов
+    can_add_invoice = False
+    if request.user.is_superuser or request.user.is_staff:
+        can_add_invoice = True
+    elif request.user.groups.filter(name__in=['finance', 'director', 'ved_manager']).exists():
+        can_add_invoice = True
+
     return render(request, 'crm/deal_detail.html', {
         'deal': deal,
         'tasks': deal.tasks.all().order_by('is_completed', 'due_date'),
@@ -523,6 +533,7 @@ def deal_detail(request, deal_id):
         'total_checklist': total_checklist,
         'received_checklist': received_checklist,
         'progress_percent': progress_percent,
+        'can_add_invoice': can_add_invoice, # <--- Этого не хватало
     })
 
 
@@ -1031,22 +1042,99 @@ def contract_registry_delete(request, contract_id):
 
 @login_required
 def invoice_registry_edit(request, invoice_id=None):
-    if not (request.user.is_superuser or request.user.is_staff): raise PermissionDenied
+    if not (request.user.is_superuser or request.user.is_staff): 
+        raise PermissionDenied
+    
     invoice = get_object_or_404(BrokerInvoice, id=invoice_id) if invoice_id else None
 
     if request.method == 'POST':
         form = BrokerInvoiceForm(request.POST, request.FILES, instance=invoice)
         if form.is_valid():
-            form.save()
+            # Сохраняем объект в память (пока не в базу)
+            saved_invoice = form.save(commit=False)
+            
+            # Если в форме не выбрана сделка, но мы пришли из карточки сделки — привязываем
+            deal_id_from_url = request.GET.get('deal')
+            if not saved_invoice.deal and deal_id_from_url:
+                deal_obj = Deal.objects.filter(id=deal_id_from_url).first()
+                if deal_obj:
+                    saved_invoice.deal = deal_obj
+            
+            # Сохраняем в базу
+            print("DEBUG DEAL:", saved_invoice.deal)
+            saved_invoice.save()
+            
             flash_messages.success(request, 'Счёт сохранен.')
+            
+            # Возвращаем пользователя в сделку, если она есть, иначе в реестр
+            if saved_invoice.deal:
+                return redirect('deal_detail', deal_id=saved_invoice.deal.id)
             return redirect(f"{reverse('deal_registry')}?tab=invoices")
     else:
-        form = BrokerInvoiceForm(instance=invoice)
+        initial_data = {}
+        if not invoice:
+            deal_id = request.GET.get('deal')
+            broker_id = request.GET.get('broker')
+            
+            if deal_id:
+                deal = Deal.objects.filter(id=deal_id).first()
+                if deal:
+                    initial_data['deal'] = deal
+                    initial_data['amount'] = deal.amount
+                    if deal.broker:
+                        initial_data['broker'] = deal.broker
+                        broker_id = deal.broker.id
+
+            broker = Broker.objects.filter(id=broker_id).first() if broker_id else None
+            if broker:
+                current_year = timezone.now().year
+                last_invoice = BrokerInvoice.objects.filter(
+                    broker=broker, 
+                    invoice_date__year=current_year
+                ).order_by('-id').first()
+
+                if last_invoice and last_invoice.invoice_number and last_invoice.invoice_number.isdigit():
+                    initial_data['invoice_number'] = str(int(last_invoice.invoice_number) + 1)
+                else:
+                    initial_data['invoice_number'] = "1"
+
+            initial_data['invoice_date'] = timezone.now().strftime('%Y-%m-%d')
+            
+        form = BrokerInvoiceForm(instance=invoice, initial=initial_data)
 
     return render(request, 'crm/registry_form.html', {
         'form': form, 
         'title': 'Счёт брокера', 
         'back_url': f"{reverse('deal_registry')}?tab=invoices"
+    })
+
+# ============================================================
+#  ПЕЧАТЬ СЧЁТА
+# ============================================================
+
+@login_required
+def print_invoice(request, invoice_id):
+    invoice = get_object_or_404(BrokerInvoice, id=invoice_id)
+    
+    # Формируем текст для QR-кода (стандарт для платежей)
+    # В идеале здесь должна быть ссылка на оплату или реквизиты
+    qr_text = f"Счёт №{invoice.invoice_number} от {invoice.invoice_date}. Сумма: {invoice.amount} руб. Получатель: {invoice.broker.name}, ИНН {invoice.broker.inn}"
+    
+    # Генерируем QR-код
+    qr = qrcode.QRCode(version=1, box_size=10, border=2)
+    qr.add_data(qr_text)
+    qr.make(fit=True)
+    
+    img = qr.make_image(fill_color="black", back_color="white")
+    
+    # Сохраняем в буфер и кодируем в base64
+    buffer = BytesIO()
+    img.save(buffer, format="PNG")
+    qr_base64 = base64.b64encode(buffer.getvalue()).decode()
+
+    return render(request, 'crm/print_invoice.html', {
+        'invoice': invoice,
+        'qr_code': qr_base64
     })
 
 @login_required
@@ -1073,6 +1161,7 @@ def closing_doc_registry_edit(request, doc_id=None):
 # ============================================================
 #  ГЕНЕРАЦИЯ ДОГОВОРА
 # ============================================================
+
 @login_required
 def contract_generate(request, deal_id):
     deal = get_object_or_404(Deal, id=deal_id)
@@ -2616,3 +2705,46 @@ def api_advance_stage(request):
             return JsonResponse({'status': 'error', 'message': 'У сделки нет текущего этапа'})
     
     return JsonResponse({'status': 'ignored', 'message': 'Не все документы собраны'})
+
+# ============================================================
+#  УДАЛЕНИЕ СЧЕТОВ
+# ============================================================
+
+@login_required
+def invoice_registry_delete(request, invoice_id):
+    if not (request.user.is_superuser or request.user.is_staff):
+        raise PermissionDenied
+    invoice = get_object_or_404(BrokerInvoice, id=invoice_id)
+    invoice.delete()
+    flash_messages.success(request, 'Счёт удален.')
+    return redirect(f"{reverse('deal_registry')}?tab=invoices")
+
+# ============================================================
+#  ВЫСТАВЛЕНИЕ СЧЁТА ИЗ СДЕЛКИ И ИЗ РЕЕСТРА БУХГАЛТЕРА
+# ============================================================
+
+@login_required
+def deal_add_invoice(request, deal_id):
+    deal = get_object_or_404(Deal, id=deal_id)
+    
+    # Проверка прав (можно расширить под ваши группы)
+    if not (request.user.is_superuser or request.user.is_staff):
+        flash_messages.error(request, 'У вас нет прав для выставления счетов.')
+        return redirect('deal_detail', deal_id=deal.id)
+
+    if request.method == 'POST':
+        form = BrokerInvoiceForm(request.POST, request.FILES)
+        if form.is_valid():
+            invoice = form.save(commit=False)
+            invoice.deal = deal # Привязываем к сделке
+            invoice.save()
+            flash_messages.success(request, f'Счёт №{invoice.invoice_number} успешно выставлен!')
+            return redirect('deal_detail', deal_id=deal.id)
+    else:
+        # Предзаполняем форму текущей сделкой
+        form = BrokerInvoiceForm(initial={'deal': deal})
+
+    return render(request, 'crm/deal_add_invoice.html', {
+        'deal': deal,
+        'form': form,
+    })

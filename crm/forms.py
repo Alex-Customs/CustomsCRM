@@ -197,13 +197,20 @@ class BrokerInvoiceForm(forms.ModelForm):
         widgets = {
             'broker': forms.Select(attrs={'class': 'form-input'}),
             'deal': forms.Select(attrs={'class': 'form-input'}),
-            'invoice_number': forms.TextInput(attrs={'class': 'form-input', 'placeholder': '123'}),
-            'invoice_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'invoice_number': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Например: 1'}),
+            'invoice_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'), # Календарь!
             'amount': forms.NumberInput(attrs={'class': 'form-input', 'step': '0.01'}),
             'file': forms.FileInput(attrs={'class': 'form-input'}),
             'is_paid': forms.CheckboxInput(attrs={'style': 'width: 20px; height: 20px;'}),
             'comment': forms.Textarea(attrs={'class': 'form-input', 'rows': 2}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Убираем "Select an option" и ставим русский текст
+        self.fields['broker'].empty_label = "— Выберите брокера —"
+        self.fields['deal'].empty_label = "— Без привязки к сделке —"
+        self.fields['deal'].required = False
 
 class ClosingDocumentForm(forms.ModelForm):
     class Meta:

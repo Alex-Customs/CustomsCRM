@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ru">
+{% load crm_tags %}
+<head>
+    <meta charset="UTF-8">
+    <title>Счёт №{{ invoice.invoice_number }}</title>
+    <style>
+        body { font-family: 'Times New Roman', serif; margin: 0; padding: 20px; color: #000; background: #fff; }
+        .container { max-width: 800px; margin: 0 auto; border: 1px solid #000; padding: 20px; }
+        .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 20px; }
+        .header h1 { margin: 0; font-size: 24px; }
+        .bank-details { display: flex; border: 1px solid #000; margin-bottom: 20px; }
+        .bank-details div { padding: 10px; border-right: 1px solid #000; flex: 1; }
+        .bank-details div:last-child { border-right: none; }
+        .title { font-size: 20px; font-weight: bold; margin-bottom: 10px; }
+        .row { display: flex; justify-content: space-between; margin-bottom: 10px; }
+        .row div { flex: 1; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+        th, td { border: 1px solid #000; padding: 8px; text-align: left; }
+        th { background: #eee; }
+        .total { text-align: right; font-size: 18px; font-weight: bold; margin-top: 20px; border-top: 2px solid #000; padding-top: 10px; }
+        .qr-code { text-align: center; margin-top: 20px; }
+        .signature { margin-top: 40px; display: flex; justify-content: space-between; }
+        .signature div { width: 45%; border-top: 1px solid #000; padding-top: 5px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div>
+                <h1>Счёт на оплату № {{ invoice.invoice_number }}</h1>
+                <p>от {{ invoice.invoice_date|date:"d.m.Y" }} г.</p><br>
+                <p>Договор на услуги № {{ invoice.deal.contract_number|default:"—" }} от {{ invoice.deal.contract_date|date:"d.m.Y"|default:"—" }} г.</p>
+            </div>
+            <div style="text-align: right;">
+                <h2>{{ invoice.broker.name }}</h2>
+                <p>ИНН: {{ invoice.broker.inn }}</p>
+            </div>
+        </div>
+
+        <div class="bank-details">
+            <div>
+                <strong>Банк получателя:</strong><br>
+                {{ invoice.broker.bank_name|default:"—" }}
+            </div>
+            <div>
+                <strong>БИК:</strong> {{ invoice.broker.bank_bik|default:"—" }}<br>
+                <strong>Рас.сч. №:</strong> {{ invoice.broker.bank_account|default:"—" }}<br>
+                <strong>Кор.сч. №:</strong> {{ invoice.broker.bank_corr|default:"—" }}
+            </div>
+            <div>
+                <strong>ИНН Получателя:</strong> {{ invoice.broker.inn }}
+            </div>
+        </div>
+
+        <div class="row">
+            <div><strong>Поставщик:</strong> {{ invoice.broker.name }}, ИНН {{ invoice.broker.inn }}</div>
+        </div>
+        <div class="row">
+            <div><strong>Покупатель:</strong> {{ invoice.deal.company.name|default:"—" }}, ИНН {{ invoice.deal.company.inn|default:"—" }}</div>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>№</th>
+                    <th>Товары (работы, услуги)</th>
+                    <th>Кол-во</th>
+                    <th>Ед.</th>
+                    <th>НДС</th>
+                    <th>Цена</th>
+                    <th>Сумма</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>1</td>
+                    <td>Консалтинговые услуги в сфере таможенного оформления и сертификации (Заказ {{ invoice.deal.index|default:"—" }})</td>
+                    <td>1</td>
+                    <td>шт.</td>
+                    <td>Без НДС</td>
+                    <td>{{ invoice.amount|floatformat:2 }}</td>
+                    <td>{{ invoice.amount|floatformat:2 }}</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="total">
+            Итого к оплате: <strong>{{ invoice.amount|floatformat:2 }} ₽</strong>
+        </div>
+
+        <div class="qr-code">
+            <p><strong>Для оплаты отсканируйте QR-код:</strong></p>
+            <img src="data:image/png;base64,{{ qr_code }}" alt="QR-код для оплаты" style="width: 150px; height: 150px;">
+        </div>
+
+        <div class="signature">
+            <div>Индивидуальный предпримениматель  _________________ {{ invoice.broker.director|default:"—" }}</div>
+        </div>
+    </div>
+</body>
+</html>

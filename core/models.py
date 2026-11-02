@@ -42,6 +42,12 @@ class UserProfile(models.Model):
     accent_color = models.CharField("Цвет акцента", max_length=7, default='#4CAF50')
     bg_image = models.ImageField("Фоновый рисунок", upload_to='backgrounds/', blank=True, null=True)
     bg_opacity = models.FloatField("Прозрачность фона", default=0.2)
+        # НОВОЕ ПОЛЕ ДЛЯ РАЗМЕРА ФОНА
+    bg_size = models.PositiveIntegerField(
+        "Размер фонового рисунка (px)", 
+        default=0, 
+        help_text="0 — на весь экран (cover), иначе — фиксированный размер в пикселях"
+    )
 
     # --- ДЕКОР САЙДБАРА ---
     sidebar_deco_image = models.ImageField(

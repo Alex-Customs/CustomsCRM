@@ -227,10 +227,10 @@
             <tbody>
                 {% for i in invoices %}
                 <tr>
-                    <td><strong>{{ i.invoice_number }}</strong></td>
+                    <td><strong style="color: var(--accent);">{{ i.invoice_number }}</strong></td>
                     <td>{{ i.broker.name }}</td>
                     <td>{{ i.invoice_date|date:"d.m.Y" }}</td>
-                    <td>{{ i.amount|floatformat:2 }} ₽</td>
+                    <td style="font-weight: bold;">{{ i.amount|floatformat:2 }} ₽</td>
                     <td>
                         {% if i.deal %}
                             <a href="{% url 'deal_detail' i.deal.id %}" class="badge-deal">{{ i.deal.index }}</a>
@@ -245,13 +245,17 @@
                     </td>
                     <td>
                         {% if i.file %}
-                            <a href="{{ i.file.url }}" target="_blank" style="color: #2196F3;">📎</a>
+                            <a href="{{ i.file.url }}" target="_blank" style="color: #2196F3;">📎 Скачать</a>
                         {% else %}
                             —
                         {% endif %}
                     </td>
                     <td>
-                        <a href="{% url 'invoice_registry_edit' i.id %}" class="btn-edit">✏️</a>
+                        <a href="{% url 'invoice_registry_edit' i.id %}" class="btn-edit" title="Редактировать">✏️</a>
+                        <form method="POST" action="{% url 'invoice_registry_delete' i.id %}" style="display:inline;">
+                            {% csrf_token %}
+                            <button type="submit" class="btn-delete" onclick="return confirm('Удалить счёт?');">🗑️</button>
+                        </form>
                     </td>
                 </tr>
                 {% empty %}

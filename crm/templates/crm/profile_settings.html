@@ -442,6 +442,26 @@
             </span>
         </div>
 
+                <!-- ================= РАЗМЕР ФОНА ================= -->
+        <div class="form-group" style="margin-top: 20px;">
+            <label>Размер фонового рисунка</label>
+            <div style="display: flex; align-items: center; gap: 15px;">
+                <!-- Используем form.bg_size, если оно есть в форме, иначе просто input -->
+                {% if form.bg_size %}
+                    {{ form.bg_size }}
+                {% else %}
+                    <input type="range" name="bg_size" id="id_bg_size" min="0" max="2000" step="50" 
+                           value="{{ user.profile.bg_size|default:0 }}" style="flex: 1;">
+                {% endif %}
+                <span id="bgSizeValue" style="min-width: 45px; text-align: right; font-weight: bold; color: var(--accent);">
+                    {{ user.profile.bg_size|default:0 }}
+                </span>
+            </div>
+            <span class="theme-hint" style="margin-top: 6px;">
+                0 — на весь экран (растянуть) · больше 0 — фиксированный размер в пикселях (будет повторяться)
+            </span>
+        </div>
+
         <hr class="divider">
         <h3 style="color: var(--text-main); margin-bottom: 20px;">📐 Раскладка декларации (ДТ)</h3>
 
@@ -507,6 +527,14 @@
         if (slider && output) {
             slider.addEventListener('input', () => {
                 output.textContent = parseFloat(slider.value).toFixed(2);
+            });
+        }
+
+        const sizeSlider = document.getElementById('id_bg_size');
+        const sizeOutput = document.getElementById('bgSizeValue');
+        if (sizeSlider && sizeOutput) {
+            sizeSlider.addEventListener('input', () => {
+                sizeOutput.textContent = sizeSlider.value;
             });
         }
 

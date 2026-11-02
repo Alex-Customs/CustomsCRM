@@ -110,13 +110,87 @@
             background-attachment: fixed;
         }
 
-        * { box-sizing: border-box; }
-
-        body {
-            {% if user.profile.bg_image %}
-            background-image: url('{{ user.profile.bg_image.url }}') !important;
+                [data-theme="vladivostok"] {
+            --bg-main: #d0dee9;
+            --bg-sidebar: #ffffff;
+            --bg-panel: #ffffff;
+            --bg-hover: #e3e8ed;
+            --text-main: #1a2b3c;
+            --text-muted: #607486;
+            --border-color: #cfd8e3;
+            --danger: #d32f2f;
+            --accent: #025d92;
+            background-image: linear-gradient(to bottom, rgba(238, 242, 245, 0.9), rgba(255, 255, 255, 0.9));
             background-size: cover;
             background-attachment: fixed;
+        }
+
+        [data-theme="forest"] {
+            --bg-main: #b0b3ad;
+            --bg-sidebar: #263d20;
+            --bg-panel: #3e5042;
+            --bg-hover: #9cad02;
+            --text-main: #ffffff;
+            --text-muted: #ffffff;
+            --border-color: #c5e1a5;
+            --danger: #d32f2f;
+            --accent: #7a370a;
+            background-image: 
+                linear-gradient(135deg, #f1f8e9 0%, #dcedc8 100%);
+            background-attachment: fixed;
+        }
+
+        [data-theme="mojito"] {
+            --bg-main: #f0fdf4;
+            --bg-sidebar: #ffffff;
+            --bg-panel: #ffffff;
+            --bg-hover: #dcfce7;
+            --text-main: #14532d;
+            --text-muted: #4ade80;
+            --border-color: #bbf7d0;
+            --danger: #d32f2f;
+            --accent: #22c55e;
+            background-image: 
+                radial-gradient(at 80% 10%, rgba(74, 222, 128, 0.15) 0px, transparent 50%),
+                radial-gradient(at 20% 90%, rgba(187, 247, 208, 0.2) 0px, transparent 50%),
+                linear-gradient(120deg, #f0fdf4 0%, #dcfce7 100%);
+            background-attachment: fixed;
+        }
+        
+        [data-theme="lavender"] {
+            --bg-main: #faf5ff;
+            --bg-sidebar: #ffffff;
+            --bg-panel: #ffffff;
+            --bg-hover: #f3e8ff;
+            --text-main: #4a148c;
+            --text-muted: #9c27b0;
+            --border-color: #e1bee7;
+            --danger: #d32f2f;
+            --accent: #8e24aa;
+            background-image: 
+                radial-gradient(at 10% 20%, rgba(233, 213, 255, 0.4) 0px, transparent 50%),
+                radial-gradient(at 90% 80%, rgba(250, 245, 255, 0.8) 0px, transparent 50%),
+                linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%);
+            background-attachment: fixed;
+        }
+
+        * { box-sizing: border-box; }
+
+                body {
+            {% if user.profile.bg_image %}
+            background-image: url('{{ user.profile.bg_image.url }}') !important;
+            
+            /* Логика размера фона */
+            {% if user.profile.bg_size and user.profile.bg_size > 0 %}
+                background-size: {{ user.profile.bg_size }}px auto !important;
+                background-repeat: repeat; /* Если размер задан, повторяем как узор */
+            {% else %}
+                background-size: cover !important;
+                background-repeat: no-repeat;
+            {% endif %}
+            
+            background-attachment: fixed;
+            background-position: center center;
             {% else %}
             background-color: var(--bg-main);
             {% endif %}
@@ -162,14 +236,18 @@
             position: absolute;
             top: 0; left: 0; right: 0; bottom: 0;
             background-image: {% if user.profile.sidebar_deco_image %}url('{{ user.profile.sidebar_deco_image.url }}'){% else %}none{% endif %};
-            background-size: {{ user.profile.sidebar_deco_size|default:200 }}px auto;
-            background-position: center;
-            background-repeat: repeat;
+            /* Или можно сделать так, чтобы размер применялся только если он задан, иначе растягивался: */
+            /* background-size: {% if user.profile.sidebar_deco_size %}{{ user.profile.sidebar_deco_size }}px auto{% else %}cover{% endif %}; */
+            
+            /* Рисунок будет растягиваться на весь сайдбар, не повторяясь */
+            background-size: {{ user.profile.sidebar_deco_size|default:200 }}px auto; 
+            background-position: center center;
+            background-repeat: no-repeat; /* Убираем эффект "ковра" */
+            
+            /* Прозрачность */
             opacity: {{ user.profile.sidebar_deco_opacity|default:0.15 }};
             z-index: 0;
             pointer-events: none;
-            /* Убираем возможные конфликты */
-            filter: none;
             mix-blend-mode: normal;
         }
 

@@ -287,7 +287,7 @@ def upload_invoice_to(instance, filename):
 
 class BrokerInvoice(models.Model):
     broker = models.ForeignKey(Broker, on_delete=models.CASCADE, related_name='invoices', verbose_name="Брокер")
-    deal = models.ForeignKey(Deal, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Сделка")
+    deal = models.ForeignKey(Deal, on_delete=models.SET_NULL, null=True, blank=True, related_name='invoices', verbose_name="Сделка")
     invoice_number = models.CharField("Номер счёта", max_length=50)
     invoice_date = models.DateField("Дата счёта", default=timezone.now)
     amount = models.DecimalField("Сумма", max_digits=12, decimal_places=2, default=0.00)

@@ -1,0 +1,44 @@
+{% extends 'crm/base.html' %}
+{% block content %}
+<div class="panel" style="max-width: 600px; margin: 0 auto;">
+    <h2>Выставление счёта по сделке {{ deal.index }}</h2>
+    <p style="color: var(--text-muted); margin-bottom: 20px;">{{ deal.title }}</p>
+    
+    <form method="POST" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="form-group">
+            <label>Брокер (ИП):</label>
+            {{ form.broker }}
+        </div>
+        <div class="form-group">
+            <label>Номер счёта:</label>
+            {{ form.invoice_number }}
+        </div>
+        <div class="form-group">
+            <label>Дата счёта:</label>
+            {{ form.invoice_date }}
+        </div>
+        <div class="form-group">
+            <label>Сумма (₽):</label>
+            {{ form.amount }}
+        </div>
+        <div class="form-group">
+            <label>Файл счёта (PDF/фото):</label>
+            {{ form.file }}
+        </div>
+        <div class="form-group" style="display: flex; align-items: center; gap: 10px;">
+            {{ form.is_paid }}
+            <label style="margin: 0;">Счёт оплачен</label>
+        </div>
+        <div class="form-group">
+            <label>Комментарий:</label>
+            {{ form.comment }}
+        </div>
+        
+        <div style="margin-top: 20px; display: flex; gap: 10px;">
+            <button type="submit" class="btn" style="background: #E91E63;">Сохранить счёт</button>
+            <a href="{% url 'deal_detail' deal.id %}" class="btn btn-secondary">Отмена</a>
+        </div>
+    </form>
+</div>
+{% endblock %}
