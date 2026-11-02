@@ -9,6 +9,7 @@ from docx import Document as DocxDocument
 from docx.oxml.ns import qn
 from django.conf import settings
 from io import BytesIO
+from urllib.parse import quote
 
 from django.shortcuts import render, get_object_or_404, redirect
 from django.http import JsonResponse, HttpResponse
@@ -1116,18 +1117,34 @@ def invoice_registry_edit(request, invoice_id=None):
 def print_invoice(request, invoice_id):
     invoice = get_object_or_404(BrokerInvoice, id=invoice_id)
     
-    # Формируем текст для QR-кода (стандарт для платежей)
-    # В идеале здесь должна быть ссылка на оплату или реквизиты
-    qr_text = f"Счёт №{invoice.invoice_number} от {invoice.invoice_date}. Сумма: {invoice.amount} руб. Получатель: {invoice.broker.name}, ИНН {invoice.broker.inn}"
+    # Формируем строку по стандарту ГОСТ Р 56042-2014
+    # Name - получатель, PersonalAcc - расчетный счет, BankName - банк, BIC - БИК, CorrespAcc - корсчет
+    # Sum - сумма в копейках (умножаем на 100 и переводим в целое число)
+    
+    amount_kopecks = int(invoice.amount * 100)
+    
+    # Очищаем строки от лишних символов, чтобы не ломать QR
+    broker_name = invoice.broker.name.replace('"', '') if invoice.broker.name else ""
+    
+    qr_text = (
+        f"ST00012|"
+        f"Name={broker_name}|"
+        f"PersonalAcc={invoice.broker.bank_account or ''}|"
+        f"BankName={invoice.broker.bank_name or ''}|"
+        f"BIC={invoice.broker.bank_bik or ''}|"
+        f"CorrespAcc={invoice.broker.bank_corr or ''}|"
+        f"Sum={amount_kopecks}|"
+        f"Purpose=Оплата по счету №{invoice.invoice_number} от {invoice.invoice_date.strftime('%d.%m.%Y')}|"
+        f"PayeeINN={invoice.broker.inn or ''}"
+    )
     
     # Генерируем QR-код
-    qr = qrcode.QRCode(version=1, box_size=10, border=2)
+    qr = qrcode.QRCode(version=10, box_size=10, border=2) # Увеличили version для длинной строки
     qr.add_data(qr_text)
     qr.make(fit=True)
     
     img = qr.make_image(fill_color="black", back_color="white")
     
-    # Сохраняем в буфер и кодируем в base64
     buffer = BytesIO()
     img.save(buffer, format="PNG")
     qr_base64 = base64.b64encode(buffer.getvalue()).decode()
