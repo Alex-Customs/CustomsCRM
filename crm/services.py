@@ -21,12 +21,23 @@ def get_company_by_inn(inn):
         result = response.json()
         if result.get("suggestions"):
             company = result["suggestions"][0]["data"]
+            name_data = company.get("name", {})
+            management = company.get("management", {})
+            state = company.get("state", {})
+            
             return {
                 "name": result["suggestions"][0]["value"],
+                "short_name": name_data.get("short_with_opf"),
                 "inn": company.get("inn"),
                 "kpp": company.get("kpp"),
                 "ogrn": company.get("ogrn"),
                 "address": company.get("address", {}).get("value"),
+                "director_name": management.get("name"),
+                "director_post": management.get("post"),
+                # НОВЫЕ ПОЛЯ
+                "status": state.get("status"), # ACTIVE, LIQUIDATING, LIQUIDATED и т.д.
+                "email": company.get("emails", [{}])[0].get("value") if company.get("emails") else None,
+                "phone": company.get("phones", [{}])[0].get("value") if company.get("phones") else None,
             }
     except Exception as e:
         print(f"Ошибка при запросе к DaData: {e}")

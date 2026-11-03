@@ -1,0 +1,37 @@
+{% extends 'crm/base.html' %}
+{% block content %}
+<div class="panel" style="max-width: 800px; margin: 0 auto;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+        <h3 style="margin: 0; color: var(--accent);">📝 Самопроверка ДТ (Сделка {{ deal.index }})</h3>
+        <span style="font-size: 12px; color: var(--text-muted);">Вопрос ID: {{ question.id }}</span>
+    </div>
+
+    <!-- Картинка -->
+    {% if question.image %}
+        <div style="text-align: center; margin-bottom: 20px;">
+            <img src="/media/{{ question.image }}" alt="Схема" style="max-width: 100%; max-height: 300px; border-radius: 8px;">
+        </div>
+    {% endif %}
+
+    <div style="background: var(--bg-main); padding: 20px; border-radius: 8px; margin-bottom: 20px; border-left: 4px solid var(--accent);">
+        <h4 style="margin-top: 0;">{{ question.title }}</h4>
+        {% if question.text %}
+            <p style="color: var(--text-muted); font-size: 14px; line-height: 1.6;">{{ question.text|linebreaks }}</p>
+        {% endif %}
+    </div>
+
+    <form method="POST">
+        {% csrf_token %}
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+            {% for ans in question.answers %}
+                <label style="display: flex; align-items: center; gap: 10px; padding: 15px; background: var(--bg-hover); border-radius: 8px; cursor: pointer; border: 1px solid var(--border-color); transition: all 0.2s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border-color)'">
+                    <input type="radio" name="answer" value="{{ ans.label }}" required style="width: 20px; height: 20px;">
+                    <span style="font-weight: bold; font-size: 16px;">{{ ans.label }}</span>
+                </label>
+            {% endfor %}
+        </div>
+        
+        <button type="submit" class="btn" style="width: 100%; margin-top: 25px; font-size: 16px;">Ответить</button>
+    </form>
+</div>
+{% endblock %}

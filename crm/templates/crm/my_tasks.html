@@ -1,0 +1,207 @@
+{% extends 'crm/base.html' %}
+{% block title %}Мои задачи — Таможенная CRM{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+    <div>
+        <h1 style="margin: 0;">📋 {% if show_all %}Все задачи фирмы{% else %}Мои задачи{% endif %} <span style="font-size: 16px; color: var(--text-muted); font-weight: normal;">({{ total_count }})</span></h1>
+    </div>
+    
+    <div style="display: flex; gap: 15px; align-items: center;">
+        <!-- Фильтры для руководителя -->
+        {% if is_manager %}
+        <form method="GET" style="display: flex; gap: 10px; align-items: center;">
+            <input type="hidden" name="show_all" value="1">
+            <input type="hidden" name="view" value="{{ view_type }}">
+            
+            <select name="assigned_to" class="filter-input" style="padding: 8px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-main); color: var(--text-main);">
+                <option value="">Все сотрудники</option>
+                {% for emp in employees %}
+                    <option value="{{ emp.id }}" {% if selected_employee == emp.id|stringformat:"s" %}selected{% endif %}>{{ emp.get_full_name|default:emp.username }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn" style="padding: 8px 15px;">Фильтр</button>
+        </form>
+        
+        <a href="?show_all={% if show_all %}0{% else %}1{% endif %}&view={{ view_type }}" 
+           class="btn" style="background: {% if show_all %}var(--accent){% else %}var(--bg-hover){% endif %}; text-decoration: none; padding: 8px 15px; color: {% if show_all %}white{% else %}var(--text-main){% endif %};">
+           {% if show_all %}👤 Только мои{% else %}👥 Все задачи{% endif %}
+        </a>
+        {% endif %}
+        
+        <!-- Переключатель Список/Канбан -->
+        <div class="view-toggle" style="display: flex; background: var(--bg-panel); border-radius: 6px; overflow: hidden; border: 1px solid var(--border-color);">
+            <a href="?view=list&show_all={% if show_all %}1{% else %}0{% endif %}" style="padding: 8px 16px; text-decoration: none; color: {% if view_type == 'list' %}white{% else %}var(--text-muted){% endif %}; background: {% if view_type == 'list' %}var(--accent){% else %}transparent{% endif %};">Список</a>
+            <a href="?view=kanban&show_all={% if show_all %}1{% else %}0{% endif %}" style="padding: 8px 16px; text-decoration: none; color: {% if view_type == 'kanban' %}white{% else %}var(--text-muted){% endif %}; background: {% if view_type == 'kanban' %}var(--accent){% else %}transparent{% endif %};">Канбан</a>
+            <a href="?show_all=1&all_time=1" class="btn" style="background: var(--bg-hover); color: var(--text-main); text-decoration: none; padding: 8px 15px; border-radius: 6px; border: 1px solid var(--border-color);">📅 Все задачи (включая будущие)</a>
+        </div>
+    </div>
+</div>
+
+{% if view_type == 'kanban' %}
+<!-- КАНБАН -->
+<div style="display: flex; gap: 20px; overflow-x: auto; padding-bottom: 20px; align-items: flex-start;">
+    <!-- Просроченные -->
+    <div style="min-width: 300px; background: var(--bg-panel); border-radius: 8px; border: 1px solid var(--border-color); border-top: 4px solid var(--danger); padding: 15px;">
+        <h3 style="margin-top: 0; color: var(--danger);">Просроченные ({{ overdue.count }})</h3>
+        {% for task in overdue %}
+            {% include 'crm/task_card.html' with task=task %}
+        {% empty %}<p style="color: var(--text-muted); text-align: center;">Нет задач</p>{% endfor %}
+    </div>
+    <!-- На сегодня -->
+    <div style="min-width: 300px; background: var(--bg-panel); border-radius: 8px; border: 1px solid var(--border-color); border-top: 4px solid var(--warning); padding: 15px;">
+        <h3 style="margin-top: 0; color: var(--warning);">На сегодня ({{ today_tasks.count }})</h3>
+        {% for task in today_tasks %}
+            {% include 'crm/task_card.html' with task=task %}
+        {% empty %}<p style="color: var(--text-muted); text-align: center;">Нет задач</p>{% endfor %}
+    </div>
+    <!-- На завтра -->
+    <div style="min-width: 300px; background: var(--bg-panel); border-radius: 8px; border: 1px solid var(--border-color); border-top: 4px solid #2196F3; padding: 15px;">
+        <h3 style="margin-top: 0; color: #2196F3;">На завтра ({{ tomorrow_tasks.count }})</h3>
+        {% for task in tomorrow_tasks %}
+            {% include 'crm/task_card.html' with task=task %}
+        {% empty %}<p style="color: var(--text-muted); text-align: center;">Нет задач</p>{% endfor %}
+    </div>
+    <!-- На неделю -->
+    <div style="min-width: 300px; background: var(--bg-panel); border-radius: 8px; border: 1px solid var(--border-color); border-top: 4px solid var(--accent); padding: 15px;">
+        <h3 style="margin-top: 0; color: var(--accent);">На неделю ({{ week_tasks.count }})</h3>
+        {% for task in week_tasks %}
+            {% include 'crm/task_card.html' with task=task %}
+        {% empty %}<p style="color: var(--text-muted); text-align: center;">Нет задач</p>{% endfor %}
+    </div>
+</div>
+
+{% else %}
+<!-- СПИСОК -->
+<div class="panel">
+    {% if overdue %}
+    <h3 style="color: var(--danger); border-bottom: 2px solid var(--danger); padding-bottom: 10px;">Просроченные ({{ overdue.count }})</h3>
+    {% for task in overdue %}{% include 'crm/task_row.html' with task=task %}{% endfor %}
+    {% endif %}
+
+    {% if today_tasks %}
+    <h3 style="color: var(--warning); border-bottom: 2px solid var(--warning); padding-bottom: 10px; margin-top: 20px;">На сегодня ({{ today_tasks.count }})</h3>
+    {% for task in today_tasks %}{% include 'crm/task_row.html' with task=task %}{% endfor %}
+    {% endif %}
+
+    {% if tomorrow_tasks %}
+    <h3 style="color: #2196F3; border-bottom: 2px solid #2196F3; padding-bottom: 10px; margin-top: 20px;">На завтра ({{ tomorrow_tasks.count }})</h3>
+    {% for task in tomorrow_tasks %}{% include 'crm/task_row.html' with task=task %}{% endfor %}
+    {% endif %}
+
+    {% if week_tasks %}
+    <h3 style="color: var(--accent); border-bottom: 2px solid var(--accent); padding-bottom: 10px; margin-top: 20px;">На неделю ({{ week_tasks.count }})</h3>
+    {% for task in week_tasks %}{% include 'crm/task_row.html' with task=task %}{% endfor %}
+    {% endif %}
+
+    {% if not overdue and not today_tasks and not tomorrow_tasks and not week_tasks %}
+    <p style="text-align: center; color: var(--text-muted); padding: 30px;">🎉 У вас нет активных задач!</p>
+    {% endif %}
+</div>
+{% endif %}
+
+<!-- Модальное окно для переноса задачи -->
+<div id="postpone-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 9999; justify-content: center; align-items: center;">
+    <div style="background: var(--bg-panel); padding: 25px; border-radius: 10px; width: 350px; border: 1px solid var(--border-color); box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
+        <h3 style="margin-top: 0; color: var(--text-main);">📅 Перенести задачу</h3>
+        <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 15px;">Выберите новую дату для задачи:</p>
+        
+        <input type="text" id="new-date-input" class="form-input" placeholder="Выберите дату..." style="width: 100%; margin-bottom: 20px;">
+        
+        <div style="display: flex; gap: 10px; justify-content: flex-end;">
+            <button onclick="closePostponeModal()" class="btn btn-secondary" style="padding: 8px 15px; background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer;">Отмена</button>
+            <button onclick="confirmPostpone()" class="btn" style="padding: 8px 15px; background: var(--accent); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">Перенести</button>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentTaskId = null;
+
+document.addEventListener('DOMContentLoaded', () => {
+    // 1. Обработка галочек (выполнение задач)
+    document.querySelectorAll('.task-checkbox').forEach(checkbox => {
+        checkbox.addEventListener('change', function() {
+            const taskId = this.getAttribute('data-id');
+            const isChecked = this.checked;
+            let resultText = '';
+
+            if (isChecked) {
+                resultText = prompt("Введите результат задачи (комментарий):");
+                if (resultText === null) {
+                    this.checked = false;
+                    return;
+                }
+            }
+
+            fetch('/api/toggle_task/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
+                body: JSON.stringify({ task_id: taskId, result: resultText })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    location.reload(); 
+                } else {
+                    this.checked = !this.checked;
+                    alert(data.message || 'Не удалось обновить задачу');
+                }
+            })
+            .catch(() => { this.checked = !this.checked; alert('Ошибка соединения'); });
+        });
+    });
+
+    // 2. Инициализация календаря Flatpickr для модального окна
+    if (typeof flatpickr !== 'undefined') {
+        flatpickr("#new-date-input", {
+            locale: "ru",
+            dateFormat: "Y-m-d",
+            altInput: true,
+            altFormat: "d.m.Y",
+            minDate: "today", // Нельзя перенести на прошлое
+        });
+    }
+});
+
+// 3. Функции для работы с модальным окном
+function postponeTask(taskId) {
+    currentTaskId = taskId;
+    document.getElementById('postpone-modal').style.display = 'flex';
+}
+
+function closePostponeModal() {
+    document.getElementById('postpone-modal').style.display = 'none';
+    document.getElementById('new-date-input').value = '';
+    currentTaskId = null;
+}
+
+function confirmPostpone() {
+    const newDate = document.getElementById('new-date-input').value;
+    if (!newDate) {
+        alert('Пожалуйста, выберите дату.');
+        return;
+    }
+
+    // Отправляем форму
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = `/task/${currentTaskId}/postpone/`;
+    
+    const csrfInput = document.createElement('input');
+    csrfInput.type = 'hidden';
+    csrfInput.name = 'csrfmiddlewaretoken';
+    csrfInput.value = '{{ csrf_token }}';
+    
+    const dateInput = document.createElement('input');
+    dateInput.type = 'hidden';
+    dateInput.name = 'new_date';
+    dateInput.value = newDate;
+    
+    form.appendChild(csrfInput);
+    form.appendChild(dateInput);
+    document.body.appendChild(form);
+    form.submit();
+}
+</script>
+{% endblock %}

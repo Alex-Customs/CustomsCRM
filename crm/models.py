@@ -16,6 +16,7 @@ class Company(models.Model):
     kpp = models.CharField("КПП", max_length=9, blank=True, null=True)
     ogrn = models.CharField("ОГРН", max_length=15, blank=True, null=True)
     legal_address = models.TextField("Юридический адрес", blank=True, null=True)
+    dadata_status = models.CharField("Статус (DaData)", max_length=50, blank=True, null=True)
     
     email = models.EmailField("Почта", blank=True, null=True)
     phone = models.CharField("Телефон", max_length=20, blank=True, null=True)
@@ -33,6 +34,22 @@ class Company(models.Model):
 
     notes_for_declarants = models.TextField("Пояснения для декларантов", blank=True)
     notes_for_management = models.TextField("Пояснения для руководства", blank=True)
+
+    FTS_LOGIN_TYPE_CHOICES = (
+        ('snils', 'СНИЛС'),
+        ('inn', 'ИНН физлица'),
+        ('login', 'Логин'),
+    )
+    fts_login_type = models.CharField(
+        "Тип логина ФТС", 
+        max_length=10, 
+        choices=FTS_LOGIN_TYPE_CHOICES, 
+        default='snils'
+    )
+    fts_login = models.CharField("Логин для ФТС", max_length=255, blank=True, null=True)
+    fts_password = models.CharField("Пароль для ФТС", max_length=255, blank=True, null=True)
+
+
 
     class Meta:
         verbose_name = "Компания"
@@ -113,14 +130,14 @@ class Deal(models.Model):
     title = models.CharField("Название сделки", max_length=255)
     index = models.CharField("Индекс сделки", max_length=50, unique=True, blank=True)
     work_type = models.CharField("Тип работы", max_length=10, choices=WORK_TYPES)
-
     responsible = models.ForeignKey(User, verbose_name="Ответственный", on_delete=models.SET_NULL, null=True)
     stage = models.CharField("Этап (старое)", max_length=100, default="Новый лид")
     stage_ref = models.ForeignKey(PipelineStage, verbose_name="Этап воронки", on_delete=models.SET_NULL, null=True, blank=True, related_name='deals')
-
     amount = models.DecimalField("Сумма", max_digits=12, decimal_places=2, default=0.00)
     created_at = models.DateTimeField("Дата создания", auto_now_add=True)
     dt_number = models.CharField("Номер ДТ", max_length=50, blank=True, null=True)
+    start_date = models.DateField("Дата начала работ", null=True, blank=True)
+    end_date = models.DateField("Дата завершения", null=True, blank=True)
 
     # --- ПОЛЯ ДЛЯ ЗАКРЫТИЯ, УСПЕШНОГО И НЕУСПЕШНОГО ---
     CLOSING_STATUS_CHOICES = (
@@ -131,6 +148,43 @@ class Deal(models.Model):
     closing_status = models.CharField("Статус закрытия", max_length=10, choices=CLOSING_STATUS_CHOICES, default='open')
     closing_reason = models.TextField("Причина отказа / Комментарий", blank=True, null=True)
     # -------------------------------
+
+    RESULT_CODE_CHOICES = (
+        ('10', '10 - Выпуск разрешен'),
+        ('12', '12 - Выпуск с обеспечением'),
+        ('90', '90 - Отказ в выпуске'),
+    )
+    result_code = models.CharField(
+        "Код завершения", 
+        max_length=2, 
+        choices=RESULT_CODE_CHOICES, 
+        blank=True, 
+        null=True
+    )
+    # Дополнительные поля для кода 12
+    security_amount = models.DecimalField(
+        "Сумма обеспечения (₽)", 
+        max_digits=12, 
+        decimal_places=2, 
+        null=True, 
+        blank=True
+    )
+    security_deadline = models.DateField(
+        "Срок предоставления документов", 
+        null=True, 
+        blank=True
+    )
+
+    CHECKLIST_TYPE_CHOICES = (
+        ('import', 'Импорт'),
+        ('export', 'Экспорт'),
+    )
+    checklist_type = models.CharField(
+        "Тип чек-листа", 
+        max_length=20, 
+        choices=CHECKLIST_TYPE_CHOICES, 
+        default='import'
+    )
 
     is_paid = models.BooleanField("Оплачено", default=False)
 
@@ -234,7 +288,15 @@ class DealHistory(models.Model):
 
 
 class DocumentChecklistItem(models.Model):
+    OPERATION_CHOICES = (
+        ('import', 'Импорт'),
+        ('export', 'Экспорт'),
+    )
+    
     deal = models.ForeignKey(Deal, related_name='checklist', on_delete=models.CASCADE)
+    # НОВОЕ ПОЛЕ
+    operation_type = models.CharField("Тип операции", max_length=20, choices=OPERATION_CHOICES, default='import')
+    
     name = models.CharField("Название документа", max_length=255)
     is_required = models.BooleanField("Обязательный", default=True)
     is_received = models.BooleanField("Получен", default=False)
@@ -271,6 +333,8 @@ class BrokerContract(models.Model):
     deal = models.ForeignKey(Deal, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Сделка")
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, verbose_name="Кто создал")
     created_at = models.DateTimeField("Дата создания записи", auto_now_add=True)
+    deal = models.ForeignKey(Deal, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Сделка")
+    company = models.ForeignKey(Company, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Клиент")
     
     file = models.FileField("Файл договора", upload_to=upload_contract_to, blank=True, null=True)
     comment = models.TextField("Комментарий / Примечание", blank=True, null=True)
@@ -334,3 +398,22 @@ class ClosingDocument(models.Model):
 
     def __str__(self):
         return f"{self.get_doc_type_display()} №{self.doc_number} от {self.company.name}"
+
+class DeclarationCheckReport(models.Model):
+    deal = models.ForeignKey(Deal, on_delete=models.CASCADE, related_name='check_reports', verbose_name="Сделка")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, verbose_name="Кто проверял")
+    created_at = models.DateTimeField("Дата проверки", auto_now_add=True)
+    
+    # Здесь будем хранить JSON с ответами (вопрос - ответ - статус)
+    data = models.JSONField("Результаты проверки", default=dict)
+    
+    # Итоговый статус: все ли пройдено
+    is_success = models.BooleanField("Успешно пройден", default=False)
+
+    class Meta:
+        verbose_name = "Отчет самопроверки ДТ"
+        verbose_name_plural = "Отчеты самопроверки ДТ"
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Проверка {self.deal.index} от {self.created_at.strftime('%d.%m.%Y %H:%M')}"

@@ -1,0 +1,23 @@
+<div class="org-node-v">
+    <div class="position-card">
+        <div class="position-title">{{ node.name }}</div>
+        {% for emp_pos in node.employees.all %}
+            {% if emp_pos.is_active %}
+                <div class="employee-tag">
+                    {% if emp_pos.user.profile.avatar %}
+                        <img src="{{ emp_pos.user.profile.avatar.url }}" alt="">
+                    {% endif %}
+                    {{ emp_pos.user.get_full_name|default:emp_pos.user.username }}
+                </div>
+            {% endif %}
+        {% endfor %}
+    </div>
+
+    {% if node.children.exists %}
+        <div class="org-children-v">
+            {% for child in node.children.all %}
+                {% include 'crm/org_node.html' with node=child %}
+            {% endfor %}
+        </div>
+    {% endif %}
+</div>

@@ -23,6 +23,7 @@ urlpatterns = [
     path('deal/<int:deal_id>/', views.deal_detail, name='deal_detail'),
     path('api/toggle-checklist/', views.toggle_checklist_item, name='toggle_checklist_item'),
     path('deal/<int:deal_id>/close/', views.deal_close, name='deal_close'),
+    path('deal/<int:deal_id>/switch-checklist/<str:op_type>/', views.switch_checklist_type, name='switch_checklist_type'),
 
     # Компании
     path('company/create/', views.company_create, name='company_create'),
@@ -85,6 +86,10 @@ urlpatterns = [
     path('deal/<int:deal_id>/print/', views.print_choose, name='print_choose'),
     path('deal/<int:deal_id>/print/<str:doc_type>/', views.print_generate, name='print_generate'),
 
+    # Задачи
+    path('my-tasks/', views.my_tasks, name='my_tasks'),
+    path('task/<int:task_id>/postpone/', views.task_postpone, name='task_postpone'),
+
     # Кадры (HR)
     path('hr/', views.hr_management, name='hr_management'),
     path('hr/position/add/', views.position_edit, name='position_edit'),
@@ -97,6 +102,7 @@ urlpatterns = [
     path('profile/add-child/', views.add_child, name='add_child'),
     path('profile/delete-child/<int:child_id>/', views.delete_child, name='delete_child'),
     path('company-map/', views.company_map, name='company_map'),
+    path('hr/employee/create/', views.hr_create_employee, name='hr_create_employee'),
 
     # Настройки КТС, на какую стоимость не реагировать
     path('settings/global/', views.global_settings, name='global_settings'),
@@ -104,9 +110,12 @@ urlpatterns = [
     # Справочник и Чек-листы
     path('reference/', views.reference_list, name='reference_list'),
     path('reference/<int:article_id>/', views.reference_detail, name='reference_detail'),
-    
     path('checklist/start/<str:section_code>/', views.checklist_start, name='checklist_start'),
     path('checklist/view/<str:section_code>/', views.checklist_view, name='checklist_view'),
+    path('deal/<int:deal_id>/check/<str:question_id>/', views.declaration_check_step, name='declaration_check_step'),
+    path('deal/<int:deal_id>/check-declaration/', views.declaration_check_start, name='declaration_check_start'),
+    path('report/check/<int:report_id>/', views.declaration_check_view, name='declaration_check_view'),
+    path('check-reports/', views.check_reports_log, name='check_reports_log'),
 
     # Тестирование
     path('quiz/', views.quiz_start, name='quiz_start'),

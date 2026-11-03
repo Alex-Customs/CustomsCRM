@@ -98,11 +98,11 @@
 
 <!-- Вкладки -->
 <div class="tabs">
-    <a href="?tab=history" class="tab-btn {% if active_tab == 'history' %}active{% endif %}">
-        📋 История изменений
-    </a>
     <a href="?tab=summary" class="tab-btn {% if active_tab == 'summary' %}active{% endif %}">
         💰 Сводка по сделкам
+    </a>
+    <a href="?tab=history" class="tab-btn {% if active_tab == 'history' %}active{% endif %}">
+        📋 История изменений
     </a>
 </div>
 
@@ -129,7 +129,7 @@
             <select name="user" class="filter-input">
                 <option value="">Все</option>
                 {% for u in users %}
-                    <option value="{{ u.id }}" {% if request.GET.user == u.id|stringformat:"s" %}selected{% endif %}>{{ u.username }}</option>
+                    <option value="{{ u.id }}" {% if request.GET.user == u.id|stringformat:"s" %}selected{% endif %}>{{ u.get_full_name|default:u.username }}</option>
                 {% endfor %}
             </select>
         </div>
@@ -170,7 +170,14 @@
                         <a href="{% url 'deal_detail' record.deal.id %}" class="badge-deal">{{ record.deal.index }}</a>
                         <div style="font-size: 12px; color: var(--text-muted); margin-top: 3px;">{{ record.deal.title|truncatechars:30 }}</div>
                     </td>
-                    <td><span class="user-badge">{{ record.user.username|default:"Система" }}</span></td>
+                    <td>
+                        {% if r.user %}
+                            <strong style="color: var(--text-main);">{{ r.user.get_full_name|default:r.user.username }}</strong>
+                            {% if r.user.get_full_name %}<br><small style="color: var(--text-muted); font-size: 12px;">@{{ r.user.username }}</small>{% endif %}
+                        {% else %}
+                            <span style="color: var(--text-muted);">Система</span>
+                        {% endif %}
+                    </td>
                     <td>{{ record.field_name }}</td>
                     <td><span class="val-old">{{ record.old_value|default:"—" }}</span></td>
                     <td><span class="val-new">{{ record.new_value|default:"—" }}</span></td>
@@ -277,7 +284,13 @@
                             <span class="status-paid" style="background: #E3F2FD; color: #1565C0;">В работе</span>
                         {% endif %}
                     </td>
-                    <td>{{ deal.invoice_number|default:"—" }}</td>
+                    <td>
+                        {% for inv in deal.invoices.all %}
+                            {{ inv.invoice_number }}{% if not forloop.last %}, {% endif %}
+                        {% empty %}
+                            —
+                        {% endfor %}
+                    </td>
                     <td><span class="user-badge">{{ deal.responsible.get_full_name|default:deal.responsible.username }}</span></td>
                 </tr>
                 {% empty %}

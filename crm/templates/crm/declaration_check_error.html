@@ -1,0 +1,19 @@
+{% extends 'crm/base.html' %}
+{% block content %}
+<div class="panel" style="max-width: 800px; margin: 0 auto; text-align: center;">
+    <h2 style="color: var(--danger);">🚫 Проверка остановлена!</h2>
+    <div style="font-size: 50px; margin: 20px 0;">⚠️</div>
+    
+    <h3 style="margin-top: 0;">{{ question.title }}</h3>
+    <p style="font-size: 16px; color: var(--text-main); background: rgba(255, 107, 107, 0.1); padding: 20px; border-radius: 8px; border: 1px solid var(--danger);">
+        {{ message }}
+    </p>
+
+    <p style="color: var(--text-muted); margin-top: 20px;">Отчет о проверке сохранен в сделке и доступен руководству.</p>
+
+    <div style="display: flex; gap: 10px; justify-content: center; margin-top: 30px;">
+        <a href="{% url 'deal_detail' deal.id %}" class="btn btn-secondary">← Вернуться к сделке</a>
+        <a href="{% url 'declaration_check_view' report_id %}" class="btn">Посмотреть отчет</a>
+    </div>
+</div>
+{% endblock %}

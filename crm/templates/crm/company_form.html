@@ -112,6 +112,11 @@
     <form method="POST" id="companyForm">
         {% csrf_token %}
         
+        {% if next_url %}
+            <input type="hidden" name="next" value="{{ next_url }}">
+        {% endif %}
+
+
         <!-- Быстрая подстановка по ИНН -->
         <div class="form-group">
             <label>Введите ИНН (10 или 12 цифр):</label>
@@ -222,6 +227,25 @@
             {{ form.authorized_position.errors }}
         </div>
 
+        <div class="section-title">Доступы к ФТС</div>
+        <div class="form-group">
+            <label>Тип логина</label>
+            {{ form.fts_login_type }}
+            {{ form.fts_login_type.errors }}
+        </div>
+        <div class="form-grid">
+            <div class="form-group">
+                <label>Логин ФТС</label>
+                {{ form.fts_login }}
+                {{ form.fts_login.errors }}
+            </div>
+            <div class="form-group">
+                <label>Пароль ФТС</label>
+                {{ form.fts_password }}
+                {{ form.fts_password.errors }}
+            </div>
+        </div>
+
         <div class="section-title">Заметки</div>
         <div class="form-group full">
             <label>Пояснения для декларантов</label>
@@ -274,8 +298,15 @@
                     if (el) el.value = val || '';
                 };
                 setVal('name', data.name);
+                setVal('short_name', data.short_name); 
                 setVal('kpp',  data.kpp);
                 setVal('ogrn', data.ogrn);
+                setVal('legal_address', data.address);
+                setVal('authorized_person', data.director_name);
+                setVal('authorized_position', data.director_post);
+                setVal('email', data.email);
+                setVal('phone', data.phone);
+                setVal('dadata_status', data.status);
 
                 button.innerText = "✅ Данные загружены";
                 button.style.background = "var(--accent)";

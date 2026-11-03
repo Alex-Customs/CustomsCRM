@@ -12,6 +12,7 @@ class QuestionBlock(models.Model):
     title = models.TextField("Вопрос")
     order = models.PositiveIntegerField("Порядок", default=0)
     description = models.TextField("Описание", blank=True, null=True)
+    json_data = models.JSONField("JSON данные", default=dict, blank=True)
 
     class Meta:
         verbose_name = "Вопрос чек-листа"

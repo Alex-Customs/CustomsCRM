@@ -73,17 +73,32 @@
     <form method="POST">
         {% csrf_token %}
         <div class="form-row">
+            <!-- Должность (вместо сотрудника) -->
             <div class="form-group">
-                <label>Сотрудник (пусто = для всех)</label>
-                <select name="user" class="form-input">
-                    <option value="">— Все сотрудники —</option>
-                    {% for u in users %}
-                        <option value="{{ u.id }}">{{ u.username }}{% if u.get_full_name %} ({{ u.get_full_name }}){% endif %}</option>
+                <label>Должность (пусто = для всех)</label>
+                <select name="position" class="form-input">
+                    <option value="">— Все должности —</option>
+                    {% for pos in positions %}
+                        <option value="{{ pos.id }}">{{ pos.name }}</option>
                     {% endfor %}
                 </select>
             </div>
+            
+            <!-- Сотрудник (если нужно персонально) -->
             <div class="form-group">
-                <label>Тип работы (пусто = все типы)</label>
+                <label>Сотрудник (персонально)</label>
+                <select name="user" class="form-input">
+                    <option value="">— Все сотрудники —</option>
+                    {% for u in users %}
+                        <option value="{{ u.id }}">{{ u.get_full_name|default:u.username }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <div class="form-row" style="margin-top: 15px;">
+            <div class="form-group">
+                <label>Тип работы (пусто = все)</label>
                 <select name="work_type" class="form-input">
                     <option value="">— Все типы —</option>
                     {% for code, name in work_types %}
@@ -91,14 +106,31 @@
                     {% endfor %}
                 </select>
             </div>
+            
+            <div class="form-group">
+                <label>Тип начисления</label>
+                <select name="calc_type" class="form-input">
+                    <option value="deal">Процент от сделки</option>
+                    <option value="turnover">Процент от оборота фирмы</option>
+                    <option value="fixed">Фиксированная ставка</option>
+                </select>
+            </div>
+            
             <div class="form-group" style="max-width: 140px;">
                 <label>Процент (%)</label>
-                <input type="number" name="percent" class="form-input" step="0.01" min="0" max="100" value="10" required>
+                <input type="number" name="percent" class="form-input" step="0.01" min="0" max="100" value="10">
             </div>
+            
+            <div class="form-group" style="max-width: 160px;">
+                <label>Фиксированная ставка (₽)</label>
+                <input type="number" name="fixed_amount" class="form-input" step="0.01" min="0" value="0">
+            </div>
+            
             <div class="form-group" style="max-width: 100px;">
                 <label>Активно</label>
                 <input type="checkbox" name="is_active" checked style="width: 20px; height: 20px;">
             </div>
+            
             <button type="submit" class="btn-add">Добавить</button>
         </div>
     </form>
@@ -109,9 +141,10 @@
     <table>
         <thead>
             <tr>
-                <th>Сотрудник</th>
+                <th>Должность / Сотрудник</th>
                 <th>Тип работы</th>
-                <th>Процент</th>
+                <th>Тип начисления</th>
+                <th>Процент / Ставка</th>
                 <th>Статус</th>
                 <th>Создано</th>
                 <th></th>
@@ -121,12 +154,19 @@
             {% for rule in rules %}
             <tr>
                 <td>
-                    {% if rule.user %}<strong>{{ rule.user.username }}</strong>{% else %}<span class="badge badge-muted">Все сотрудники</span>{% endif %}
+                    {% if rule.user %}<strong>{{ rule.user.get_full_name|default:rule.user.username }}</strong>
+                    {% elif rule.position %}<strong>{{ rule.position.name }}</strong>
+                    {% else %}<span class="badge badge-muted">Все</span>{% endif %}
                 </td>
+                <td>{% if rule.work_type %}{{ rule.get_work_type_display }}{% else %}<span class="badge badge-muted">Все типы</span>{% endif %}</td>
+                <td>{{ rule.get_calc_type_display }}</td>
                 <td>
-                    {% if rule.work_type %}{{ rule.get_work_type_display }}{% else %}<span class="badge badge-muted">Все типы</span>{% endif %}
+                    {% if rule.calc_type == 'fixed' %}
+                        <span class="percent">{{ rule.fixed_amount }} ₽</span>
+                    {% else %}
+                        <span class="percent">{{ rule.percent }}%</span>
+                    {% endif %}
                 </td>
-                <td><span class="percent">{{ rule.percent }}%</span></td>
                 <td>{% if rule.is_active %}<span class="badge">✓ Активно</span>{% else %}<span class="badge badge-muted">Отключено</span>{% endif %}</td>
                 <td style="color: var(--text-muted); font-size: 13px;">{{ rule.created_at|date:"d.m.Y" }}</td>
                 <td>
@@ -137,7 +177,7 @@
                 </td>
             </tr>
             {% empty %}
-            <tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 30px;">Правил пока нет. Добавьте первое выше.</td></tr>
+            <tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 30px;">Правил пока нет. Добавьте первое выше.</td></tr>
             {% endfor %}
         </tbody>
     </table>

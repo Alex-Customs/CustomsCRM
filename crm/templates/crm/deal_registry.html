@@ -72,6 +72,8 @@
         <a href="{% url 'invoice_registry_edit' %}" class="btn-add">+ Добавить счёт</a>
     {% elif active_tab == 'closing' %}
         <a href="{% url 'closing_doc_registry_edit' %}" class="btn-add">+ Добавить документ</a>
+    {% elif active_tab == 'clients' %}
+        <a href="{% url 'company_create' %}?next=registry" class="btn-add">+ Добавить клиента</a>
     {% endif %}
 </div>
 
@@ -95,6 +97,7 @@
         <div class="filter-actions">
             <a href="?tab=clients" class="btn-reset">Сбросить</a>
             <button type="submit" class="btn-filter">Найти</button>
+            <a href="?tab=clients&export=excel&{{ request.GET.urlencode }}" class="btn-export">📥 Экспорт</a>
         </div>
     </form>
 
@@ -129,15 +132,49 @@
 {% elif active_tab == 'contracts' %}
     <form method="GET" class="filters-panel">
         <input type="hidden" name="tab" value="contracts">
+        
         <div class="filter-group">
             <label>Поиск</label>
             <input type="text" name="search" class="filter-input" placeholder="Номер или брокер..." value="{{ request.GET.search|default:'' }}">
         </div>
+        
+        <div class="filter-group">
+            <label>Брокер</label>
+            <select name="broker" class="filter-input">
+                <option value="">Все брокеры</option>
+                {% for b in brokers %}
+                    <option value="{{ b.id }}" {% if request.GET.broker == b.id|stringformat:"s" %}selected{% endif %}>{{ b.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        
+        <div class="filter-group">
+            <label>Клиент</label>
+            <select name="company" class="filter-input">
+                <option value="">Все клиенты</option>
+                {% for c in companies %}
+                    <option value="{{ c.id }}" {% if request.GET.company == c.id|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        
+        <div class="filter-group">
+            <label>С даты</label>
+            <input type="date" name="date_from" class="filter-input" value="{{ request.GET.date_from|default:'' }}">
+        </div>
+        
+        <div class="filter-group">
+            <label>По дату</label>
+            <input type="date" name="date_to" class="filter-input" value="{{ request.GET.date_to|default:'' }}">
+        </div>
+        
         <div class="filter-actions">
             <a href="?tab=contracts" class="btn-reset">Сбросить</a>
-            <button type="submit" class="btn-filter">Найти</button>
+            <button type="submit" class="btn-filter">Применить</button>
+            <a href="?tab=contracts&export=excel&{{ request.GET.urlencode }}" class="btn-export" style="margin-left: 10px;">📥 Экспорт</a>
         </div>
     </form>
+
 
     <div class="table-container">
         <table>
@@ -145,6 +182,7 @@
                 <tr>
                     <th>Номер</th>
                     <th>Брокер</th>
+                    <th>Клиент</th>
                     <th>Дата</th>
                     <th>Сделка</th>
                     <th>Файл</th>
@@ -157,6 +195,13 @@
                 <tr>
                     <td><strong style="color: var(--accent);">{{ c.contract_number }}</strong></td>
                     <td>{{ c.broker.name }}</td>
+                    <td>
+                        {% if c.company %}
+                            <a href="{% url 'company_detail' c.company.id %}" style="color: var(--accent); text-decoration: none;">{{ c.company.name }}</a>
+                        {% else %}
+                            —
+                        {% endif %}
+                    </td>
                     <td>{{ c.contract_date|date:"d.m.Y" }}</td>
                     <td>
                         {% if c.deal %}
@@ -208,6 +253,7 @@
             <a href="?tab=invoices" class="btn-reset">Сбросить</a>
             <button type="submit" class="btn-filter">Фильтр</button>
         </div>
+        <a href="?tab=invoices&export=excel&{{ request.GET.urlencode }}" class="btn-export">📥 Экспорт</a>
     </form>
 
     <div class="table-container">
@@ -286,6 +332,7 @@
         <div class="filter-actions">
             <a href="?tab=closing" class="btn-reset">Сбросить</a>
             <button type="submit" class="btn-filter">Фильтр</button>
+            <a href="?tab=closing&export=excel&{{ request.GET.urlencode }}" class="btn-export">📥 Экспорт</a>
         </div>
     </form>
 

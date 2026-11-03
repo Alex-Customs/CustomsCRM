@@ -1,0 +1,32 @@
+{% extends 'crm/base.html' %}
+{% block content %}
+<div class="panel" style="max-width: 800px; margin: 0 auto;">
+    <h2>📄 Отчет о самопроверке</h2>
+    <p>Сделка: <b>{{ report.deal.index }}</b> — {{ report.deal.title }}</p>
+    <p style="color: var(--text-muted);">Дата: {{ report.created_at|date:"d.m.Y H:i" }} | Проверил: {{ report.user.get_full_name|default:report.user.username }}</p>
+    
+    <div style="background: {% if report.is_success %}rgba(76, 175, 80, 0.1){% else %}rgba(255, 107, 107, 0.1){% endif %}; border: 1px solid {% if report.is_success %}var(--accent){% else %}var(--danger){% endif %}; padding: 15px; border-radius: 8px; margin-bottom: 20px; text-align: center; font-size: 18px; font-weight: bold; color: {% if report.is_success %}var(--accent){% else %}var(--danger){% endif %};">
+        {% if report.is_success %}
+            ✅ Все проверки пройдены успешно!
+        {% else %}
+            ❌ Обнаружены проблемы при проверке!
+        {% endif %}
+    </div>
+
+    <h3>Детали проверки:</h3>
+    <ul style="list-style: none; padding: 0;">
+        {% for question, answer in report.data.items %}
+        <li style="padding: 10px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between;">
+            <span>{{ question }}</span>
+            <span style="font-weight: bold; color: {% if answer == 'yes' or answer == 'Да' %}var(--accent){% else %}var(--danger){% endif %};">
+                {{ answer }}
+            </span>
+        </li>
+        {% endfor %}
+    </ul>
+
+    <div style="margin-top: 20px;">
+        <a href="{% url 'deal_detail' report.deal.id %}" class="btn btn-secondary">← Вернуться к сделке</a>
+    </div>
+</div>
+{% endblock %}

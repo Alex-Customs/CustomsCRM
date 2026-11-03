@@ -149,6 +149,14 @@
 <div class="company-header">
     <div class="company-header-main">
         <h1 class="company-title">🏢 {{ company.name }}</h1>
+        <h1>{{ company.name }}</h1>
+        {% if company.dadata_status == 'ACTIVE' %}
+            <span style="background: var(--accent); color: white; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold;">🟢 Действующая</span>
+        {% elif 'LIQUID' in company.dadata_status %}
+            <span style="background: var(--danger); color: white; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold;">🔴 Ликвидируется / Ликвидирована</span>
+        {% elif company.dadata_status %}
+            <span style="background: var(--warning); color: white; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold;">🟡 {{ company.dadata_status }}</span>
+        {% endif %}
         <div class="company-subtitle">
             {% if company.inn %}<span>ИНН: <b>{{ company.inn }}</b></span>{% endif %}
             {% if company.kpp %}<span>КПП: <b>{{ company.kpp }}</b></span>{% endif %}
@@ -262,6 +270,42 @@
                     <span class="prop-label">Телефон</span>
                     <span class="prop-value {% if not company.phone %}empty{% endif %}">{{ company.phone|default:"—" }}</span>
                 </div>
+                <!-- Доступы к ФТС -->
+                <div class="panel">
+                <h3>🔐 Доступы к ФТС</h3>
+                <div class="property">
+                    <div class="prop-label">Тип логина:</div>
+                    <div class="prop-value">{{ company.get_fts_login_type_display|default:"—" }}</div>
+                </div>
+                <div class="property">
+                    <div class="prop-label">Логин:</div>
+                    <div class="prop-value">{{ company.fts_login|default:"—" }}</div>
+                </div>
+                <div class="property">
+                    <div class="prop-label">Пароль:</div>
+                    <div class="prop-value">
+                        {% if company.fts_password %}
+                            <span id="fts-pwd-masked">••••••••</span>
+                            <button onclick="togglePwd()" style="background: none; border: none; cursor: pointer; color: var(--accent); margin-left: 10px;">👁️ Показать</button>
+                            <input type="hidden" id="fts-pwd-real" value="{{ company.fts_password }}">
+                        {% else %}
+                            —
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <script>
+                function togglePwd() {
+                    const masked = document.getElementById('fts-pwd-masked');
+                    const real = document.getElementById('fts-pwd-real');
+                    if (masked.innerText === '••••••••') {
+                        masked.innerText = real.value;
+                    } else {
+                        masked.innerText = '••••••••';
+                    }
+                }
+            </script>
             </div>
         </div>
 

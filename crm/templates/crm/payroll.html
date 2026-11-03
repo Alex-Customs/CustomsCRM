@@ -116,8 +116,14 @@
                             {% endif %}
                         </div>
                         <div>
-                            <strong>{{ row.user.username }}</strong>
-                            {% if row.user.get_full_name %}<br><small style="color: var(--text-muted);">{{ row.user.get_full_name }}</small>{% endif %}
+                            <!-- ФИО (главное и жирное) -->
+                            <strong style="font-size: 15px; color: var(--text-main);">
+                                {{ row.user.get_full_name|default:row.user.username }}
+                            </strong>
+                            <!-- Логин (маленький и серый) -->
+                            {% if row.user.get_full_name %}
+                                <br><small style="color: var(--text-muted); font-size: 12px;">@{{ row.user.username }}</small>
+                            {% endif %}
                         </div>
                     </div>
                 </td>

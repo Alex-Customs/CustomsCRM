@@ -1,0 +1,22 @@
+<div style="background: var(--bg-main); border-radius: 6px; padding: 12px; margin-bottom: 10px; border-left: 3px solid var(--border-color);">
+    <div style="font-weight: bold; color: var(--text-main); font-size: 13px; margin-bottom: 5px;">
+        {% if task.task_type == 'call' %}📞{% elif task.task_type == 'meeting' %}🤝{% elif task.task_type == 'email' %}✉️{% elif task.task_type == 'doc' %}📄{% else %}📌{% endif %}
+        {{ task.description|truncatechars:60 }}
+    </div>
+    <div style="font-size: 11px; color: var(--text-muted);">
+        {{ task.due_date|date:"d.m H:i" }}
+    </div>
+    {% if task.deal %}
+        <div style="margin-top: 5px;">
+            <a href="{% url 'deal_detail' task.deal.id %}" style="color: var(--accent); text-decoration: none; font-size: 12px; font-weight: bold;">{{ task.deal.index }}</a>
+        </div>
+    {% endif %}
+
+    <!-- ДОБАВИТЬ ЭТОТ БЛОК -->
+    {% if task.assigned_to %}
+        <div style="font-size: 11px; color: var(--text-muted); margin-top: 5px;">
+            👤 {{ task.assigned_to.get_full_name|default:task.assigned_to.username }}
+        </div>
+    {% endif %}
+    <!-- КОНЕЦ БЛОКА -->
+</div>

@@ -62,13 +62,15 @@ class DealForm(forms.ModelForm):
     )
     class Meta:
         model = Deal
-        fields = ['title', 'company', 'work_type', 'amount', 'responsible']
+        fields = ['title', 'company', 'work_type', 'amount', 'responsible', 'start_date', 'end_date']
         widgets = {
             'title': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Например: Импорт оборудования'}),
             'company': forms.Select(attrs={'class': 'form-input'}),
             'work_type': forms.Select(attrs={'class': 'form-input'}),
             'amount': forms.NumberInput(attrs={'class': 'form-input', 'placeholder': '0.00', 'step': '0.01'}),
             'responsible': forms.Select(attrs={'class': 'form-input'}),
+            'start_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'end_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
         }
 
     def __init__(self, *args, **kwargs):
@@ -91,7 +93,9 @@ class DealEditForm(forms.ModelForm):
     )
     class Meta:
         model = Deal
-        fields = ['title', 'company', 'work_type', 'amount', 'responsible', 'stage_ref', 'dt_number']
+        fields = ['title', 'company', 'work_type', 'amount', 'responsible', 
+                  'stage_ref', 'dt_number', 'start_date', 'end_date',
+                  'result_code', 'security_amount', 'security_deadline']
         widgets = {
             'title': forms.TextInput(attrs={'class': 'form-input'}),
             'company': forms.Select(attrs={'class': 'form-input'}),
@@ -100,6 +104,11 @@ class DealEditForm(forms.ModelForm):
             'responsible': forms.Select(attrs={'class': 'form-input'}),
             'stage_ref': forms.Select(attrs={'class': 'form-input'}),
             'dt_number': forms.TextInput(attrs={'class': 'form-input', 'placeholder': '10702000/250125/0001234'}),
+            'start_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'end_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'result_code': forms.Select(attrs={'class': 'form-input'}),
+            'security_amount': forms.NumberInput(attrs={'class': 'form-input', 'step': '0.01'}),
+            'security_deadline': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
         }
 
     def __init__(self, *args, **kwargs):
@@ -108,6 +117,7 @@ class DealEditForm(forms.ModelForm):
         self.fields['stage_ref'].queryset = PipelineStage.objects.filter(is_active=True).order_by('order')
         self.fields['company'].empty_label = "— Выберите компанию —"
         self.fields['stage_ref'].empty_label = "— Выберите этап —"
+        self.fields['result_code'].empty_label = "— Выберите код —"
         self.fields['stage_ref'].required = False
 
     def clean_amount(self):
@@ -136,6 +146,7 @@ class CompanyForm(forms.ModelForm):
             'authorized_person', 'authorized_person_initials', 'authorized_position',
             'bank_name', 'bank_account', 'bank_corr', 'bank_bik',
             'notes_for_declarants', 'notes_for_management',
+            'dadata_status', 'fts_login', 'fts_password', 'fts_login_type',
         ]
         widgets = {
             'name': forms.TextInput(attrs={'placeholder': 'ООО «Ромашка»'}),
@@ -157,6 +168,9 @@ class CompanyForm(forms.ModelForm):
             'bank_bik': forms.TextInput(attrs={'placeholder': '044525225'}),
             'notes_for_declarants': forms.Textarea(attrs={'rows': 3}),
             'notes_for_management': forms.Textarea(attrs={'rows': 3}),
+            'fts_login_type': forms.Select(attrs={'class': 'form-input'}),
+            'fts_login': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Введите логин ФТС', 'autocomplete': 'off'}),
+            'fts_password': forms.PasswordInput(attrs={'class': 'form-input', 'placeholder': 'Введите пароль ФТС', 'autocomplete': 'new-password'}),
         }
 
     def clean_inn(self):
@@ -180,15 +194,22 @@ class CompanyForm(forms.ModelForm):
 class BrokerContractForm(forms.ModelForm):
     class Meta:
         model = BrokerContract
-        fields = ['broker', 'contract_number', 'contract_date', 'deal', 'comment', 'file']
+        fields = ['broker', 'company', 'contract_number', 'contract_date', 'deal', 'comment', 'file']
         widgets = {
             'broker': forms.Select(attrs={'class': 'form-input'}),
+            'company': forms.Select(attrs={'class': 'form-input'}),
             'contract_number': forms.TextInput(attrs={'class': 'form-input', 'placeholder': '15/2026'}),
             'contract_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
             'deal': forms.Select(attrs={'class': 'form-input'}),
             'comment': forms.Textarea(attrs={'class': 'form-input', 'rows': 2}),
             'file': forms.FileInput(attrs={'class': 'form-input'}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['deal'].required = False # <--- Делаем сделку необязательной
+        self.fields['deal'].empty_label = "— Без привязки к сделке (архив) —" # <--- Русский текст
+        self.fields['broker'].empty_label = "— Выберите брокера —" # <--- Русский текст
 
 class BrokerInvoiceForm(forms.ModelForm):
     class Meta:
@@ -254,14 +275,24 @@ class PositionForm(forms.ModelForm):
         }
 
 class EmployeePositionForm(forms.ModelForm):
+    user = UserChoiceField(
+        queryset=User.objects.filter(is_active=True),
+        label="Сотрудник",
+        widget=forms.Select(attrs={'class': 'form-input'})
+    )
+    
     class Meta:
         model = EmployeePosition
         fields = ['user', 'position', 'hired_date']
         widgets = {
-            'user': forms.Select(attrs={'class': 'form-input'}),
             'position': forms.Select(attrs={'class': 'form-input'}),
             'hired_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['user'].empty_label = "— Выберите сотрудника —"
+        self.fields['position'].empty_label = "— Выберите должность —"
 
 # ВНИМАНИЕ: UserProfileForm и GlobalSettingsForm перенесены в core/forms.py.
 # Если views.py выдает ошибку на них, мы добавим их импорт позже, 

@@ -126,15 +126,15 @@
         }
 
         [data-theme="forest"] {
-            --bg-main: #b0b3ad;
-            --bg-sidebar: #263d20;
-            --bg-panel: #3e5042;
-            --bg-hover: #9cad02;
+            --bg-main: #a2ac94;
+            --bg-sidebar: #a8aa8f;
+            --bg-panel: #3e4437;
+            --bg-hover: #404c24;
             --text-main: #ffffff;
             --text-muted: #ffffff;
-            --border-color: #c5e1a5;
+            --border-color: #d4c9c1;
             --danger: #d32f2f;
-            --accent: #7a370a;
+            --accent: #3e4437;
             background-image: 
                 linear-gradient(135deg, #f1f8e9 0%, #dcedc8 100%);
             background-attachment: fixed;
@@ -424,7 +424,12 @@
             <svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M64 0C28.7 0 0 28.7 0 64V352c0 35.3 28.7 64 64 64h96v80c0 6.1 3.4 11.6 8.8 14.3s11.9 2.1 16.8-1.5L309.3 416H448c35.3 0 64-28.7 64-64V64c0-35.3-28.7-64-64-64H64z"/></svg>
             Сообщения
         </a>
-        
+
+        <a href="{% url 'my_tasks' %}" class="{% if request.resolver_match.url_name == 'my_tasks' %}active{% endif %}">
+            <svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M256 0c-17.7 0-32 14.3-32 32v32c0 17.7 14.3 32 32 32s32-14.3 32-32V32c0-17.7-14.3-32-32-32zM128 256c0-70.7 57.3-128 128-128s128 57.3 128 128s-57.3 128-128 128s-128-57.3-128-128zM32 256c0-17.7 14.3-32 32-32h32c17.7 0 32 14.3 32 32s-14.3 32-32 32H64c-17.7 0-32-14.3-32-32zm416 0c0 17.7-14.3 32-32 32H384c-17.7 0-32-14.3-32-32s14.3-32 32-32h32c17.7 0 32 14.3 32 32zM256 384c17.7 0 32 14.3 32 32v32c0 17.7-14.3 32-32 32s-32-14.3-32-32V416c0-17.7 14.3-32 32-32z"/></svg>
+            Мои задачи
+        </a>
+                
         <div class="menu-divider"></div>
 
         <!-- ОБЩИЕ ССЫЛКИ (видны всем) -->
@@ -485,6 +490,11 @@
         <a href="{% url 'all_quiz_results' %}" class="{% if request.resolver_match.url_name == 'all_quiz_results' %}active{% endif %}">
             <svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M64 32C28.7 32 0 60.7 0 96V416c0 35.3 28.7 64 64 64H448c35.3 0 64-28.7 64-64V96c0-35.3-28.7-64-64-64H64zm112 96H336c26.5 0 48 21.5 48 48V272c0 26.5-21.5 48-48 48H176c-26.5 0-48-21.5-48-48V176c0-26.5 21.5-48 48-48zM320 400H192c-8.8 0-16-7.2-16-16s7.2-16 16-16H320c8.8 0 16 7.2 16 16s-7.2 16-16 16z"/></svg>
             Все тесты
+        </a>
+
+        <a href="{% url 'check_reports_log' %}" class="{% if request.resolver_match.url_name == 'check_reports_log' %}active{% endif %}">
+            <svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M64 32C28.7 32 0 60.7 0 96V416c0 35.3 28.7 64 64 64H448c35.3 0 64-28.7 64-64V96c0-35.3-28.7-64-64-64H64zm112 96H336c26.5 0 48 21.5 48 48V272c0 26.5-21.5 48-48 48H176c-26.5 0-48-21.5-48-48V176c0-26.5 21.5-48 48-48zM320 400H192c-8.8 0-16-7.2-16-16s7.2-16 16-16H320c8.8 0 16 7.2 16 16s-7.2 16-16 16z"/></svg>
+            Журнал самопроверок
         </a>
         
         <div class="menu-divider"></div>

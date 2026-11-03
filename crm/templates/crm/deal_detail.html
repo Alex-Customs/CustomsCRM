@@ -234,7 +234,7 @@
         <div class="header-actions-row">
             <a href="{% url 'checklist_start' 'sec1' %}" class="btn-action" style="background: #2196F3;">📝 Проверка запроса</a>
             <a href="{% url 'checklist_start' 'sec2' %}" class="btn-action" style="background: #FF9800;">📝 Подготовка ДТ</a>
-            <a href="{% url 'checklist_start' 'sec3' %}" class="btn-action" style="background: #F44336;">📝 Проверка ДТ</a>
+            <a href="{% url 'declaration_check_start' deal.id %}" class="btn-action" style="background: #E91E63;">📝 Самопроверка ДТ</a>
         </div>
 
                 <!-- Ряд 3: Декларация -->
@@ -334,7 +334,7 @@
 
         <!-- Документы -->
         <div class="panel">
-            <h3>Документы</h3>
+            <h3>Документы, собранные для данной сделки</h3>
 
             <ul class="doc-list">
                 {% for doc in documents %}
@@ -364,8 +364,18 @@
 
         <!-- Чек-лист документов -->
         <div class="panel">
-            <h3>📋 Пакет документов</h3>
+            <h3>📋 Чек-лист сбора Пакета документов</h3>
             
+                <!-- ПЕРЕКЛЮЧАТЕЛЬ -->
+                <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+                    <a href="?op=import" class="btn" style="{% if current_op == 'import' %}background: var(--accent); color: white;{% else %}background: var(--bg-hover); color: var(--text-main);{% endif %} border: 1px solid var(--border-color);">
+                    📥 Импорт
+                    </a>
+                    <a href="?op=export" class="btn" style="{% if current_op == 'export' %}background: var(--accent); color: white;{% else %}background: var(--bg-hover); color: var(--text-main);{% endif %} border: 1px solid var(--border-color);">
+                    📤 Экспорт
+                    </a>
+                </div>
+
                 <div style="display: flex; justify-content: space-between; font-size: 13px; color: var(--text-muted); margin-bottom: 10px;">
                     <!-- Добавили id="checklist-count" -->
                     <span id="checklist-count">Собрано: {{ received_checklist }} из {{ total_checklist }} шт.</span>
@@ -425,6 +435,62 @@
                 <div class="property">
                     <div class="prop-label">КПП:</div>
                     <div class="prop-value">{{ deal.company.kpp|default:"—" }}</div>
+                </div>
+
+                {% if deal.company.fts_login and deal.company.fts_password %}
+                <div class="property">
+                    <div class="prop-label">Доступ к ФТС:</div>
+                    <div class="prop-value">
+                        <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 6px;">
+                            Вкладка на портале: <b>{{ deal.company.get_fts_login_type_display }}</b>
+                        </div>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <button onclick="copyLogin()" class="btn-action" style="background: #2196F3; padding: 6px 12px; font-size: 13px; border: none; cursor: pointer;">📋 Копировать логин</button>
+                            <button onclick="copyPassword()" class="btn-action" style="background: #f44336; padding: 6px 12px; font-size: 13px; border: none; cursor: pointer;">🔑 Копировать пароль</button>
+                            <button onclick="openFTS()" class="btn-action" style="background: #673AB7; padding: 6px 12px; font-size: 13px; border: none; cursor: pointer;">🌐 Открыть ФТС</button>
+                        </div>
+                    </div>
+                </div>
+
+                <script>
+                function copyLogin() {
+                    const login = "{{ deal.company.fts_login }}";
+                    navigator.clipboard.writeText(login).then(() => {
+                        alert('Логин скопирован!');
+                    });
+                }
+
+                function copyPassword() {
+                    const password = "{{ deal.company.fts_password }}";
+                    navigator.clipboard.writeText(password).then(() => {
+                        alert('Пароль скопирован!');
+                    });
+                }
+
+                function openFTS() {
+                    window.open('https://edata.customs.ru/FtsPersonalCabinetWeb/', '_blank');
+                    // Небольшая подсказка
+                    alert('На портале выберите вкладку "{{ deal.company.get_fts_login_type_display }}" и вставьте данные.');
+                }
+                </script>
+                {% endif %}
+
+                <!-- Договор с брокером -->
+                <div class="property">
+                    <div class="prop-label">Договор:</div>
+                    <div class="prop-value">
+                        {% if client_contract %}
+                            <a href="{% url 'contract_generate' deal.id %}" class="contract-badge" style="background: var(--bg-hover); color: var(--accent); padding: 4px 8px; border-radius: 4px; text-decoration: none;">
+                                № {{ client_contract.contract_number }}
+                                {% if client_contract.contract_date %}от {{ client_contract.contract_date|date:"d.m.Y" }}{% endif %}
+                            </a>
+                            {% if client_contract.file %}
+                                <a href="{{ client_contract.file.url }}" target="_blank" style="margin-left: 10px; font-size: 12px; color: #2196F3;">📎 Скачать</a>
+                            {% endif %}
+                        {% else %}
+                            <a href="{% url 'contract_generate' deal.id %}" style="color: var(--accent); font-size: 13px;">➕ Создать договор</a>
+                        {% endif %}
+                    </div>
                 </div>
                 <div class="property">
                     <div class="prop-label">Тип работы:</div>
@@ -540,8 +606,39 @@
                     </div>
                 </div>
                 <div class="property">
+                    <div class="prop-label">Код завершения:</div>
+                    <div class="prop-value">
+                        {% if deal.result_code %}
+                            <span class="badge" style="background: {% if deal.result_code == '10' %}var(--accent){% elif deal.result_code == '12' %}var(--warning){% else %}var(--danger){% endif %}; color: white; padding: 2px 8px; border-radius: 4px;">
+                                {{ deal.get_result_code_display }}
+                            </span>
+                        {% else %}
+                            —
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if deal.result_code == '12' %}
+                <div class="property">
+                    <div class="prop-label">Сумма обеспечения:</div>
+                    <div class="prop-value">{{ deal.security_amount|default:"0" }} ₽</div>
+                </div>
+                <div class="property">
+                    <div class="prop-label">Срок документов:</div>
+                    <div class="prop-value">{{ deal.security_deadline|date:"d.m.Y"|default:"—" }}</div>
+                </div>
+                {% endif %}
+                <div class="property">
                     <div class="prop-label">Дата создания:</div>
                     <div class="prop-value">{{ deal.created_at|date:"d.m.Y"|default:"—" }}</div>
+                </div>
+                <div class="property">
+                    <div class="prop-label">Начало работ:</div>
+                    <div class="prop-value">{{ deal.start_date|date:"d.m.Y"|default:"—" }}</div>
+                </div>
+                <div class="property">
+                    <div class="prop-label">Завершение:</div>
+                    <div class="prop-value">{{ deal.end_date|date:"d.m.Y"|default:"—" }}</div>
                 </div>
                 <div class="deal-note">
                     ℹ️ Индекс <b>{{ deal.index }}</b> не меняется при редактировании —

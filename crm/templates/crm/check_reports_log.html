@@ -1,0 +1,92 @@
+{% extends 'crm/base.html' %}
+{% block title %}Журнал самопроверок — Таможенная CRM{% endblock %}
+
+{% block content %}
+<h1 style="margin-top: 0; margin-bottom: 20px;">📋 Журнал самопроверок ДТ</h1>
+
+<!-- Статистика -->
+<div class="stats-row" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px;">
+    <div class="stat-card" style="background: var(--bg-panel); padding: 20px; border-radius: 10px; border: 1px solid var(--border-color);">
+        <div class="stat-label" style="color: var(--text-muted); font-size: 13px; text-transform: uppercase;">Всего проверок</div>
+        <div class="stat-value" style="font-size: 24px; font-weight: bold;">{{ total_reports }}</div>
+    </div>
+    <div class="stat-card" style="background: var(--bg-panel); padding: 20px; border-radius: 10px; border: 1px solid var(--border-color);">
+        <div class="stat-label" style="color: var(--text-muted); font-size: 13px; text-transform: uppercase;">Успешных</div>
+        <div class="stat-value" style="font-size: 24px; font-weight: bold; color: var(--accent);">{{ successful }} ({{ success_percent }}%)</div>
+    </div>
+    <div class="stat-card" style="background: var(--bg-panel); padding: 20px; border-radius: 10px; border: 1px solid var(--border-color);">
+        <div class="stat-label" style="color: var(--text-muted); font-size: 13px; text-transform: uppercase;">С ошибками</div>
+        <div class="stat-value" style="font-size: 24px; font-weight: bold; color: var(--danger);">{{ failed }}</div>
+    </div>
+</div>
+
+<!-- Фильтры -->
+<div class="filters-panel" style="background: var(--bg-panel); border-radius: 10px; padding: 20px; border: 1px solid var(--border-color); margin-bottom: 20px; display: flex; gap: 15px; flex-wrap: wrap; align-items: flex-end;">
+    <form method="GET" style="display: flex; gap: 15px; flex-wrap: wrap; width: 100%; align-items: flex-end;">
+        <div class="filter-group" style="display: flex; flex-direction: column; gap: 5px; flex-grow: 1; min-width: 150px;">
+            <label style="color: var(--text-muted); font-size: 12px;">Индекс сделки</label>
+            <input type="text" name="deal_index" class="filter-input" placeholder="26-DT-1" value="{{ search_deal|default:'' }}">
+        </div>
+        <div class="filter-group" style="display: flex; flex-direction: column; gap: 5px; flex-grow: 1; min-width: 150px;">
+            <label style="color: var(--text-muted); font-size: 12px;">Результат</label>
+            <select name="status" class="filter-input">
+                <option value="">Все результаты</option>
+                <option value="success" {% if status_filter == 'success' %}selected{% endif %}>Успешные</option>
+                <option value="fail" {% if status_filter == 'fail' %}selected{% endif %}>С ошибками</option>
+            </select>
+        </div>
+        <div class="filter-group" style="display: flex; flex-direction: column; gap: 5px; flex-grow: 1; min-width: 150px;">
+            <label style="color: var(--text-muted); font-size: 12px;">С даты</label>
+            <input type="date" name="date_from" class="filter-input" value="{{ date_from|default:'' }}">
+        </div>
+        <div class="filter-group" style="display: flex; flex-direction: column; gap: 5px; flex-grow: 1; min-width: 150px;">
+            <label style="color: var(--text-muted); font-size: 12px;">По дату</label>
+            <input type="date" name="date_to" class="filter-input" value="{{ date_to|default:'' }}">
+        </div>
+        <div style="display: flex; gap: 10px;">
+            <a href="?}" class="btn-reset" style="padding: 10px 20px; color: var(--text-muted); text-decoration: none;">Сбросить</a>
+            <button type="submit" class="btn-filter" style="background: #2196F3; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold;">Применить</button>
+        </div>
+    </form>
+</div>
+
+<!-- Таблица -->
+<div class="table-container" style="background: var(--bg-panel); border-radius: 10px; padding: 20px; border: 1px solid var(--border-color); overflow-x: auto;">
+    <table style="width: 100%; border-collapse: collapse;">
+        <thead>
+            <tr>
+                <th style="text-align: left; padding: 12px; border-bottom: 1px solid var(--border-color); color: var(--text-muted); font-size: 13px; text-transform: uppercase;">Дата</th>
+                <th style="text-align: left; padding: 12px; border-bottom: 1px solid var(--border-color); color: var(--text-muted); font-size: 13px; text-transform: uppercase;">Сделка</th>
+                <th style="text-align: left; padding: 12px; border-bottom: 1px solid var(--border-color); color: var(--text-muted); font-size: 13px; text-transform: uppercase;">Сотрудник</th>
+                <th style="text-align: left; padding: 12px; border-bottom: 1px solid var(--border-color); color: var(--text-muted); font-size: 13px; text-transform: uppercase;">Результат</th>
+                <th style="text-align: left; padding: 12px; border-bottom: 1px solid var(--border-color); color: var(--text-muted); font-size: 13px; text-transform: uppercase;">Действия</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for rep in reports %}
+            <tr>
+                <td style="padding: 12px; border-bottom: 1px solid var(--border-color);">{{ rep.created_at|date:"d.m.Y H:i" }}</td>
+                <td style="padding: 12px; border-bottom: 1px solid var(--border-color);">
+                    <a href="{% url 'deal_detail' rep.deal.id %}" style="color: var(--accent); font-weight: bold;">{{ rep.deal.index }}</a>
+                </td>
+                <td style="padding: 12px; border-bottom: 1px solid var(--border-color);">{{ rep.user.get_full_name|default:rep.user.username }}</td>
+                <td style="padding: 12px; border-bottom: 1px solid var(--border-color);">
+                    {% if rep.is_success %}
+                        <span style="background: var(--accent); color: white; padding: 4px 8px; border-radius: 4px; font-size: 12px;">✅ Успешно</span>
+                    {% else %}
+                        <span style="background: var(--danger); color: white; padding: 4px 8px; border-radius: 4px; font-size: 12px;">❌ Ошибки</span>
+                    {% endif %}
+                </td>
+                <td style="padding: 12px; border-bottom: 1px solid var(--border-color);">
+                    <a href="{% url 'declaration_check_view' rep.id %}" style="color: #2196F3; text-decoration: none; font-size: 13px;">📄 Посмотреть отчет</a>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 30px;">Отчетов не найдено.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

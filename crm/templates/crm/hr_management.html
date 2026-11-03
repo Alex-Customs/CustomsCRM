@@ -22,6 +22,8 @@
         <a href="{% url 'position_edit' %}" class="btn-add">+ Добавить должность</a>
     {% elif active_tab == 'penalties' %}
         <a href="{% url 'penalty_edit' %}" class="btn-add">+ Выписать штраф</a>
+    {% elif active_tab == 'employees' %}
+        <a href="{% url 'hr_create_employee' %}" class="btn-add">+ Добавить сотрудника</a>
     {% endif %}
 </div>
 
@@ -49,11 +51,22 @@
 {% if active_tab == 'positions' %}
     <div class="table-container">
         <table>
-            <thead><tr><th>Название</th><th>Инструкция</th><th>Действия</th></tr></thead>
+            <thead><tr><th>Название</th><th>Сотрудники</th><th>Инструкция</th><th>Действия</th></tr></thead>
             <tbody>
                 {% for p in positions %}
                 <tr>
                     <td><b>{{ p.name }}</b></td>
+                    <td>
+                        {% for emp_pos in p.employees.all %}
+                            {% if emp_pos.is_active %}
+                                <div style="font-size: 13px; margin-bottom: 3px;">
+                                    👤 {{ emp_pos.user.get_full_name|default:emp_pos.user.username }}
+                                </div>
+                            {% endif %}
+                        {% empty %}
+                            <span style="color: var(--text-muted); font-size: 12px;">Нет сотрудников</span>
+                        {% endfor %}
+                    </td>
                     <td>{% if p.instruction_file %}<a href="{{ p.instruction_file.url }}" target="_blank" style="color: #2196F3;">📎 Скачать</a>{% else %}—{% endif %}</td>
                     <td><a href="{% url 'position_edit' p.id %}" class="btn-edit">✏️</a></td>
                 </tr>
@@ -65,11 +78,28 @@
 {% elif active_tab == 'employees' %}
     <div class="table-container">
         <table>
-            <thead><tr><th>Сотрудник</th><th>Должности и инструкции</th><th>Действия</th></tr></thead>
+            <thead><tr><th>Сотрудник</th><th>Дата рождения</th><th>Дети (ДР)</th><th>Должности и инструкции</th><th>Действия</th></tr></thead>
             <tbody>
                 {% for u in employees %}
                 <tr>
-                    <td><b>{{ u.username }}</b><br><small style="color: var(--text-muted);">{{ u.get_full_name }}</small></td>
+                    <td>
+                        <b style="font-size: 16px; color: var(--text-main);">{{ u.get_full_name|default:u.username }}</b>
+                        {% if u.get_full_name %}<br><small style="color: var(--text-muted); font-size: 12px;">@{{ u.username }}</small>{% endif %}
+                    </td>
+                    <td>
+                        {% if u.profile.birth_date %}
+                            {{ u.profile.birth_date|date:"d.m.Y" }}
+                        {% else %}
+                            —
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% for child in u.profile.children.all %}
+                            <div style="font-size: 12px;">{{ child.name }} ({{ child.birth_date|date:"d.m.Y" }})</div>
+                        {% empty %}
+                            —
+                        {% endfor %}
+                    </td>
                     <td>
                         {% for pos in u.positions.all %}
                             <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 5px; background: var(--bg-main); padding: 5px 10px; border-radius: 6px; width: fit-content;">
@@ -111,7 +141,12 @@
                 {% for p in penalties %}
                 <tr>
                     <td>{{ p.date|date:"d.m.Y" }}</td>
-                    <td>{{ p.user.username }}</td>
+                    <td>
+                        <strong style="color: var(--text-main);">{{ p.user.get_full_name|default:p.user.username }}</strong>
+                        {% if p.user.get_full_name %}
+                            <br><small style="color: var(--text-muted); font-size: 12px;">@{{ p.user.username }}</small>
+                        {% endif %}
+                    </td>
                     <td>{% if p.deal %}{{ p.deal.index }}{% else %}—{% endif %}</td>
                     <td style="color: var(--danger); font-weight: bold;">-{{ p.amount }} ₽</td>
                     <td>{{ p.reason|truncatechars:50 }}</td>
