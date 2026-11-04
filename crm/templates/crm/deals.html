@@ -197,20 +197,16 @@
         </div>
     {% endif %}
 
-    <!-- КАНБАН -->
+        <!-- КАНБАН -->
     {% if view_type == 'kanban' %}
         <div class="kanban-wrapper">
             {% for col in board %}
             <div class="kanban-column" data-stage-id="{{ col.stage.id }}">
                 
-                <!-- Динамическая цветная полоса сверху и заголовок -->
+                <!-- Заголовок колонки -->
                 <div class="kanban-column-header" style="border-top: 4px solid {{ col.stage.color|default:'#ccc' }}; border-bottom: 1px solid var(--border-color); background: var(--bg-main); display: flex; justify-content: space-between; align-items: center; padding: 15px;">
-                    
-                    <!-- Левая часть: Название и справка -->
                     <div style="display: flex; align-items: center; gap: 5px;">
                         <span style="font-weight: bold;">{{ col.stage.name }}</span>
-                        
-                        <!-- Иконка справки (теперь кнопка) -->
                         {% if col.stage.description or col.stage.image %}
                             <button onclick="showStageHelp('{{ col.stage.name|escapejs }}', '{{ col.stage.description|default:''|escapejs }}', '{{ col.stage.image.url|default:'' }}')" 
                                     style="background: none; border: none; cursor: pointer; font-size: 16px; padding: 0; color: var(--text-muted);" title="Нажми для справки">
@@ -218,57 +214,74 @@
                             </button>
                         {% endif %}
                     </div>
-
-                    <!-- Правая часть: Счетчик сделок -->
                     <span class="badge" style="background: {{ col.stage.color|default:'#ccc' }}20; color: {{ col.stage.color|default:'#ccc' }}; padding: 2px 8px; border-radius: 10px; font-size: 12px;">
-                        {{ col.deals|length }}
+                        {% if col.is_unassigned %}{{ col.messages|length }}{% else %}{{ col.deals|length }}{% endif %}
                     </span>
-                </div>
+                </div>                  
 
                 <div class="kanban-cards">
-                    {% for deal in col.deals %}
-                    <div class="kanban-card" draggable="true" data-deal-id="{{ deal.id }}">
-                        <!-- Шапка: Индекс и Дата -->
-                        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 5px;">
-                            <a href="{% url 'deal_detail' deal.id %}" class="card-title-link">
-                                {{ deal.index }}
-                            </a>
-                            <span style="font-size: 11px; color: var(--text-muted);">{{ deal.created_at|date:"d.m.Y" }}</span>
+                    {% if col.is_unassigned %}
+                        <!-- Сообщения для колонки "Неразобранное" -->
+                        {% for msg in col.messages %}
+                            <div class="kanban-card" style="border-left: 3px solid {{ col.stage.color|default:'#ccc' }}; padding: 12px; margin-bottom: 10px; background: var(--bg-panel); border-radius: 6px;">
+                                <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+                                    <span style="font-weight: bold; font-size: 13px; color: var(--accent);">{{ msg.sender }}</span>
+                                    <span style="font-size: 11px; color: var(--text-muted);">{{ msg.created_at|date:"d.m H:i" }}</span>
+                                </div>
+                                <div style="font-size: 12px; color: var(--text-main); margin-bottom: 10px; line-height: 1.4;">
+                                    {{ msg.text|truncatechars:80 }}
+                                </div>
+                                
+                                <!-- Кнопки -->
+                                <div style="display: flex; gap: 5px; justify-content: flex-end; margin-top: 10px;">
+                                    <a href="{% url 'create_deal_from_message' msg.id %}" class="btn" style="padding: 4px 8px; font-size: 11px; background: var(--accent); color: white; text-decoration: none;">➕ Создать</a>
+                                    
+                                    <form method="POST" action="{% url 'delete_message' msg.id %}" style="display: inline; margin: 0;" onsubmit="return confirm('Удалить это сообщение?');">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn" style="padding: 4px 8px; font-size: 11px; background: var(--danger); color: white; border: none; cursor: pointer;">Мусор 🗑️</button>
+                                    </form>
+                                </div>
+                            </div>
+                        {% empty %}
+                            <div class="text-center text-muted" style="font-size: 13px; padding: 20px 0;">Все разобрано 🎉</div>
+                        {% endfor %}
+                    {% else %}
+                        <!-- Сделки для остальных колонок -->
+                        {% for deal in col.deals %}
+                        <div class="kanban-card" draggable="true" data-deal-id="{{ deal.id }}">
+                            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 5px;">
+                                <a href="{% url 'deal_detail' deal.id %}" class="card-title-link">{{ deal.index }}</a>
+                                <span style="font-size: 11px; color: var(--text-muted);">{{ deal.created_at|date:"d.m.Y" }}</span>
+                            </div>
+                            <div class="card-company" style="margin-bottom: 8px;">{{ deal.title }}</div>
+                            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;">
+                                <span class="card-amount" style="white-space: nowrap;">{{ deal.amount }} ₽</span>
+                                <span style="font-size: 12px; color: var(--text-muted); text-align: right; word-break: break-word; flex: 1; min-width: 120px;">{{ deal.company.name }}</span>
+                            </div>
+                            <div style="margin-top: 8px; font-size: 11px; display: flex; justify-content: flex-end;">
+                                {% if deal.tasks.all %}
+                                    {% with has_active=deal.tasks.all|dictsort:"is_completed"|first %}
+                                        {% if has_active.is_completed %}
+                                            <span style="color: var(--accent);">✅ Задачи выполнены</span>
+                                        {% else %}
+                                            <span style="color: var(--text-muted);">⏳ Есть активные задачи</span>
+                                        {% endif %}
+                                    {% endwith %}
+                                {% else %}
+                                    <span style="color: var(--warning);">⚠️ Нет задач</span>
+                                {% endif %}
+                            </div>
                         </div>
-                        
-                        <!-- Название сделки -->
-                        <div class="card-company" style="margin-bottom: 8px;">{{ deal.title }}</div>
-                        
-                        <!-- Компания и Сумма (в одну строку, с переносом если не влезает) -->
-                        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;">
-                            <span class="card-amount" style="white-space: nowrap;">{{ deal.amount }} ₽</span>
-                            <span style="font-size: 12px; color: var(--text-muted); text-align: right; word-break: break-word; flex: 1; min-width: 120px;">
-                                {{ deal.company.name }}
-                            </span>
-                        </div>
-
-                        <!-- Пометка "Нет задач" -->
-                        <div style="margin-top: 8px; font-size: 11px; display: flex; justify-content: flex-end;">
-                            {% if deal.tasks.all %}
-                                {% with has_active=deal.tasks.all|dictsort:"is_completed"|first %}
-                                    {% if has_active.is_completed %}
-                                        <span style="color: var(--accent);">✅ Задачи выполнены</span>
-                                    {% else %}
-                                        <span style="color: var(--text-muted);">⏳ Есть активные задачи</span>
-                                    {% endif %}
-                                {% endwith %}
-                            {% else %}
-                                <span style="color: var(--warning);">⚠️ Нет задач</span>
-                            {% endif %}
-                        </div>
-                    </div>
-                    {% empty %}
-                    <div class="text-center text-muted" style="font-size: 13px; padding: 20px 0;">Пусто</div>
-                    {% endfor %}
+                        {% empty %}
+                        <div class="text-center text-muted" style="font-size: 13px; padding: 20px 0;">Пусто</div>
+                        {% endfor %}
+                    {% endif %}
                 </div>
             </div>
             {% endfor %}
         </div>
+
+    
 
         <!-- Скрипт Drag-and-Drop -->
         <script>

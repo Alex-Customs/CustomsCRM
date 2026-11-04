@@ -71,6 +71,10 @@ urlpatterns = [
     path('api/unread-count/', messaging_views.get_unread_count, name='get_unread_count'),
     path('chats/message/<int:message_id>/delete/', messaging_views.delete_internal_message, name='delete_internal_message'),
     path('chats/<int:chat_id>/clear/', messaging_views.clear_internal_chat, name='clear_internal_chat'),
+    path('messages/unassigned/', views.unassigned_messages, name='unassigned_messages'),
+    path('messages/<int:message_id>/assign/', views.assign_message_to_deal, name='assign_message_to_deal'),
+    path('messages/<int:message_id>/create-deal/', views.create_deal_from_message, name='create_deal_from_message'),
+    path('messages/<int:message_id>/delete/', views.delete_message, name='delete_message'),
 
     # Зарплата
     path('my-salary/', views.my_salary, name='my_salary'),

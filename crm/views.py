@@ -354,23 +354,18 @@ def dashboard(request):
 @login_required
 def deals_view(request):
     """Отображает сделки в виде списка или канбана в зависимости от параметра view."""
-    view_type = request.GET.get('view', 'list')  # по умолчанию — список
-    
-    # Проверяем, хочет ли пользователь посмотреть архив
+    view_type = request.GET.get('view', 'kanban')
     show_archive = request.GET.get('archive') == '1'
     
     if request.user.is_superuser or request.user.is_staff:
         deals_qs = Deal.objects.select_related('stage_ref', 'company', 'responsible').all()
     else:
         deals_qs = Deal.objects.select_related('stage_ref', 'company', 'responsible').filter(responsible=request.user)
-    # Обычные сотрудники не видят архив
         show_archive = False 
 
-    # Если не архив, скрываем закрытые и проваленные сделки
     if not show_archive:
         deals_qs = deals_qs.exclude(closing_status__in=['won', 'lost'])
         
-    # Поиск и фильтры (общие для обоих видов)
     search = request.GET.get('search', '').strip()
     if search:
         deals_qs = deals_qs.filter(
@@ -384,41 +379,71 @@ def deals_view(request):
         deals_qs = deals_qs.filter(responsible_id=responsible_id)
 
     if view_type == 'kanban':
-        # Логика для Канбана
-                # Показываем только активные этапы, кроме "Закрытие" и "Отказ", если не открыт архив
+        # --- ЛОГИКА ДЛЯ КАНБАНА ---
+        
+        # 1. Ищем этап "Неразобранное" (он должен быть всегда)
+        unassigned_stage = PipelineStage.objects.filter(name__icontains="Неразобранное").first()
+        
+        # 2. Получаем сообщения без сделки
+        unassigned_messages = Message.objects.filter(deal__isnull=True, direction='in').select_related('channel').order_by('-created_at')[:20]
+
+        # 3. Получаем этапы
         if show_archive:
-            # В архиве показываем ВСЕ этапы (чтобы видеть, куда упали сделки)
             stages_qs = PipelineStage.objects.filter(is_active=True).order_by('order')
         else:
-            # В обычном режиме скрываем финальные этапы
             stages_qs = PipelineStage.objects.filter(is_active=True).exclude(
                 name__icontains="Закрыт"
             ).exclude(
                 name__icontains="Отказ"
             ).order_by('order')
+
+        # 4. Группируем сделки по этапам
         deals_by_stage = {stage.id: [] for stage in stages_qs}
-        unassigned = []
+        unassigned_deals = [] # Сделки, у которых нет этапа
 
         for deal in deals_qs:
             if deal.stage_ref_id and deal.stage_ref_id in deals_by_stage:
                 deals_by_stage[deal.stage_ref_id].append(deal)
             else:
-                unassigned.append(deal)
+                unassigned_deals.append(deal)
 
-        board = [{'stage': s, 'deals': deals_by_stage.get(s.id, [])} for s in stages_qs]
+        # 5. Формируем board
+        board = []
+        
+        # Сначала добавляем "Неразобранное"
+        if unassigned_stage and not show_archive:
+            board.append({
+                'stage': unassigned_stage,
+                'deals': [],
+                'messages': unassigned_messages,
+                'is_unassigned': True,
+            })
+        
+        # Потом остальные этапы
+        for s in stages_qs:
+            # Пропускаем "Неразобранное", так как мы его уже добавили
+            if unassigned_stage and s.id == unassigned_stage.id and not show_archive:
+                continue
+                
+            board.append({
+                'stage': s,
+                'deals': deals_by_stage.get(s.id, []),
+                'messages': [],
+                'is_unassigned': False,
+            })
 
         return render(request, 'crm/deals.html', {
             'view_type': 'kanban',
             'stages': stages_qs,
             'board': board,
-            'unassigned': unassigned,
+            'unassigned_deals': unassigned_deals,
             'search_query': search,
             'responsibles': User.objects.filter(is_active=True),
             'show_archive': show_archive,
         })
     
     else:
-        # Логика для Списка
+        # --- ЛОГИКА ДЛЯ СПИСКА ---
         deals_qs = deals_qs.order_by('-created_at')
         
         return render(request, 'crm/deals.html', {
@@ -3702,3 +3727,95 @@ def download_word(request, doc_id):
     )
     response['Content-Disposition'] = f'attachment; filename="recognized_{doc.id}.docx"'
     return response
+
+# ============================================================
+#  СООБЩЕНИЕ В СДЕЛКУ
+# ============================================================
+
+@login_required
+def unassigned_messages(request):
+    # Получаем все входящие сообщения, которые не привязаны к сделке
+    messages_list = Message.objects.filter(
+        deal__isnull=True, 
+        direction='in'
+    ).select_related('channel', 'contact', 'company').order_by('-created_at')
+    
+    # Получаем все активные сделки для выпадающего списка
+    deals = Deal.objects.exclude(closing_status__in=['won', 'lost']).order_by('-created_at')
+    
+    return render(request, 'crm/unassigned_messages.html', {
+        'messages': messages_list,
+        'deals': deals,
+    })
+
+@login_required
+def assign_message_to_deal(request, message_id):
+    if request.method == 'POST':
+        message = get_object_or_404(Message, id=message_id)
+        deal_id = request.POST.get('deal_id')
+        
+        if deal_id:
+            deal = get_object_or_404(Deal, id=deal_id)
+            message.deal = deal
+            message.save(update_fields=['deal'])
+            
+            # Записываем в историю сделки
+            DealHistory.objects.create(
+                deal=deal, user=request.user,
+                field_name="Сообщение", old_value="—", 
+                new_value=f"Привязано сообщение от {message.sender}",
+            )
+            
+            flash_messages.success(request, f'Сообщение привязано к сделке {deal.index}.')
+        else:
+            flash_messages.error(request, 'Выберите сделку.')
+            
+    return redirect('unassigned_messages')
+
+
+@login_required
+def create_deal_from_message(request, message_id):
+    message = get_object_or_404(Message, id=message_id)
+    
+    if request.method == 'POST':
+        # Получаем данные из формы
+        title = request.POST.get('title', f'Сделка по сообщению от {message.sender}')
+        work_type = request.POST.get('work_type', 'DT')
+        amount = request.POST.get('amount', 0)
+        
+        # Создаем сделку
+        first_stage = PipelineStage.objects.filter(is_active=True).order_by('order').first()
+        
+        deal = Deal.objects.create(
+            title=title,
+            work_type=work_type,
+            amount=amount,
+            responsible=request.user,
+            stage_ref=first_stage,
+            company=message.company, # Привязываем компанию, если есть
+        )
+        
+        # Привязываем сообщение к сделке
+        message.deal = deal
+        message.save(update_fields=['deal'])
+        
+        # Запись в историю
+        DealHistory.objects.create(
+            deal=deal, user=request.user,
+            field_name="Создание", old_value="—", new_value=f"Сделка создана из сообщения от {message.sender}",
+        )
+        
+        flash_messages.success(request, f'Сделка {deal.index} создана и сообщение привязано к ней.')
+        return redirect('deal_detail', deal_id=deal.id)
+    
+    return render(request, 'crm/create_deal_from_message.html', {
+        'message': message,
+    })
+
+@login_required
+def delete_message(request, message_id):
+    if request.method == 'POST':
+        message = get_object_or_404(Message, id=message_id)
+        message.delete()
+        flash_messages.success(request, 'Сообщение удалено.')
+    return redirect('deals') # Или на 'unassigned_messages'
