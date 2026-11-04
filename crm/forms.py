@@ -37,6 +37,20 @@ class TaskForm(forms.ModelForm):
             self.fields['assigned_to'].empty_label = "— Выберите сотрудника —"
 
 class DocumentForm(forms.ModelForm):
+    DOC_TYPES = (
+        ('invoice', 'Инвойс'),
+        ('contract', 'Договор'),
+        ('packing', 'Упаковочный лист'),
+        ('transport', 'Транспортные документы'),
+        ('certificate', 'Сертификат'),
+        ('other', 'Другое'),
+    )
+    doc_type = forms.ChoiceField(
+        choices=DOC_TYPES,
+        label="Тип документа",
+        widget=forms.Select(attrs={'class': 'form-input'})
+    )
+
     class Meta:
         model = Document
         fields = ['doc_type', 'file']

@@ -255,6 +255,7 @@ class Document(models.Model):
     doc_type = models.CharField("Тип документа", max_length=100, blank=True, null=True)
     uploaded_at = models.DateTimeField("Дата загрузки", auto_now_add=True)
     uploaded_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, verbose_name="Кто загрузил")
+    recognized_text = models.TextField("Распознанный текст", blank=True, null=True)
 
     class Meta:
         verbose_name = "Документ"

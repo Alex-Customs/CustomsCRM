@@ -163,6 +163,10 @@ urlpatterns = [
 
     # Добавление КТС, если ДТ выпустили в 12 статусе
     path('deal/<int:deal_id>/kts-check/', views.deal_kts_check, name='deal_kts_check'),
+
+    # OCR распознавание текста и скачивание в ворд
+    path('document/<int:doc_id>/recognize/', views.recognize_document, name='recognize_document'),
+    path('document/<int:doc_id>/download-word/', views.download_word, name='download_word'),
 ]
 
 if settings.DEBUG:

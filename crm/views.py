@@ -12,6 +12,10 @@ from django.conf import settings
 from io import BytesIO
 from urllib.parse import quote
 from email.header import decode_header
+import pytesseract
+from PIL import Image
+from pdf2image import convert_from_path
+from django.http import HttpResponse
 
 from django.shortcuts import render, get_object_or_404, redirect
 from django.http import JsonResponse, HttpResponse
@@ -3629,3 +3633,72 @@ def import_checklist_excel(request, deal_id):
             flash_messages.error(request, f'Ошибка при чтении файла: {e}')
             
     return redirect('deal_detail', deal_id=deal.id)
+
+# ============================================================
+#  РАСПОЗНАВАНИЕ ТЕКСТА OCR
+# ============================================================
+
+@login_required
+def recognize_document(request, doc_id):
+    pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Только POST'}, status=405)
+    
+    doc = get_object_or_404(Document, id=doc_id)
+    
+    if not doc.file:
+        return JsonResponse({'status': 'error', 'message': 'Файл не найден'}, status=400)
+    
+    poppler_path = r"C:\Program Files\poppler-24.08.0\Library\bin"
+    file_path = doc.file.path
+    text = ""
+    
+    try:
+        if file_path.lower().endswith('.pdf'):
+            images = convert_from_path(file_path, poppler_path=poppler_path)
+            for img in images:
+                text += pytesseract.image_to_string(img, lang='rus+eng')
+        else:
+            img = Image.open(file_path)
+            text = pytesseract.image_to_string(img, lang='rus+eng')
+            
+        doc.recognized_text = text.strip()
+        doc.save(update_fields=['recognized_text'])
+        
+        return JsonResponse({'status': 'success', 'text': text.strip()})
+    except Exception as e:
+        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
+
+# ============================================================
+#  СКАЧАТЬ В ВОРД (WORD)
+# ============================================================
+
+@login_required
+def download_word(request, doc_id):
+    doc = get_object_or_404(Document, id=doc_id)
+    
+    if not doc.recognized_text:
+        return HttpResponse("Нет распознанного текста", status=400)
+    
+    # Создаем Word документ
+    word_doc = DocxDocument()
+    word_doc.add_heading(f'Распознанный текст: {doc.file.name}', 0)
+    
+    # Добавляем текст (разбивая на абзацы)
+    for line in doc.recognized_text.split('\n'):
+        if line.strip():
+            word_doc.add_paragraph(line)
+    
+    # Сохраняем в буфер
+    from io import BytesIO
+    buffer = BytesIO()
+    word_doc.save(buffer)
+    buffer.seek(0)
+    
+    # Отправляем файл
+    response = HttpResponse(
+        buffer.read(),
+        content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    )
+    response['Content-Disposition'] = f'attachment; filename="recognized_{doc.id}.docx"'
+    return response

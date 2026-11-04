@@ -338,14 +338,37 @@
 
             <ul class="doc-list">
                 {% for doc in documents %}
-                    <li>
-                        <span class="doc-type">{{ doc.doc_type|default:"Без типа" }}</span>
-                        <a href="{{ doc.file.url }}" target="_blank" rel="noopener"
-                           title="{{ doc.file.name }}">
-                            {{ doc.file.name|slice:"6:" }}
-                        </a>
-                        <span class="doc-date">{{ doc.uploaded_at|date:"d.m.Y" }}</span>
+                    <ul class="doc-list">
+                {% for doc in documents %}
+                    <li style="display: flex; flex-direction: column; padding: 15px 0; border-bottom: 1px solid var(--border-color); gap: 10px;">
+                        <!-- Строка с файлом и кнопками -->
+                        <div style="display: flex; align-items: center; gap: 10px; width: 100%;">
+                            <span class="doc-type" style="min-width: 80px; text-align: center;">{{ doc.doc_type|default:"Без типа" }}</span>
+                            <a href="{{ doc.file.url }}" target="_blank" rel="noopener" style="flex-grow: 1; color: var(--text-main); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                {{ doc.file.name|slice:"6:" }}
+                            </a>
+                            
+                            <button onclick="recognizeDoc({{ doc.id }})" class="btn" style="padding: 6px 12px; font-size: 12px; background: var(--accent); border: none; cursor: pointer; white-space: nowrap;">🔍 Распознать</button>
+                            
+                            {% if doc.recognized_text %}
+                                <a href="{% url 'download_word' doc.id %}" class="btn" style="padding: 6px 12px; font-size: 12px; background: var(--accent); color: white; text-decoration: none; white-space: nowrap;">📥 Word</a>
+                            {% endif %}
+                            
+                            <span class="doc-date" style="font-size: 12px; color: var(--text-muted); white-space: nowrap;">{{ doc.uploaded_at|date:"d.m.Y" }}</span>
+                        </div>
+                        
+                        <!-- Блок распознанного текста (ПОД строкой) -->
+                        {% if doc.recognized_text %}
+                            <div style="width: 100%; padding: 15px; background: var(--bg-main); border-radius: 6px; border-left: 4px solid var(--accent); font-size: 13px; white-space: pre-wrap; max-height: 200px; overflow-y: auto; color: var(--text-main);">
+                                <b>📄 Распознанный текст:</b><br>
+                                {{ doc.recognized_text }}
+                            </div>
+                        {% endif %}
                     </li>
+                {% empty %}
+                    <p class="empty-state">📁 Нет загруженных документов.</p>
+                {% endfor %}
+            </ul>
                 {% empty %}
                     <p class="empty-state">📁 Нет загруженных документов.</p>
                 {% endfor %}
@@ -954,5 +977,35 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 });
+</script>
+<script>
+function recognizeDoc(docId) {
+    const btn = event.target;
+    const originalText = btn.innerText;
+    btn.innerText = '⏳...';
+    btn.disabled = true;
+
+    fetch(`/document/${docId}/recognize/`, {
+        method: 'POST',
+        headers: {
+            'X-CSRFToken': '{{ csrf_token }}'
+        }
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.status === 'success') {
+            alert('Текст распознан! (сохранен в карточке документа)');
+            // Можно вывести текст в модальное окно или просто обновить страницу
+            location.reload();
+        } else {
+            alert('Ошибка: ' + data.message);
+        }
+    })
+    .catch(err => alert('Ошибка соединения'))
+    .finally(() => {
+        btn.innerText = originalText;
+        btn.disabled = false;
+    });
+}
 </script>
 {% endblock %}
