@@ -12,7 +12,6 @@ class UserProfileForm(forms.ModelForm):
             'education_institution', 'education_faculty', 'education_year',
             'personnel_number', 'hire_date',
             'theme', 'accent_color', 'bg_image', 'bg_opacity', 'bg_size',
-            'declaration_layout_preset',
             'sidebar_deco_image', 'sidebar_deco_size', 'sidebar_deco_opacity',
         ]
         widgets = {

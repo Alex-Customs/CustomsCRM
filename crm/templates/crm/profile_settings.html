@@ -317,31 +317,6 @@
         </div>
 
         <hr class="divider">
-        <h3 style="color: var(--text-main); margin-bottom: 20px;">📁 Мои работы (сделки)</h3>
-        
-        <div style="background: var(--bg-main); padding: 15px; border-radius: 8px; margin-bottom: 20px;">
-            {% for deal in my_deals %}
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed var(--border-color);">
-                    <div>
-                        <a href="{% url 'deal_detail' deal.id %}" style="color: var(--accent); font-weight: bold; text-decoration: none;">
-                            {{ deal.index }}
-                        </a>
-                        <span style="color: var(--text-main);">{{ deal.title }}</span>
-                        <div style="font-size: 12px; color: var(--text-muted);">Клиент: {{ deal.company.name }}</div>
-                    </div>
-                    <div style="text-align: right;">
-                        <div style="font-weight: bold; color: var(--text-main);">{{ deal.amount|floatformat:2 }} ₽</div>
-                        <div style="font-size: 12px; color: {% if deal.is_paid %}var(--accent){% else %}var(--danger){% endif %};">
-                            {% if deal.is_paid %}✅ Оплачено{% else %}❌ Не оплачено{% endif %}
-                        </div>
-                    </div>
-                </div>
-            {% empty %}
-                <p style="color: var(--text-muted); font-size: 14px;">Вы еще не участвовали в сделках.</p>
-            {% endfor %}
-        </div>
-
-        <hr class="divider">
         <h3 style="color: var(--text-main); margin-bottom: 20px;">🎨 Интерфейс</h3>
 
         <!-- ================= ТЕМА ================= -->
@@ -460,37 +435,6 @@
             <span class="theme-hint" style="margin-top: 6px;">
                 0 — на весь экран (растянуть) · больше 0 — фиксированный размер в пикселях (будет повторяться)
             </span>
-        </div>
-
-        <hr class="divider">
-        <h3 style="color: var(--text-main); margin-bottom: 20px;">📐 Раскладка декларации (ДТ)</h3>
-
-        <!-- ================= ПРЕСЕТ РАСКЛАДКИ ДТ ================= -->
-        <div class="layout-preset-box">
-            <div class="preset-label">Текущий пресет</div>
-            <div class="preset-value">
-                {% if user.profile.declaration_layout_preset == 'ved' %}
-                    📋 ВЭД-декларант (окна)
-                {% elif user.profile.declaration_layout_preset == 'alta' %}
-                    📊 Альта-ГТД (список)
-                {% else %}
-                    🔧 Пользовательская настройка
-                {% endif %}
-            </div>
-            <div class="preset-label">Выберите пресет раскладки</div>
-            {{ form.declaration_layout_preset }}
-            <span class="theme-hint" style="margin-top: 8px;">
-                Пресет определяет, как будут отображаться товары: в отдельных окнах или единым списком.
-            </span>
-            <div class="global-hint">
-                🌐 Глобальный пресет (задан руководителем): <b>{{ global_preset_display }}</b>
-            </div>
-        </div>
-
-        <div style="text-align: center; margin-top: 15px;">
-            <a href="{% url 'declaration_layout_settings' %}" class="btn-layout-settings">
-                📐 Настроить отдельные графы ДТ
-            </a>
         </div>
 
         <button type="submit" class="btn-submit" style="margin-top: 25px;">💾 Сохранить настройки</button>
