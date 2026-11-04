@@ -119,6 +119,8 @@ class DealEditForm(forms.ModelForm):
         self.fields['stage_ref'].empty_label = "— Выберите этап —"
         self.fields['result_code'].empty_label = "— Выберите код —"
         self.fields['stage_ref'].required = False
+        self.fields['start_date'].required = False
+        self.fields['end_date'].required = False
 
     def clean_amount(self):
         amount = self.cleaned_data.get('amount')

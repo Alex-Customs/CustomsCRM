@@ -4,6 +4,7 @@
 
 {% block extra_css %}
 <style>
+    /* Стили для навигации по годам */
     .year-nav {
         display: flex; align-items: center; gap: 20px; margin-bottom: 25px;
     }
@@ -15,6 +16,7 @@
     .year-nav a:hover { background: var(--bg-hover); border-color: var(--accent); }
     .year-nav h2 { margin: 0; color: var(--text-main); }
 
+    /* Сетка месяцев */
     .months-grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -46,6 +48,7 @@
         font-weight: bold;
     }
 
+    /* Итоговые карточки */
     .summary-cards {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -58,16 +61,35 @@
     .summary-label { color: var(--text-muted); font-size: 13px; margin-bottom: 8px; }
     .summary-value { font-size: 24px; font-weight: bold; color: var(--text-main); }
     .summary-value.green { color: var(--accent); }
+
+    /* Вкладки */
+    .tabs-nav {
+        display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;
+    }
+    .tabs-nav a {
+        text-decoration: none; padding: 8px 15px; border-radius: 6px; font-weight: bold; font-size: 14px;
+    }
 </style>
 {% endblock %}
 
 {% block content %}
+
 <h1 style="margin-top: 0; margin-bottom: 20px;">💰 Моя зарплата</h1>
 
+<!-- Вкладки -->
+<div class="tabs-nav">
+    <a href="?tab=salary" style="{% if active_tab == 'salary' or not active_tab %}background: var(--accent); color: white;{% else %}background: var(--bg-hover); color: var(--text-main);{% endif %}">💰 Зарплата</a>
+    <a href="?tab=works" style="{% if active_tab == 'works' %}background: var(--accent); color: white;{% else %}background: var(--bg-hover); color: var(--text-main);{% endif %}">📁 Мои работы</a>
+    <a href="?tab=positions" style="{% if active_tab == 'positions' %}background: var(--accent); color: white;{% else %}background: var(--bg-hover); color: var(--text-main);{% endif %}">💼 Мои должности</a>
+    <a href="?tab=docs" style="{% if active_tab == 'docs' %}background: var(--accent); color: white;{% else %}background: var(--bg-hover); color: var(--text-main);{% endif %}">📄 Общие документы</a>
+</div>
+
+<!-- ВКЛАДКА: ЗАРПЛАТА -->
+{% if active_tab == 'salary' or not active_tab %}
 <div class="year-nav">
-    <a href="?year={{ prev_year }}">← {{ prev_year }}</a>
+    <a href="?year={{ prev_year }}&tab=salary">← {{ prev_year }}</a>
     <h2>{{ year }}</h2>
-    <a href="?year={{ next_year }}">{{ next_year }} →</a>
+    <a href="?year={{ next_year }}&tab=salary">{{ next_year }} →</a>
 </div>
 
 <div class="months-grid">
@@ -98,4 +120,81 @@
         <div class="summary-value green">{{ total_paid|floatformat:2 }} ₽</div>
     </div>
 </div>
+
+<!-- ВКЛАДКА: МОИ РАБОТЫ -->
+{% elif active_tab == 'works' %}
+<div class="panel">
+    <h3 style="margin-top: 0;">📁 Мои работы (сделки)</h3>
+    {% for deal in my_deals %}
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding: 12px; background: var(--bg-main); border-radius: 6px;">
+            <div>
+                <a href="{% url 'deal_detail' deal.id %}" style="color: var(--accent); font-weight: bold; text-decoration: none; font-size: 16px;">{{ deal.index }}</a>
+                <div style="color: var(--text-main); font-size: 14px;">{{ deal.title }}</div>
+                <div style="font-size: 12px; color: var(--text-muted);">Клиент: {{ deal.company.name }}</div>
+            </div>
+            <div style="text-align: right;">
+                <div style="font-weight: bold; font-size: 16px;">{{ deal.amount|floatformat:2 }} ₽</div>
+                <div style="font-size: 12px; color: {% if deal.is_paid %}var(--accent){% else %}var(--danger){% endif %};">
+                    {% if deal.is_paid %}✅ Оплачено{% else %}❌ Не оплачено{% endif %}
+                </div>
+            </div>
+        </div>
+    {% empty %}
+        <p style="color: var(--text-muted); text-align: center; padding: 20px;">Вы еще не участвовали в сделках.</p>
+    {% endfor %}
+</div>
+
+<!-- ВКЛАДКА: МОИ ДОЛЖНОСТИ -->
+{% elif active_tab == 'positions' %}
+<div class="panel">
+    <h3 style="margin-top: 0;">💼 Мои должности</h3>
+    {% for emp_pos in my_positions %}
+        <div style="background: var(--bg-main); padding: 15px; border-radius: 8px; margin-bottom: 15px; border-left: 3px solid var(--accent);">
+            <div style="font-size: 18px; font-weight: bold; color: var(--text-main); margin-bottom: 5px;">{{ emp_pos.position.name }}</div>
+            
+            <!-- ВЫВОДИМ ПРАВИЛА КОМИССИЙ -->
+            <div style="font-size: 14px; margin-bottom: 5px; color: var(--text-main);">
+                {% for rule in my_rules %}
+                    {% if rule.position == emp_pos.position %}
+                        <div style="margin-bottom: 3px;">
+                            {% if rule.calc_type == 'fixed' %}
+                                Оклад: <b>{{ rule.fixed_amount|floatformat:2 }} ₽</b> (Фиксированная)
+                            {% elif rule.calc_type == 'turnover' %}
+                                Процент от оборота: <b>{{ rule.percent }}%</b>
+                            {% else %}
+                                Процент от сделки: <b>{{ rule.percent }}%</b>
+                            {% endif %}
+                            {% if rule.work_type %} ({{ rule.get_work_type_display }}){% endif %}
+                        </div>
+                    {% endif %}
+                {% empty %}
+                    <span style="color: var(--text-muted);">Правила не заданы</span>
+                {% endfor %}
+            </div>
+
+            {% if emp_pos.position.description %}
+                <div style="font-size: 13px; color: var(--text-muted); margin-bottom: 10px;">{{ emp_pos.position.description }}</div>
+            {% endif %}
+            {% if emp_pos.position.instruction_file %}
+                <a href="{{ emp_pos.position.instruction_file.url }}" target="_blank" style="color: #2196F3; text-decoration: none; font-size: 13px; display: inline-block; background: var(--bg-hover); padding: 5px 10px; border-radius: 4px;">📎 Должностная инструкция</a>
+            {% endif %}
+        </div>
+    {% empty %}
+        <p style="color: var(--text-muted); text-align: center; padding: 20px;">У вас нет назначенных должностей.</p>
+    {% endfor %}
+</div>
+
+<!-- ВКЛАДКА: ОБЩИЕ ДОКУМЕНТЫ -->
+{% elif active_tab == 'docs' %}
+<div class="panel">
+    <h3 style="margin-top: 0;">📄 Общие документы по фирме</h3>
+    <p style="color: var(--text-muted); margin-bottom: 15px;">Здесь собраны политика компании, приказы и другие документы.</p>
+    
+    <div style="background: var(--bg-main); padding: 20px; border-radius: 8px; text-align: center; color: var(--text-muted);">
+        <p>📂 Раздел находится в разработке.</p>
+        <p style="font-size: 12px;">Скоро здесь появятся документы компании.</p>
+    </div>
+</div>
+{% endif %}
+
 {% endblock %}

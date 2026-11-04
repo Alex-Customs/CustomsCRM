@@ -140,6 +140,7 @@ class Deal(models.Model):
     dt_number = models.CharField("Номер ДТ", max_length=50, blank=True, null=True)
     start_date = models.DateField("Дата начала работ", null=True, blank=True)
     end_date = models.DateField("Дата завершения", null=True, blank=True)
+    salary_accrued = models.BooleanField("Зарплата начислена", default=False)
 
     # --- ПОЛЯ ДЛЯ ЗАКРЫТИЯ, УСПЕШНОГО И НЕУСПЕШНОГО ---
     CLOSING_STATUS_CHOICES = (

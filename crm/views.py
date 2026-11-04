@@ -630,7 +630,17 @@ def deal_edit(request, deal_id):
                 'result_code': deal.get_result_code_display() if deal.result_code else "—",
             }
             old_stage = deal.stage_ref
-            updated_deal = form.save()
+            # Сохраняем форму, но не перезаписываем даты, если они пустые
+            updated_deal = form.save(commit=False)
+            
+            # Если дата начала не указана, оставляем старую
+            if not updated_deal.start_date:
+                updated_deal.start_date = deal.start_date
+            # Если дата завершения не указана, оставляем старую
+            if not updated_deal.end_date:
+                updated_deal.end_date = deal.end_date
+                
+            updated_deal.save()
             
             # --- НОВАЯ ЛОГИКА ЗАВЕРШЕНИЯ ПО КОДУ ДТ ---
             if updated_deal.dt_number:
@@ -639,6 +649,10 @@ def deal_edit(request, deal_id):
                 else:
                     # Код 10 - Выпуск разрешен
                     if updated_deal.result_code == '10':
+                        updated_deal.closing_status = 'won'
+                        updated_deal.end_date = timezone.now().date() # <--- СТАВИМ ДАТУ СЕГОДНЯШНЮЮ
+                        updated_deal.save(update_fields=['closing_status', 'end_date'])
+
                         # Ищем этап "Закрытие" или "Закрыта"
                         closed_stage = PipelineStage.objects.filter(name__icontains="Закрыт").first()
                         if not closed_stage:
@@ -659,6 +673,13 @@ def deal_edit(request, deal_id):
 
                     # Код 12 - Выпуск с обеспечением
                     elif updated_deal.result_code == '12':
+                        # Ставим дату завершения (день выпуска)
+                        updated_deal.end_date = timezone.now().date()
+                        # Сделка считается успешно закрытой (основная работа выполнена)
+                        updated_deal.closing_status = 'won'
+                        updated_deal.save(update_fields=['end_date', 'closing_status'])
+                        
+                        # Создаем задачу на предоставление документов
                         task_exists = Task.objects.filter(deal=updated_deal, description__icontains="Предоставить документы таможне").exists()
                         if not task_exists:
                             deadline = updated_deal.security_deadline or (timezone.now().date() + datetime.timedelta(days=30))
@@ -669,12 +690,20 @@ def deal_edit(request, deal_id):
                                 assigned_to=updated_deal.responsible or request.user,
                                 assigned_by=request.user,
                             )
-                        flash_messages.warning(request, 'Сделка требует доработки (Код 12). Создана задача на предоставление документов.')
+                        
+                        # Запись в историю
+                        DealHistory.objects.create(
+                            deal=updated_deal, user=request.user,
+                            field_name="Статус", old_value="В работе", new_value="Успешно (Код 12)",
+                        )
+                        flash_messages.success(request, 'Сделка закрыта (Выпуск с обеспечением). Создана задача на предоставление документов.')
 
                     # Код 90 - Отказ в выпуске
                     elif updated_deal.result_code == '90':
                         updated_deal.closing_status = 'lost'
-                        
+                        updated_deal.end_date = timezone.now().date() # <--- СТАВИМ ДАТУ СЕГОДНЯШНЮЮ
+                        updated_deal.save(update_fields=['closing_status', 'end_date'])
+
                         # Ищем этап "Отказ" и переводим на него
                         lost_stage = PipelineStage.objects.filter(name__icontains="Отказ").first()
                         if lost_stage:
@@ -1855,6 +1884,13 @@ def fetch_emails(request, channel_id):
 def my_salary(request):
     year = int(request.GET.get('year', timezone.now().year))
     if year < 2000 or year > 2100: year = timezone.now().year
+    active_tab = request.GET.get('tab', 'salary')
+
+    # 1. Получаем должности сотрудника
+    my_positions = EmployeePosition.objects.filter(user=request.user, is_active=True).select_related('position')
+    
+    # 2. Получаем правила комиссий для этих должностей
+    my_rules = CommissionRule.objects.filter(position__in=[p.position for p in my_positions], is_active=True)
 
     salaries = Salary.objects.filter(user=request.user, year=year)
     by_month = {s.month: s for s in salaries}
@@ -1862,18 +1898,7 @@ def my_salary(request):
     months_data = []
     for m in range(1, 13):
         s = by_month.get(m)
-        months_data.append({
-            'month': m, 'name': MONTH_NAMES[m],
-            'accrued': s.accrued if s else 0,
-            'bonus': s.bonus if s else 0,
-            'penalty': s.penalty if s else 0,
-            'paid': s.paid if s else 0,
-            'to_pay': s.to_pay if s else 0,
-            'has_data': bool(s),
-        })
-
-    for m in range(1, 13):
-        s = by_month.get(m)
+        
         # Считаем сумму штрафов за этот месяц
         penalties_sum = Penalty.objects.filter(
             user=request.user, date__year=year, date__month=m
@@ -1883,15 +1908,15 @@ def my_salary(request):
         if s:
             to_pay_val = (s.accrued or 0) + (s.bonus or 0) - penalties_sum - (s.paid or 0)
         else:
-            to_pay_val = 0 - penalties_sum  # Если зарплаты нет, но есть штраф — уходим в минус
+            to_pay_val = 0 - penalties_sum
 
         months_data.append({
             'month': m, 'name': MONTH_NAMES[m],
             'accrued': s.accrued if s else 0,
             'bonus': s.bonus if s else 0,
-            'penalty': penalties_sum,  # <--- выводим реальную сумму штрафов
+            'penalty': penalties_sum,
             'paid': s.paid if s else 0,
-            'to_pay': to_pay_val,      # <--- выводим правильный минус
+            'to_pay': to_pay_val,
             'has_data': bool(s),
         })
 
@@ -1902,6 +1927,10 @@ def my_salary(request):
         'year': year, 'prev_year': year - 1, 'next_year': year + 1,
         'months_data': months_data,
         'total_accrued': total_accrued, 'total_paid': total_paid,
+        'active_tab': active_tab,
+        'my_deals': Deal.objects.filter(responsible=request.user).order_by('-created_at'),
+        'my_positions': my_positions,
+        'my_rules': my_rules,
     })
 
 
@@ -1997,10 +2026,12 @@ def payroll_auto_calculate(request):
     updated_count = 0
 
     for user in User.objects.filter(is_active=True):
-        # Получаем сделки сотрудника за месяц
+        # Считаем сделки, которые были ЗАКРЫТЫ в этом месяце (вне зависимости от оплаты)
         user_deals = Deal.objects.filter(
-            responsible=user, is_paid=True,
-            payment_date__year=year, payment_date__month=month,
+            responsible=user, 
+            closing_status='won', # Или просто exclude(closing_status='lost')
+            end_date__year=year, 
+            end_date__month=month,
         )
         
         if not user_deals.exists() and not user.positions.exists():
