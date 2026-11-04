@@ -114,6 +114,8 @@ class PipelineStage(models.Model):
     color = models.CharField("Цвет (HEX)", max_length=7, default="#4CAF50")
     is_active = models.BooleanField("Активен", default=True)
     work_type = models.CharField("Тип работы (если специфично)", max_length=10, choices=WORK_TYPES, blank=True, null=True)
+    description = models.TextField("Описание этапа (для справки)", blank=True, null=True)
+    image = models.ImageField("Картинка для справки", upload_to='stage_help/', blank=True, null=True)
     
     class Meta:
         ordering = ['work_type', 'order']
@@ -303,6 +305,9 @@ class DocumentChecklistItem(models.Model):
     comment = models.CharField("Комментарий", max_length=255, blank=True, null=True)
     order = models.PositiveIntegerField("Порядок", default=0)
     file = models.ForeignKey('Document', on_delete=models.SET_NULL, null=True, blank=True, related_name='checklist_items')
+    doc_number = models.CharField("Номер документа", max_length=100, blank=True, null=True)
+    doc_date = models.DateField("Дата документа", blank=True, null=True)
+    is_uploaded_to_fts = models.BooleanField("Загружен на ФТС", default=False)
 
     class Meta:
         ordering = ['order', 'id']

@@ -362,53 +362,96 @@
             </form>
         </div>
 
-        <!-- Чек-лист документов -->
-        <div class="panel">
-            <h3>📋 Чек-лист сбора Пакета документов</h3>
+<!-- Чек-лист документов -->
+<div class="panel">
+    <h3>📋 Чек-лист сбора Пакета документов</h3>
+    
+    <!-- ПЕРЕКЛЮЧАТЕЛЬ И КНОПКА ЭКСПОРТА -->
+    <div style="display: flex; gap: 10px; margin-bottom: 20px; align-items: center; flex-wrap: wrap;">
+        <a href="?op=import" class="btn" style="{% if current_op == 'import' %}background: var(--accent); color: white;{% else %}background: var(--bg-hover); color: var(--text-main);{% endif %} border: 1px solid var(--border-color);">
+            📥 Импорт
+        </a>
+        <a href="?op=export" class="btn" style="{% if current_op == 'export' %}background: var(--accent); color: white;{% else %}background: var(--bg-hover); color: var(--text-main);{% endif %} border: 1px solid var(--border-color);">
+            📤 Экспорт
+        </a>
+        
+        <a href="{% url 'export_checklist_excel' deal.id %}?op={{ current_op }}" class="btn" style="background: #2196F3; color: white; font-size: 12px; padding: 6px 12px; text-decoration: none; margin-left: auto;">
+            📥 Скачать список в Excel
+        </a>
+        <!-- Кнопка загрузки из Excel -->
+        <form method="POST" action="{% url 'import_checklist_excel' deal.id %}" enctype="multipart/form-data" style="display: inline;">
+            {% csrf_token %}
+            <input type="hidden" name="op_type" value="{{ current_op }}">
+            <label for="excel-file" class="btn" style="background: #4CAF50; color: white; font-size: 12px; padding: 6px 12px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;">
+                📤 Загрузить из Excel
+            </label>
+            <input type="file" id="excel-file" name="excel_file" accept=".csv" style="display: none;" onchange="this.form.submit()">
+        </form>
+    </div>
+
+    <!-- ШКАЛА ПРОГРЕССА -->
+    <div style="display: flex; justify-content: space-between; font-size: 13px; color: var(--text-muted); margin-bottom: 10px;">
+        <span id="checklist-count">Собрано: {{ received_checklist }} из {{ total_checklist }} шт.</span>
+        <span id="checklist-percent" style="font-weight: bold; color: {% if progress_percent == 100 %}var(--accent){% else %}var(--warning){% endif %};">
+            {{ progress_percent }}%
+        </span>
+    </div>
+    
+    <div style="width: 100%; height: 8px; background: var(--bg-hover); border-radius: 4px; overflow: hidden; margin-bottom: 25px;">
+        <div id="checklist-bar" style="height: 100%; width: {{ progress_percent }}%; background: {% if progress_percent == 100 %}var(--accent){% else %}var(--warning){% endif %}; transition: width 0.3s ease;"></div>
+    </div>
+
+    <!-- СПИСОК ДОКУМЕНТОВ (ваш цикл) -->
+    <div class="checklist-container">
+        {% for item in checklist %}
+        <div class="checklist-item {% if item.is_received %}received{% endif %}" style="background: var(--bg-main); padding: 12px; border-radius: 6px; margin-bottom: 10px;">
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
+                <input type="checkbox" class="checklist-checkbox" data-id="{{ item.id }}" {% if item.is_received %}checked{% endif %} style="width: 18px; height: 18px; cursor: pointer;">
+                <div style="flex-grow: 1; font-weight: bold; {% if item.is_received %}text-decoration: line-through; color: var(--text-muted);{% endif %}">
+                    {{ item.name }} {% if item.is_required %}<span style="color: var(--danger);">*</span>{% endif %}
+                </div>
+            </div>
             
-                <!-- ПЕРЕКЛЮЧАТЕЛЬ -->
-                <div style="display: flex; gap: 10px; margin-bottom: 15px;">
-                    <a href="?op=import" class="btn" style="{% if current_op == 'import' %}background: var(--accent); color: white;{% else %}background: var(--bg-hover); color: var(--text-main);{% endif %} border: 1px solid var(--border-color);">
-                    📥 Импорт
-                    </a>
-                    <a href="?op=export" class="btn" style="{% if current_op == 'export' %}background: var(--accent); color: white;{% else %}background: var(--bg-hover); color: var(--text-main);{% endif %} border: 1px solid var(--border-color);">
-                    📤 Экспорт
-                    </a>
+            <!-- Поля для номера, даты и статуса -->
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-left: 28px; font-size: 12px;">
+                <div>
+                    <label style="color: var(--text-muted); display: block; margin-bottom: 2px;">Номер</label>
+                    <input type="text" class="form-input item-number" data-id="{{ item.id }}" value="{{ item.doc_number|default:'' }}" placeholder="№" style="padding: 4px 8px; font-size: 12px;">
                 </div>
-
-                <div style="display: flex; justify-content: space-between; font-size: 13px; color: var(--text-muted); margin-bottom: 10px;">
-                    <!-- Добавили id="checklist-count" -->
-                    <span id="checklist-count">Собрано: {{ received_checklist }} из {{ total_checklist }} шт.</span>
-                    <!-- Добавили id="checklist-percent" -->
-                    <span id="checklist-percent" style="font-weight: bold; color: {% if progress_percent == 100 %}var(--accent){% else %}var(--warning){% endif %};">
-                        {{ progress_percent }}%
-                    </span>
+                <div>
+                    <label style="color: var(--text-muted); display: block; margin-bottom: 2px;">Дата</label>
+                    <input type="date" class="form-input item-date" data-id="{{ item.id }}" value="{{ item.doc_date|date:'Y-m-d' }}" style="padding: 4px 8px; font-size: 12px;">
                 </div>
-                
-                <!-- Шкала прогресса -->
-                <div style="width: 100%; height: 8px; background: var(--bg-hover); border-radius: 4px; overflow: hidden; margin-bottom: 15px;">
-                    <!-- Добавили id="checklist-bar" -->
-                    <div id="checklist-bar" style="height: 100%; width: {{ progress_percent }}%; background: {% if progress_percent == 100 %}var(--accent){% else %}var(--warning){% endif %}; transition: width 0.3s ease;"></div>
+                <div style="display: flex; align-items: center; gap: 5px; margin-top: 15px;">
+                    <input type="checkbox" class="item-fts" data-id="{{ item.id }}" {% if item.is_uploaded_to_fts %}checked{% endif %} style="width: 16px; height: 16px; cursor: pointer;">
+                    <label style="color: var(--text-muted); cursor: pointer;">Загрузили на ФТС</label>
                 </div>
-
-            <div class="checklist-container">
-                {% for item in checklist %}
-                <div class="checklist-item {% if item.is_received %}received{% endif %}" style="display: flex; align-items: flex-start; margin-bottom: 8px; background: var(--bg-main); padding: 10px; border-radius: 6px;">
-                    <input type="checkbox" class="checklist-checkbox" data-id="{{ item.id }}" {% if item.is_received %}checked{% endif %} style="margin-top: 2px; margin-right: 10px; cursor: pointer;">
-                    <div style="flex-grow: 1;">
-                        <div style="font-size: 14px; {% if item.is_received %}text-decoration: line-through; color: var(--text-muted);{% endif %}">
-                            {{ item.name }} {% if item.is_required %}<span style="color: var(--danger);">*</span>{% endif %}
-                        </div>
-                        {% if item.file %}
-                            <a href="{{ item.file.file.url }}" target="_blank" style="font-size: 12px; color: #2196F3; text-decoration: none;">📎 {{ item.file.file.name|slice:"6:" }}</a>
-                        {% endif %}
-                    </div>
-                </div>
-                {% empty %}
-                <p class="empty-state">Чек-лист пуст.</p>
-                {% endfor %}
             </div>
         </div>
+        {% empty %}
+        <p class="empty-state">Чек-лист пуст.</p>
+        {% endfor %}
+    </div>
+
+    <!-- ФОРМА ДОБАВЛЕНИЯ ДОКУМЕНТА (теперь внизу) -->
+    <div style="margin-top: 25px; padding-top: 20px; border-top: 1px dashed var(--border-color);">
+        <form method="POST" action="{% url 'add_checklist_item' deal.id %}" style="display: flex; gap: 10px; align-items: flex-end;">
+            {% csrf_token %}
+            <div style="flex-grow: 1;">
+                <label style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 4px;">Добавить документ</label>
+                <input type="text" name="name" class="form-input" placeholder="Название документа..." required style="padding: 8px 12px; font-size: 13px;">
+            </div>
+            <div style="flex-grow: 0; width: 120px;">
+                <label style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 4px;">Тип</label>
+                <select name="operation_type" class="form-input" style="padding: 8px 12px; font-size: 13px;">
+                    <option value="import" {% if current_op == 'import' %}selected{% endif %}>Импорт</option>
+                    <option value="export" {% if current_op == 'export' %}selected{% endif %}>Экспорт</option>
+                </select>
+            </div>
+            <button type="submit" class="btn" style="height: 38px; background: var(--accent);">+ Добавить</button>
+        </form>
+    </div>
+</div>
     </div>
 
     <!-- ПРАВАЯ КОЛОНКА -->
@@ -870,6 +913,43 @@ document.addEventListener('DOMContentLoaded', () => {
             .catch(() => {
                 this.checked = !this.checked;
                 alert('Ошибка соединения');
+            });
+        });
+    });
+});
+</script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Обработка полей чек-листа (номер, дата, статус ФТС)
+    const items = document.querySelectorAll('.item-number, .item-date, .item-fts');
+    
+    items.forEach(el => {
+        el.addEventListener('change', function() {
+            const itemId = this.getAttribute('data-id');
+            const formData = new FormData();
+            formData.append('item_id', itemId);
+            
+            // Определяем, какое поле изменилось
+            if (this.classList.contains('item-number')) {
+                formData.append('doc_number', this.value);
+            } else if (this.classList.contains('item-date')) {
+                formData.append('doc_date', this.value);
+            } else if (this.classList.contains('item-fts')) {
+                formData.append('is_uploaded_to_fts', this.checked ? 'true' : 'false');
+            }
+            
+            fetch('/api/update-checklist-item/', {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': '{{ csrf_token }}'
+                },
+                body: formData
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status !== 'success') {
+                    alert('Ошибка сохранения.');
+                }
             });
         });
     });

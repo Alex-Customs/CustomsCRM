@@ -116,6 +116,10 @@ urlpatterns = [
     path('deal/<int:deal_id>/check-declaration/', views.declaration_check_start, name='declaration_check_start'),
     path('report/check/<int:report_id>/', views.declaration_check_view, name='declaration_check_view'),
     path('check-reports/', views.check_reports_log, name='check_reports_log'),
+    path('api/update-checklist-item/', views.update_checklist_item, name='update_checklist_item'),
+    path('deal/<int:deal_id>/add-checklist-item/', views.add_checklist_item, name='add_checklist_item'),
+    path('deal/<int:deal_id>/export-checklist/', views.export_checklist_excel, name='export_checklist_excel'),
+    path('deal/<int:deal_id>/import-checklist/', views.import_checklist_excel, name='import_checklist_excel'),
 
     # Тестирование
     path('quiz/', views.quiz_start, name='quiz_start'),

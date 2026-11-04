@@ -348,11 +348,19 @@ def deals_view(request):
     """Отображает сделки в виде списка или канбана в зависимости от параметра view."""
     view_type = request.GET.get('view', 'list')  # по умолчанию — список
     
-    # Базовый queryset с оптимизацией (select_related убирает N+1 запросы)
-    if request.user.is_superuser:
+    # Проверяем, хочет ли пользователь посмотреть архив
+    show_archive = request.GET.get('archive') == '1'
+    
+    if request.user.is_superuser or request.user.is_staff:
         deals_qs = Deal.objects.select_related('stage_ref', 'company', 'responsible').all()
     else:
         deals_qs = Deal.objects.select_related('stage_ref', 'company', 'responsible').filter(responsible=request.user)
+    # Обычные сотрудники не видят архив
+        show_archive = False 
+
+    # Если не архив, скрываем закрытые и проваленные сделки
+    if not show_archive:
+        deals_qs = deals_qs.exclude(closing_status__in=['won', 'lost'])
         
     # Поиск и фильтры (общие для обоих видов)
     search = request.GET.get('search', '').strip()
@@ -369,7 +377,17 @@ def deals_view(request):
 
     if view_type == 'kanban':
         # Логика для Канбана
-        stages_qs = PipelineStage.objects.filter(is_active=True).order_by('order')
+                # Показываем только активные этапы, кроме "Закрытие" и "Отказ", если не открыт архив
+        if show_archive:
+            # В архиве показываем ВСЕ этапы (чтобы видеть, куда упали сделки)
+            stages_qs = PipelineStage.objects.filter(is_active=True).order_by('order')
+        else:
+            # В обычном режиме скрываем финальные этапы
+            stages_qs = PipelineStage.objects.filter(is_active=True).exclude(
+                name__icontains="Закрыт"
+            ).exclude(
+                name__icontains="Отказ"
+            ).order_by('order')
         deals_by_stage = {stage.id: [] for stage in stages_qs}
         unassigned = []
 
@@ -387,7 +405,8 @@ def deals_view(request):
             'board': board,
             'unassigned': unassigned,
             'search_query': search,
-            'responsibles': User.objects.filter(is_active=True)
+            'responsibles': User.objects.filter(is_active=True),
+            'show_archive': show_archive,
         })
     
     else:
@@ -398,7 +417,8 @@ def deals_view(request):
             'view_type': 'list',
             'deals': deals_qs,
             'search_query': search,
-            'responsibles': User.objects.filter(is_active=True)
+            'responsibles': User.objects.filter(is_active=True),
+            'show_archive': show_archive,
         })
 
 
@@ -650,6 +670,13 @@ def deal_edit(request, deal_id):
                     # Код 90 - Отказ в выпуске
                     elif updated_deal.result_code == '90':
                         updated_deal.closing_status = 'lost'
+                        
+                        # Ищем этап "Отказ" и переводим на него
+                        lost_stage = PipelineStage.objects.filter(name__icontains="Отказ").first()
+                        if lost_stage:
+                            updated_deal.stage_ref = lost_stage
+                            updated_deal.save(update_fields=['stage_ref'])
+                        
                         updated_deal.save(update_fields=['closing_status'])
                         
                         DealHistory.objects.create(
@@ -3334,3 +3361,128 @@ def task_postpone(request, task_id):
                 flash_messages.error(request, 'Неверный формат даты.')
         
     return redirect(request.META.get('HTTP_REFERER', 'my_tasks'))
+
+# ============================================================
+#  ФУНКЦИЯ СОХРАНЕНИЯ ДАННЫХ ДОКУМЕНТА (НАЗВАНИЕ, НОМЕР, ДАТА И СТАТУС) + ДОБАВИТЬ ДОКУМЕНТ И ВЫЛИТЬ В ЭКСЕЛЬ + ЗАЛИТЬ В ЦРМ
+# ============================================================
+
+@login_required
+def update_checklist_item(request):
+    if request.method == 'POST':
+        item_id = request.POST.get('item_id')
+        item = get_object_or_404(DocumentChecklistItem, id=item_id)
+        
+        # Проверка прав (как в toggle_checklist_item)
+        if not request.user.is_superuser and item.deal.responsible != request.user:
+            return JsonResponse({'status': 'error', 'message': 'Нет прав'}, status=403)
+        
+        # Обновляем поля
+        if 'doc_number' in request.POST:
+            item.doc_number = request.POST.get('doc_number')
+        if 'doc_date' in request.POST:
+            item.doc_date = request.POST.get('doc_date') or None
+        if 'is_uploaded_to_fts' in request.POST:
+            item.is_uploaded_to_fts = request.POST.get('is_uploaded_to_fts') == 'true'
+            
+        item.save()
+        return JsonResponse({'status': 'success'})
+    return JsonResponse({'status': 'error'}, status=400)
+
+@login_required
+def add_checklist_item(request, deal_id):
+    deal = get_object_or_404(Deal, id=deal_id)
+    
+    if request.method == 'POST':
+        name = request.POST.get('name')
+        op_type = request.POST.get('operation_type', 'import')
+        
+        if name:
+            DocumentChecklistItem.objects.create(
+                deal=deal,
+                name=name,
+                operation_type=op_type,
+                is_required=False, # Новый документ необязательный по умолчанию
+                order=deal.checklist.count() + 1 # В конец списка
+            )
+            flash_messages.success(request, 'Документ добавлен в чек-лист.')
+            
+    return redirect('deal_detail', deal_id=deal.id)
+
+@login_required
+def export_checklist_excel(request, deal_id):
+    deal = get_object_or_404(Deal, id=deal_id)
+    op_type = request.GET.get('op', deal.checklist_type)
+    
+    # Фильтруем документы по типу операции
+    items = deal.checklist.filter(operation_type=op_type).order_by('order')
+    
+    response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+    response['Content-Disposition'] = f'attachment; filename="checklist_{deal.index}_{op_type}.csv"'
+    
+    writer = csv.writer(response, delimiter=';')
+    writer.writerow(['Название документа', 'Номер', 'Дата', 'Получен', 'На ФТС'])
+    
+    for item in items:
+        writer.writerow([
+            item.name,
+            item.doc_number or '',
+            item.doc_date.strftime('%d.%m.%Y') if item.doc_date else '',
+            'Да' if item.is_received else 'Нет',
+            'Да' if item.is_uploaded_to_fts else 'Нет'
+        ])
+        
+    return response
+
+import csv
+from io import TextIOWrapper
+
+@login_required
+def import_checklist_excel(request, deal_id):
+    deal = get_object_or_404(Deal, id=deal_id)
+    op_type = request.POST.get('op_type', 'import')
+    
+    if request.method == 'POST' and request.FILES.get('excel_file'):
+        excel_file = request.FILES['excel_file']
+        
+        # Читаем CSV (с учетом кодировки UTF-8 с BOM, которую использует Excel)
+        try:
+            decoded_file = TextIOWrapper(excel_file.file, encoding='utf-8-sig')
+            reader = csv.reader(decoded_file, delimiter=';')
+            next(reader) # Пропускаем заголовок
+            
+            count = 0
+            for row in reader:
+                if not row or len(row) < 1:
+                    continue
+                    
+                name = row[0].strip()
+                if not name:
+                    continue
+                    
+                # Ищем существующий документ по названию в этой сделке
+                item, created = DocumentChecklistItem.objects.get_or_create(
+                    deal=deal,
+                    name=name,
+                    operation_type=op_type,
+                    defaults={'is_required': False, 'order': deal.checklist.count() + 1}
+                )
+                
+                # Обновляем данные, если они есть в файле
+                if len(row) > 1: item.doc_number = row[1].strip()
+                if len(row) > 2 and row[2].strip():
+                    try:
+                        from datetime import datetime
+                        item.doc_date = datetime.strptime(row[2].strip(), '%d.%m.%Y').date()
+                    except ValueError:
+                        pass
+                if len(row) > 3: item.is_received = row[3].strip().lower() in ['да', 'yes', '1', 'true']
+                if len(row) > 4: item.is_uploaded_to_fts = row[4].strip().lower() in ['да', 'yes', '1', 'true']
+                
+                item.save()
+                count += 1
+                
+            flash_messages.success(request, f'Успешно загружено/обновлено {count} документов.')
+        except Exception as e:
+            flash_messages.error(request, f'Ошибка при чтении файла: {e}')
+            
+    return redirect('deal_detail', deal_id=deal.id)

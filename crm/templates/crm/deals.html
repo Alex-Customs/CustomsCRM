@@ -118,31 +118,41 @@
     </div>
 
     <!-- Панель управления -->
-    <div class="card shadow mb-4" style="border-radius: 8px;">
-        <div class="card-body py-3 d-flex justify-content-between align-items-center flex-wrap gap-3">
-            
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 15px;">
+        
+        <!-- Левая часть: Переключатель и кнопка Архива -->
+        <div style="display: flex; gap: 10px; align-items: center;">
             <!-- Переключатель -->
-            <div class="view-toggle">
+            <div class="view-toggle" style="display: flex; background: var(--bg-panel); border-radius: 6px; overflow: hidden; border: 1px solid var(--border-color); width: fit-content;">
                 <a href="?view=list{% if search_query %}&search={{ search_query }}{% endif %}" 
-                   class="{% if view_type == 'list' %}active{% endif %}">
+                style="padding: 8px 20px; text-decoration: none; color: {% if view_type == 'list' %}white{% else %}var(--text-muted){% endif %}; background: {% if view_type == 'list' %}var(--accent){% else %}transparent{% endif %};">
                     Список
                 </a>
                 <a href="?view=kanban{% if search_query %}&search={{ search_query }}{% endif %}" 
-                   class="{% if view_type == 'kanban' %}active{% endif %}">
+                style="padding: 8px 20px; text-decoration: none; color: {% if view_type == 'kanban' %}white{% else %}var(--text-muted){% endif %}; background: {% if view_type == 'kanban' %}var(--accent){% else %}transparent{% endif %};">
                     Канбан
                 </a>
             </div>
 
-            <!-- Поиск -->
-            <form method="get" class="d-flex gap-2">
-                <input type="hidden" name="view" value="{{ view_type }}">
-                <input type="text" name="search" class="form-input" placeholder="Поиск по номеру, названию, компании..." value="{{ search_query }}" style="width: 300px; padding: 8px 12px;">
-                <button type="submit" class="btn btn-secondary">Найти</button>
-                {% if search_query %}
-                    <a href="?view={{ view_type }}" class="btn btn-secondary">Сброс</a>
+            <!-- Кнопка Архива (вынесена наружу) -->
+            {% if user.is_superuser or user.is_staff %}
+                {% if show_archive %}
+                    <a href="?view={{ view_type }}" class="btn" style="background: var(--bg-hover); color: var(--text-main); text-decoration: none; padding: 8px 15px; border-radius: 6px; border: 1px solid var(--border-color);">← Вернуться к активным</a>
+                {% else %}
+                    <a href="?view={{ view_type }}&archive=1" class="btn" style="background: var(--bg-hover); color: var(--text-main); text-decoration: none; padding: 8px 15px; border-radius: 6px; border: 1px solid var(--border-color);">📁 Архив (закрытые)</a>
                 {% endif %}
-            </form>
+            {% endif %}
         </div>
+
+        <!-- Правая часть: Поиск -->
+        <form method="get" style="display: flex; gap: 10px; margin-top: 10px; width: 100%; max-width: 600px;">
+            <input type="hidden" name="view" value="{{ view_type }}">
+            <input type="text" name="search" class="form-input" placeholder="Поиск по номеру, названию, компании..." value="{{ search_query }}" style="flex: 1; padding: 10px 15px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-main); color: var(--text-main);">
+            <button type="submit" class="btn" style="padding: 0 20px;">Найти</button>
+            {% if search_query %}
+                <a href="?view={{ view_type }}" class="btn btn-secondary" style="padding: 0 15px; text-decoration: none;">Сброс</a>
+            {% endif %}
+        </form>
     </div>
 
     <!-- СПИСОК -->
@@ -194,9 +204,23 @@
             <div class="kanban-column" data-stage-id="{{ col.stage.id }}">
                 
                 <!-- Динамическая цветная полоса сверху и заголовок -->
-                <div class="kanban-column-header" style="border-top: 4px solid {{ col.stage.color|default:'#ccc' }}; border-bottom: 1px solid var(--border-color); background: var(--bg-main);">
-                    <span>{{ col.stage.name }}</span>
-                    <span class="badge" style="background: {{ col.stage.color|default:'#ccc' }}20; color: {{ col.stage.color|default:'#ccc' }};">
+                <div class="kanban-column-header" style="border-top: 4px solid {{ col.stage.color|default:'#ccc' }}; border-bottom: 1px solid var(--border-color); background: var(--bg-main); display: flex; justify-content: space-between; align-items: center; padding: 15px;">
+                    
+                    <!-- Левая часть: Название и справка -->
+                    <div style="display: flex; align-items: center; gap: 5px;">
+                        <span style="font-weight: bold;">{{ col.stage.name }}</span>
+                        
+                        <!-- Иконка справки (теперь кнопка) -->
+                        {% if col.stage.description or col.stage.image %}
+                            <button onclick="showStageHelp('{{ col.stage.name|escapejs }}', '{{ col.stage.description|default:''|escapejs }}', '{{ col.stage.image.url|default:'' }}')" 
+                                    style="background: none; border: none; cursor: pointer; font-size: 16px; padding: 0; color: var(--text-muted);" title="Нажми для справки">
+                                ❓
+                            </button>
+                        {% endif %}
+                    </div>
+
+                    <!-- Правая часть: Счетчик сделок -->
+                    <span class="badge" style="background: {{ col.stage.color|default:'#ccc' }}20; color: {{ col.stage.color|default:'#ccc' }}; padding: 2px 8px; border-radius: 10px; font-size: 12px;">
                         {{ col.deals|length }}
                     </span>
                 </div>
@@ -204,14 +228,38 @@
                 <div class="kanban-cards">
                     {% for deal in col.deals %}
                     <div class="kanban-card" draggable="true" data-deal-id="{{ deal.id }}">
-                        <a href="{% url 'deal_detail' deal.id %}" class="card-title-link">
-                            {{ deal.index }}
-                        </a>
-                        <div class="card-company">{{ deal.title }}</div>
+                        <!-- Шапка: Индекс и Дата -->
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 5px;">
+                            <a href="{% url 'deal_detail' deal.id %}" class="card-title-link">
+                                {{ deal.index }}
+                            </a>
+                            <span style="font-size: 11px; color: var(--text-muted);">{{ deal.created_at|date:"d.m.Y" }}</span>
+                        </div>
                         
-                        <div class="d-flex justify-content-between align-items-center mt-2">
-                            <span class="card-amount">{{ deal.amount }} ₽</span>
-                            <span style="font-size: 12px; color: var(--text-muted);">{{ deal.company.name|truncatechars:15 }}</span>
+                        <!-- Название сделки -->
+                        <div class="card-company" style="margin-bottom: 8px;">{{ deal.title }}</div>
+                        
+                        <!-- Компания и Сумма (в одну строку, с переносом если не влезает) -->
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;">
+                            <span class="card-amount" style="white-space: nowrap;">{{ deal.amount }} ₽</span>
+                            <span style="font-size: 12px; color: var(--text-muted); text-align: right; word-break: break-word; flex: 1; min-width: 120px;">
+                                {{ deal.company.name }}
+                            </span>
+                        </div>
+
+                        <!-- Пометка "Нет задач" -->
+                        <div style="margin-top: 8px; font-size: 11px; display: flex; justify-content: flex-end;">
+                            {% if deal.tasks.all %}
+                                {% with has_active=deal.tasks.all|dictsort:"is_completed"|first %}
+                                    {% if has_active.is_completed %}
+                                        <span style="color: var(--accent);">✅ Задачи выполнены</span>
+                                    {% else %}
+                                        <span style="color: var(--text-muted);">⏳ Есть активные задачи</span>
+                                    {% endif %}
+                                {% endwith %}
+                            {% else %}
+                                <span style="color: var(--warning);">⚠️ Нет задач</span>
+                            {% endif %}
                         </div>
                     </div>
                     {% empty %}
@@ -286,4 +334,43 @@
         </script>
     {% endif %}
 </div>
+<!-- Модальное окно для справки по этапу -->
+<div id="stage-help-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 9999; justify-content: center; align-items: center;">
+    <div style="background: var(--bg-panel); padding: 25px; border-radius: 12px; width: 600px; max-width: 90%; border: 1px solid var(--border-color); box-shadow: 0 10px 30px rgba(0,0,0,0.5); position: relative;">
+        
+        <!-- Кнопка закрытия -->
+        <button onclick="closeStageHelp()" style="position: absolute; top: 15px; right: 15px; background: none; border: none; font-size: 24px; color: var(--text-muted); cursor: pointer;">✖</button>
+        
+        <!-- Заголовок -->
+        <h2 id="stage-help-title" style="margin-top: 0; color: var(--accent); font-size: 20px;"></h2>
+        
+        <!-- Текст -->
+        <div id="stage-help-text" style="color: var(--text-main); font-size: 14px; line-height: 1.6; margin-bottom: 20px; white-space: pre-wrap;"></div>
+        
+        <!-- Картинка -->
+        <div id="stage-help-image-container" style="text-align: center;">
+            <img id="stage-help-image" src="" alt="Схема" style="max-width: 100%; border-radius: 8px; display: none;">
+        </div>
+    </div>
+</div>
+<script>
+function showStageHelp(title, text, imageUrl) {
+    document.getElementById('stage-help-title').innerText = title;
+    document.getElementById('stage-help-text').innerText = text;
+    
+    const img = document.getElementById('stage-help-image');
+    if (imageUrl) {
+        img.src = imageUrl;
+        img.style.display = 'block';
+    } else {
+        img.style.display = 'none';
+    }
+    
+    document.getElementById('stage-help-modal').style.display = 'flex';
+}
+
+function closeStageHelp() {
+    document.getElementById('stage-help-modal').style.display = 'none';
+}
+</script>
 {% endblock %}
