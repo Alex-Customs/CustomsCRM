@@ -5,11 +5,13 @@ import json
 import random
 import qrcode
 import base64
+import re
 from docx import Document as DocxDocument
 from docx.oxml.ns import qn
 from django.conf import settings
 from io import BytesIO
 from urllib.parse import quote
+from email.header import decode_header
 
 from django.shortcuts import render, get_object_or_404, redirect
 from django.http import JsonResponse, HttpResponse
@@ -21,6 +23,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.contrib import messages as flash_messages
+from crm import views
 
 # --- ИМПОРТЫ ИЗ ЯДРА CRM ---
 from .models import (
@@ -1548,6 +1551,22 @@ def print_generate(request, deal_id, doc_type):
 # ============================================================
 @login_required
 def messages_inbox(request):
+    # --- АВТОМАТИЧЕСКАЯ ЗАГРУЗКА ПИСЕМ ---
+    from messaging.models import Channel
+    email_channels = Channel.objects.filter(channel_type='email', is_active=True)
+    
+    for channel in email_channels:
+        # Проверяем, настроен ли IMAP
+        if channel.imap_server and channel.email_login and channel.email_password:
+            try:
+                # Вызываем логику загрузки (можно вынести в отдельную функцию)
+                # Но для простоты просто имитируем вызов через requests или напрямую
+                # Лучше вынести логику из fetch_emails в отдельную функцию.
+                pass 
+            except Exception as e:
+                print(f"Ошибка загрузки почты для {channel.name}: {e}")
+    # -------------------------------------
+
     all_messages = Message.objects.select_related('channel').order_by('-created_at')
     channel_type = request.GET.get('channel')
     if channel_type:
@@ -1571,7 +1590,10 @@ def messages_inbox(request):
 
     chat_list = list(chats.values())
     chat_list.sort(key=lambda x: x['timestamp'], reverse=True)
-    return render(request, 'crm/messages_inbox.html', {'chats': chat_list})
+    return render(request, 'crm/messages_inbox.html', {
+        'chats': chat_list,
+        'channels': Channel.objects.filter(is_active=True),
+    })
 
 
 @login_required
@@ -1592,6 +1614,7 @@ def get_chat_history(request):
     data = [{
         'id': m.id, 'direction': m.direction, 'text': m.text,
         'sender': m.sender, 'recipient': m.recipient,
+        'author_name': m.author.get_full_name() if m.author else 'CRM',
         'created_at': m.created_at.strftime('%d.%m.%Y %H:%M'),
     } for m in messages]
     return JsonResponse({'status': 'success', 'messages': data})
@@ -1683,6 +1706,7 @@ def send_message_view(request, channel_id):
             sender='CRM', recipient=recipient,
             external_chat_id=recipient, text=text,
             external_id=result.get('message_id'),
+            author=request.user,
         )
         return JsonResponse({'status': 'success'})
     return JsonResponse({'status': 'error', 'message': result.get('error', 'Ошибка отправки')}, status=500)
@@ -1693,10 +1717,25 @@ def fetch_emails(request, channel_id):
     import imaplib
     import email
     from email.header import decode_header
+    import re
 
     channel = get_object_or_404(Channel, id=channel_id, channel_type='email')
     if not all([channel.imap_server, channel.email_login, channel.email_password]):
         return JsonResponse({'status': 'error', 'message': 'IMAP не настроен'}, status=400)
+
+    def decode_mime_header(header_value):
+        if not header_value: return ""
+        try:
+            decoded_parts = decode_header(header_value)
+            result = ""
+            for part, encoding in decoded_parts:
+                if isinstance(part, bytes):
+                    result += part.decode(encoding or 'utf-8', errors='ignore')
+                else:
+                    result += part
+            return result
+        except Exception:
+            return header_value
 
     try:
         mail = imaplib.IMAP4_SSL(channel.imap_server, channel.imap_port or 993)
@@ -1711,23 +1750,60 @@ def fetch_emails(request, channel_id):
             status, msg_data = mail.fetch(num, '(RFC822)')
             if status != 'OK': continue
             msg = email.message_from_bytes(msg_data[0][1])
-            subject = decode_header(msg['Subject'])[0][0]
-            if isinstance(subject, bytes): subject = subject.decode(errors='ignore')
-            sender = msg['From']
+            
+            subject = decode_mime_header(msg['Subject'])
+            sender = decode_mime_header(msg['From'])
 
+            # 1. Собираем текст (сначала ищем html, потом plain)
             body = ''
             if msg.is_multipart():
+                # Сначала ищем HTML
                 for part in msg.walk():
-                    if part.get_content_type() == 'text/plain':
-                        body = part.get_payload(decode=True).decode(errors='ignore'); break
+                    if part.get_content_type() == 'text/html':
+                        try:
+                            body = part.get_payload(decode=True).decode('utf-8', errors='ignore')
+                        except:
+                            body = part.get_payload(decode=True).decode('cp1251', errors='ignore')
+                        break
+                # Если HTML нет, берем plain
+                if not body:
+                    for part in msg.walk():
+                        if part.get_content_type() == 'text/plain':
+                            try:
+                                body = part.get_payload(decode=True).decode('utf-8', errors='ignore')
+                            except:
+                                body = part.get_payload(decode=True).decode('cp1251', errors='ignore')
+                            break
             else:
-                body = msg.get_payload(decode=True).decode(errors='ignore')
+                try:
+                    body = msg.get_payload(decode=True).decode('utf-8', errors='ignore')
+                except:
+                    body = msg.get_payload(decode=True).decode('cp1251', errors='ignore')
+
+            # 2. УНИВЕРСАЛЬНАЯ ОЧИСТКА (сработает, даже если это plain, но с тегами)
+            if body:
+                # Удаляем скрипты и стили
+                body = re.sub(r'<style.*?>.*?</style>', '', body, flags=re.DOTALL)
+                body = re.sub(r'<script.*?>.*?</script>', '', body, flags=re.DOTALL)
+                # Заменяем <br> на перенос строки
+                body = re.sub(r'<br\s*/?>', '\n', body)
+                # Удаляем все остальные теги
+                body = re.sub(r'<[^>]+>', '', body)
+                # Убираем HTML-сущности
+                body = body.replace('&nbsp;', ' ').replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>').replace('&quot;', '"')
+                # Убираем лишние пустые строки
+                body = re.sub(r'\n\s*\n', '\n\n', body)
+
+            # 3. Очищаем имя отправителя от угловых скобок (если хотите видеть только имя)
+            # sender_clean = sender.split('<')[0].strip() or sender 
+            # (раскомментируйте, если хотите убрать email из имени)
 
             Message.objects.create(
                 channel=channel, direction='in',
-                sender=sender, recipient=channel.email_login,
+                sender=sender,  # Или sender_clean
+                recipient=channel.email_login,
                 external_chat_id=sender,
-                text=f"Тема: {subject}\n\n{body}",
+                text=f"Тема: {subject}\n\n{body.strip()}",
             )
             count += 1
         mail.logout()

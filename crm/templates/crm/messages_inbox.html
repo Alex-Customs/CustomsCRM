@@ -216,10 +216,21 @@
 <div class="messenger-container">
 
     <!-- Левая панель: Список чатов -->
-    <div class="chat-list" id="chat-list-panel">
-        <div class="chat-list-header">Чаты</div>
-        <div class="chat-items" id="chat-list-container">
-            {% for chat in chats %}
+<div class="chat-list" id="chat-list-panel">
+    <div class="chat-list-header" style="display: flex; justify-content: space-between; align-items: center;">
+        <span>Чаты</span>
+        
+        <!-- Кнопки загрузки для Email-каналов -->
+        <div style="display: flex; gap: 5px;">
+            {% for channel in channels %}
+                {% if channel.channel_type == 'email' %}
+                    <button onclick="fetchEmails({{ channel.id }})" style="background: var(--accent); border: none; color: white; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 12px;">📥 Загрузить</button>
+                {% endif %}
+            {% endfor %}
+        </div>
+    </div>
+    <div class="chat-items" id="chat-list-container">
+        {% for chat in chats %}
             <div class="chat-item" 
                  onclick="openChat(this, '{{ chat.channel_id }}', '{{ chat.chat_id }}', '{{ chat.name|escapejs }}', '{{ chat.channel_name|escapejs }}')">
                 <div class="chat-name">
@@ -311,6 +322,27 @@
                         const bubble = document.createElement('div');
                         bubble.className = `msg-bubble msg-${msg.direction}`;
                         
+                        // --- ДОБАВЛЯЕМ АВТОРА ДЛЯ ИСХОДЯЩИХ ---
+                        if (msg.direction === 'out') {
+                            const authorSpan = document.createElement('div');
+                            authorSpan.style.fontSize = '11px';
+                            authorSpan.style.opacity = '0.8';
+                            authorSpan.style.marginBottom = '4px';
+                            authorSpan.style.fontWeight = 'bold';
+                            authorSpan.innerText = msg.author_name || 'CRM';
+                            bubble.appendChild(authorSpan);
+                        } else {
+                            // Для входящих можно вывести имя контакта
+                            const contactSpan = document.createElement('div');
+                            contactSpan.style.fontSize = '11px';
+                            contactSpan.style.color = 'var(--text-muted)';
+                            contactSpan.style.marginBottom = '4px';
+                            contactSpan.style.fontWeight = 'bold';
+                            contactSpan.innerText = msg.sender;
+                            bubble.appendChild(contactSpan);
+                        }
+                        // ----------------------------------------
+
                         // Безопасный рендер текста
                         const textNode = document.createTextNode(msg.text);
                         bubble.appendChild(textNode);
@@ -368,5 +400,22 @@
             input.focus();
         });
     }
+</script>
+<script>
+function fetchEmails(channelId) {
+    fetch(`/api/fetch-email/${channelId}/`, {
+        method: 'POST',
+        headers: { 'X-CSRFToken': '{{ csrf_token }}' }
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.status === 'success') {
+            alert(`Загружено писем: ${data.loaded}`);
+            location.reload();
+        } else {
+            alert('Ошибка: ' + data.message);
+        }
+    });
+}
 </script>
 {% endblock %}

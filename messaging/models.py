@@ -1,4 +1,6 @@
 from django.db import models
+from django.contrib.auth.models import User
+import datetime
 from crm.models import Company, Deal, ContactPerson
 
 
@@ -53,6 +55,7 @@ class Message(models.Model):
     deal = models.ForeignKey(Deal, on_delete=models.SET_NULL, null=True, blank=True, related_name='messages', verbose_name="Сделка")
     is_read = models.BooleanField("Прочитано", default=False)
     created_at = models.DateTimeField("Дата", auto_now_add=True)
+    author = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='sent_messages', verbose_name="Автор (сотрудник)")
 
     class Meta:
         verbose_name = "Сообщение"
@@ -61,3 +64,42 @@ class Message(models.Model):
 
     def __str__(self):
         return f"[{self.get_direction_display()}] {self.text[:50]}"
+
+# ============================================================
+#  ВНУТРЕННИЕ ЧАТЫ СОТРУДНИКОВ
+# ============================================================
+
+class InternalChat(models.Model):
+    CHAT_TYPES = (
+        ('general', 'Общий чат'),
+        ('direct', 'Личный чат'),
+    )
+    chat_type = models.CharField("Тип чата", max_length=10, choices=CHAT_TYPES, default='direct')
+    participants = models.ManyToManyField(User, related_name='internal_chats', verbose_name="Участники")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Внутренний чат"
+        verbose_name_plural = "Внутренние чаты"
+
+    def __str__(self):
+        if self.chat_type == 'general':
+            return "Общий чат сотрудников"
+        names = [u.username for u in self.participants.all()]
+        return f"Чат: {', '.join(names)}"
+
+
+class InternalMessage(models.Model):
+    chat = models.ForeignKey(InternalChat, on_delete=models.CASCADE, related_name='messages', verbose_name="Чат")
+    sender = models.ForeignKey(User, on_delete=models.CASCADE, verbose_name="Отправитель")
+    text = models.TextField("Сообщение")
+    created_at = models.DateTimeField(auto_now_add=True)
+    is_read = models.BooleanField("Прочитано", default=False)
+
+    class Meta:
+        verbose_name = "Внутреннее сообщение"
+        verbose_name_plural = "Внутренние сообщения"
+        ordering = ['created_at']
+
+    def __str__(self):
+        return f"{self.sender.username}: {self.text[:30]}"

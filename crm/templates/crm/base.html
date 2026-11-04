@@ -110,14 +110,14 @@
             background-attachment: fixed;
         }
 
-                [data-theme="vladivostok"] {
+        [data-theme="vladivostok"] {
             --bg-main: #d0dee9;
             --bg-sidebar: #ffffff;
             --bg-panel: #ffffff;
             --bg-hover: #e3e8ed;
             --text-main: #1a2b3c;
             --text-muted: #607486;
-            --border-color: #cfd8e3;
+            --border-color: #1355a5;
             --danger: #d32f2f;
             --accent: #025d92;
             background-image: linear-gradient(to bottom, rgba(238, 242, 245, 0.9), rgba(255, 255, 255, 0.9));
@@ -425,6 +425,16 @@
             Сообщения
         </a>
 
+        <a href="{% url 'internal_chats' %}" class="{% if request.resolver_match.url_name == 'internal_chats' %}active{% endif %}">
+            <svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M256 32C114.6 32 0 125.1 0 240c0 49.6 21.4 95 57 130.7C44.5 421.1 2.7 466 2.2 466.5c-2.2 2.3-2.8 5.7-1.5 8.7S4.8 480 8 480c66.3 0 116-31.8 140.6-51.4 32.7 12.3 69 19.4 107.4 19.4 141.4 0 256-93.1 256-208S397.4 32 256 32z"/></svg>
+            Внутренний чат
+            {% if unread_chat_count > 0 %}
+                <span id="unread-badge" style="background: var(--danger); color: white; border-radius: 10px; padding: 2px 6px; font-size: 11px; margin-left: auto; font-weight: bold;">{{ unread_chat_count }}</span>
+            {% else %}
+                <span id="unread-badge" style="display: none; background: var(--danger); color: white; border-radius: 10px; padding: 2px 6px; font-size: 11px; margin-left: auto; font-weight: bold;"></span>
+            {% endif %}
+        </a>
+
         <a href="{% url 'my_tasks' %}" class="{% if request.resolver_match.url_name == 'my_tasks' %}active{% endif %}">
             <svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M256 0c-17.7 0-32 14.3-32 32v32c0 17.7 14.3 32 32 32s32-14.3 32-32V32c0-17.7-14.3-32-32-32zM128 256c0-70.7 57.3-128 128-128s128 57.3 128 128s-57.3 128-128 128s-128-57.3-128-128zM32 256c0-17.7 14.3-32 32-32h32c17.7 0 32 14.3 32 32s-14.3 32-32 32H64c-17.7 0-32-14.3-32-32zm416 0c0 17.7-14.3 32-32 32H384c-17.7 0-32-14.3-32-32s14.3-32 32-32h32c17.7 0 32 14.3 32 32zM256 384c17.7 0 32 14.3 32 32v32c0 17.7-14.3 32-32 32s-32-14.3-32-32V416c0-17.7 14.3-32 32-32z"/></svg>
             Мои задачи
@@ -690,6 +700,31 @@
             }
         }
     </script>
-
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    // Находим элемент счетчика (нужно добавить id="unread-badge" в ссылку на чат)
+    const badge = document.getElementById('unread-badge');
+    
+    if (badge) {
+        // Функция обновления счетчика
+        function updateUnreadCount() {
+            fetch('/api/unread-count/')
+                .then(res => res.json())
+                .then(data => {
+                    if (data.count > 0) {
+                        badge.innerText = data.count;
+                        badge.style.display = 'inline-block';
+                    } else {
+                        badge.style.display = 'none';
+                    }
+                });
+        }
+        
+        // Обновляем каждые 5 секунд
+        setInterval(updateUnreadCount, 5000);
+        updateUnreadCount(); // И сразу при загрузке
+    }
+});
+</script>
 </body>
 </html>

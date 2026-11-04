@@ -1,0 +1,179 @@
+{% extends 'crm/base.html' %}
+{% block title %}Внутренние чаты — Таможенная CRM{% endblock %}
+
+{% block extra_css %}
+<style>
+    .chat-container { display: flex; height: calc(100vh - 150px); background: var(--bg-panel); border-radius: 10px; border: 1px solid var(--border-color); overflow: hidden; }
+    .chat-sidebar { width: 300px; border-right: 1px solid var(--border-color); display: flex; flex-direction: column; }
+    .chat-main { flex: 1; display: flex; flex-direction: column; background: var(--bg-main); }
+    .chat-list { overflow-y: auto; flex: 1; }
+    .chat-item { padding: 15px; border-bottom: 1px solid var(--border-color); cursor: pointer; transition: background 0.2s; }
+    .chat-item:hover, .chat-item.active { background: var(--bg-hover); }
+    .chat-messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+    .message { max-width: 70%; padding: 10px 15px; border-radius: 12px; font-size: 14px; }
+    .message.own { align-self: flex-end; background: var(--accent); color: white; border-bottom-right-radius: 2px; }
+    .message.other { align-self: flex-start; background: var(--bg-panel); border: 1px solid var(--border-color); border-bottom-left-radius: 2px; }
+    .message-sender { font-size: 11px; font-weight: bold; margin-bottom: 3px; opacity: 0.8; }
+    .message-time { font-size: 10px; text-align: right; margin-top: 5px; opacity: 0.7; }
+    .chat-input-area { padding: 15px; border-top: 1px solid var(--border-color); display: flex; gap: 10px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="chat-container">
+    <!-- Левая колонка: Список чатов -->
+    <div class="chat-sidebar">
+        <div style="padding: 15px; border-bottom: 1px solid var(--border-color);">
+            <a href="{% url 'internal_chats' %}" class="btn" style="width: 100%; text-align: center; text-decoration: none;">💬 Общий чат</a>
+        </div>
+        
+        <div class="chat-list">
+            <!-- Мои диалоги (с точками) -->
+            {% if my_chats %}
+                <div style="font-size: 12px; color: var(--text-muted); text-transform: uppercase; padding: 10px 15px 5px;">Мои диалоги</div>
+                {% for chat in my_chats %}
+                    <a href="?chat={{ chat.id }}" style="text-decoration: none; color: inherit;">
+                        <div class="chat-item {% if active_chat.id == chat.id %}active{% endif %}" style="display: flex; justify-content: space-between; align-items: center;">
+                            <div>
+                                {% for p in chat.participants.all %}
+                                    {% if p != request.user %}<strong>{{ p.get_full_name|default:p.username }}</strong>{% endif %}
+                                {% endfor %}
+                            </div>
+                            {% if chat.id in unread_chat_ids %}
+                                <span style="width: 8px; height: 8px; background: var(--danger); border-radius: 50%;"></span>
+                            {% endif %}
+                        </div>
+                    </a>
+                {% endfor %}
+            {% endif %}
+
+            <!-- Все сотрудники -->
+            <div style="font-size: 12px; color: var(--text-muted); text-transform: uppercase; padding: 15px 15px 5px;">Сотрудники</div>
+            {% for u in users %}
+                <a href="{% url 'start_direct_chat' u.id %}" style="text-decoration: none; color: inherit;">
+                    <div class="chat-item">
+                        <strong>{{ u.get_full_name|default:u.username }}</strong>
+                        <div style="font-size: 12px; color: var(--text-muted);">@{{ u.username }}</div>
+                    </div>
+                </a>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Правая колонка: Окно переписки -->
+    <div class="chat-main">
+        {% if active_chat %}
+            <div style="padding: 15px; border-bottom: 1px solid var(--border-color); background: var(--bg-panel); display: flex; justify-content: space-between; align-items: center;">
+                <h3 style="margin: 0;">
+                    {% if active_chat.chat_type == 'general' %}
+                        💬 Общий чат
+                    {% else %}
+                        {% for p in active_chat.participants.all %}
+                            {% if p != request.user %}{{ p.get_full_name|default:p.username }}{% endif %}
+                        {% endfor %}
+                    {% endif %}
+                </h3>
+                
+                <!-- Кнопка очистки истории -->
+                {% if user.is_superuser or user.is_staff %}
+                    <form method="POST" action="{% url 'clear_internal_chat' active_chat.id %}" style="margin: 0;">
+                        {% csrf_token %}
+                        <button type="submit" onclick="return confirm('Вы уверены, что хотите удалить ВСЮ историю этого чата?');" style="background: none; border: 1px solid var(--danger); color: var(--danger); padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 12px;">
+                            🗑️ Очистить историю
+                        </button>
+                    </form>
+                {% endif %}
+            </div>
+            
+            <div class="chat-messages" id="chat-messages">
+                {% for msg in messages_list %}
+                    <div class="message {% if msg.sender == request.user %}own{% else %}other{% endif %}" style="position: relative;">
+                        {% if msg.sender != request.user %}
+                            <div class="message-sender">{{ msg.sender.get_full_name|default:msg.sender.username }}</div>
+                        {% endif %}
+                        {{ msg.text|linebreaksbr }}
+                        <div class="message-time">{{ msg.created_at|date:"H:i" }}</div>
+                        
+                        <!-- Кнопка удаления (только для своих сообщений или админов) -->
+                        {% if msg.sender == request.user or user.is_superuser %}
+                            <form method="POST" action="{% url 'delete_internal_message' msg.id %}" style="position: absolute; top: 5px; right: 5px; margin: 0;">
+                                {% csrf_token %}
+                                <button type="submit" onclick="return confirm('Удалить сообщение?');" style="background: none; border: none; color: {% if msg.sender == request.user %}white{% else %}var(--danger){% endif %}; cursor: pointer; font-size: 12px; opacity: 0.5;" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.5'">✖</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                {% empty %}
+                    <p style="text-align: center; color: var(--text-muted);">Нет сообщений. Начните диалог!</p>
+                {% endfor %}
+            </div>
+            
+            <form method="POST" action="{% url 'send_internal_message' active_chat.id %}" class="chat-input-area">
+                {% csrf_token %}
+                <input type="text" name="text" class="form-input" placeholder="Введите сообщение..." required style="flex: 1; border-radius: 20px;">
+                <button type="submit" class="btn" style="border-radius: 20px; padding: 10px 20px;">Отправить</button>
+            </form>
+        {% else %}
+            <div style="flex: 1; display: flex; justify-content: center; align-items: center; color: var(--text-muted);">
+                Выберите чат для общения
+            </div>
+        {% endif %}
+    </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const chatContainer = document.getElementById('chat-messages');
+    
+    {% if active_chat %}
+        // 1. Отмечаем чат прочитанным при открытии
+        fetch('/chats/{{ active_chat.id }}/mark-read/', {
+            method: 'POST',
+            headers: { 'X-CSRFToken': '{{ csrf_token }}' }
+        });
+
+        // 2. Функция для получения сообщений
+        function fetchMessages() {
+            fetch('/chats/{{ active_chat.id }}/get-messages/')
+                .then(res => res.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        // Проверяем, находимся ли мы внизу (чтобы не мешать чтению)
+                        const isScrolledToBottom = chatContainer.scrollHeight - chatContainer.clientHeight <= chatContainer.scrollTop + 50;
+                        
+                        chatContainer.innerHTML = '';
+                        
+                        if (data.messages.length === 0) {
+                            chatContainer.innerHTML = '<p style="text-align: center; color: var(--text-muted);">Нет сообщений. Начните диалог!</p>';
+                        } else {
+                            data.messages.forEach(msg => {
+                                const msgDiv = document.createElement('div');
+                                msgDiv.className = `message ${msg.is_own ? 'own' : 'other'}`;
+                                
+                                let html = '';
+                                if (!msg.is_own) {
+                                    html += `<div class="message-sender">${msg.sender}</div>`;
+                                }
+                                html += `${msg.text}<div class="message-time">${msg.created_at}</div>`;
+                                
+                                msgDiv.innerHTML = html;
+                                chatContainer.appendChild(msgDiv);
+                            });
+                        }
+                        
+                        // Если мы были внизу, прокручиваем вниз после обновления
+                        if (isScrolledToBottom) {
+                            chatContainer.scrollTop = chatContainer.scrollHeight;
+                        }
+                    }
+                })
+                .catch(err => console.log('Ошибка обновления:', err));
+        }
+
+        // 3. Запускаем опрос каждые 2 секунды
+        setInterval(fetchMessages, 2000);
+        
+        // 4. Прокрутка вниз при загрузке
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+    {% endif %}
+});
+</script>
+{% endblock %}

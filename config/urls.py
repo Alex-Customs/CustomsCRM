@@ -7,6 +7,7 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib.auth import views as auth_views
 from crm import views
+from messaging import views as messaging_views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -62,6 +63,14 @@ urlpatterns = [
     path('messages/', views.messages_inbox, name='messages_inbox'),
     path('webhook/telegram/<int:channel_id>/', views.telegram_webhook, name='telegram_webhook'),
     path('webhook/wazzup/', views.wazzup_webhook, name='wazzup_webhook'),
+    path('chats/', messaging_views.internal_chats, name='internal_chats'),
+    path('chats/start/<int:user_id>/', messaging_views.start_direct_chat, name='start_direct_chat'),
+    path('chats/<int:chat_id>/send/', messaging_views.send_internal_message, name='send_internal_message'),
+    path('chats/<int:chat_id>/mark-read/', messaging_views.mark_chat_read, name='mark_chat_read'),
+    path('chats/<int:chat_id>/get-messages/', messaging_views.get_new_messages, name='get_new_messages'),
+    path('api/unread-count/', messaging_views.get_unread_count, name='get_unread_count'),
+    path('chats/message/<int:message_id>/delete/', messaging_views.delete_internal_message, name='delete_internal_message'),
+    path('chats/<int:chat_id>/clear/', messaging_views.clear_internal_chat, name='clear_internal_chat'),
 
     # Зарплата
     path('my-salary/', views.my_salary, name='my_salary'),
