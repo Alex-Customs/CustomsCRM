@@ -1,5 +1,7 @@
 import requests
-
+import smtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 
 def send_telegram_message(channel, chat_id, text):
     """Отправка сообщения в Telegram через бота."""
@@ -19,11 +21,12 @@ def send_telegram_message(channel, chat_id, text):
         return {'success': False, 'error': str(e)}
 
 
-def send_email_message(channel, to_email, subject, text):
-    """Отправка email через SMTP."""
+def send_email_message(channel, to_email, subject, text, attachment=None):
     import smtplib
     from email.mime.text import MIMEText
     from email.mime.multipart import MIMEMultipart
+    from email.mime.base import MIMEBase
+    from email import encoders
 
     if not all([channel.smtp_server, channel.email_login, channel.email_password]):
         return {'success': False, 'error': 'Не настроен SMTP'}
@@ -34,9 +37,24 @@ def send_email_message(channel, to_email, subject, text):
     msg['Subject'] = subject
     msg.attach(MIMEText(text, 'plain', 'utf-8'))
 
+    # Прикрепляем файл, если он есть
+    if attachment:
+        part = MIMEBase('application', 'octet-stream')
+        part.set_payload(attachment.read())
+        encoders.encode_base64(part)
+        part.add_header(
+            'Content-Disposition',
+            f'attachment; filename="{attachment.name}"'
+        )
+        msg.attach(part)
+
     try:
-        server = smtplib.SMTP(channel.smtp_server, channel.smtp_port, timeout=10)
-        server.starttls()
+        if channel.smtp_port == 465:
+            server = smtplib.SMTP_SSL(channel.smtp_server, channel.smtp_port, timeout=10)
+        else:
+            server = smtplib.SMTP(channel.smtp_server, channel.smtp_port, timeout=10)
+            server.starttls()
+
         server.login(channel.email_login, channel.email_password)
         server.send_message(msg)
         server.quit()

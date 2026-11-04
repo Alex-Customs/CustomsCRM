@@ -19,6 +19,7 @@ from django.db.models import Sum, Q
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
+from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -1616,6 +1617,7 @@ def get_chat_history(request):
         'sender': m.sender, 'recipient': m.recipient,
         'author_name': m.author.get_full_name() if m.author else 'CRM',
         'created_at': m.created_at.strftime('%d.%m.%Y %H:%M'),
+        'attachments': m.attachments,
     } for m in messages]
     return JsonResponse({'status': 'success', 'messages': data})
 
@@ -1681,18 +1683,27 @@ def send_message_view(request, channel_id):
     if request.method != 'POST':
         return JsonResponse({'status': 'error', 'message': 'Только POST'}, status=405)
     channel = get_object_or_404(Channel, id=channel_id)
-    try:
-        data = json.loads(request.body)
-    except (json.JSONDecodeError, TypeError):
-        return JsonResponse({'status': 'error'}, status=400)
+    
+    # Получаем данные из FormData (а не JSON)
+    text = request.POST.get('text', '').strip()
+    recipient = request.POST.get('recipient', '').strip()
+    file = request.FILES.get('file') # <--- Получаем файл
 
-    text = data.get('text', '').strip()
-    recipient = data.get('recipient', '').strip()
-    if not text or not recipient:
-        return JsonResponse({'status': 'error', 'message': 'Требуются text и recipient'}, status=400)
+    if not text and not file:
+        return JsonResponse({'status': 'error', 'message': 'Требуется текст или файл'}, status=400)
 
     if channel.channel_type == 'email':
-        result = send_email_message(channel, recipient, data.get('subject', 'Сообщение из CRM'), text)
+        author_name = request.user.get_full_name() or request.user.username
+        signature = f"\n\n--\nС уважением,\n{author_name}\nОтвет сформирован в сервисе Таможенная CRM"
+        
+        # Отправляем письмо с вложением
+        result = send_email_message(
+            channel, 
+            recipient, 
+            'Сообщение из CRM', 
+            text + signature,
+            attachment=file # <--- Передаем файл
+        )
     elif channel.channel_type == 'telegram' and not channel.wazzup_api_key:
         result = send_telegram_message(channel, recipient, text)
     elif channel.channel_type in ('telegram', 'whatsapp', 'avito'):
@@ -1701,12 +1712,32 @@ def send_message_view(request, channel_id):
         return JsonResponse({'status': 'error', 'message': f'Канал {channel.channel_type} не поддерживается'}, status=400)
 
     if result.get('success'):
+        # --- СОХРАНЯЕМ ФАЙЛ (ЕСЛИ ЕСТЬ) ---
+        attach_data = None
+        if file:
+            import os
+            from django.conf import settings
+            
+            attach_dir = os.path.join(settings.MEDIA_ROOT, 'email_attachments')
+            os.makedirs(attach_dir, exist_ok=True)
+            
+            filename = file.name
+            filepath = os.path.join(attach_dir, filename)
+            with open(filepath, 'wb+') as destination:
+                for chunk in file.chunks():
+                    destination.write(chunk)
+                    
+            url = f"{settings.MEDIA_URL}email_attachments/{filename}"
+            attach_data = json.dumps([{'name': filename, 'url': url}])
+        # -----------------------------------
+
         Message.objects.create(
             channel=channel, direction='out',
             sender='CRM', recipient=recipient,
             external_chat_id=recipient, text=text,
             external_id=result.get('message_id'),
             author=request.user,
+            attachments=attach_data, # <--- СОХРАНЯЕМ ССЫЛКУ
         )
         return JsonResponse({'status': 'success'})
     return JsonResponse({'status': 'error', 'message': result.get('error', 'Ошибка отправки')}, status=500)
@@ -1718,6 +1749,8 @@ def fetch_emails(request, channel_id):
     import email
     from email.header import decode_header
     import re
+    import os
+    from django.conf import settings
 
     channel = get_object_or_404(Channel, id=channel_id, channel_type='email')
     if not all([channel.imap_server, channel.email_login, channel.email_password]):
@@ -1745,6 +1778,10 @@ def fetch_emails(request, channel_id):
         if status != 'OK':
             return JsonResponse({'status': 'error', 'message': 'Не удалось получить список писем'}, status=500)
 
+        # Папка для вложений
+        attach_dir = os.path.join(settings.MEDIA_ROOT, 'email_attachments')
+        os.makedirs(attach_dir, exist_ok=True)
+
         count = 0
         for num in data[0].split():
             status, msg_data = mail.fetch(num, '(RFC822)')
@@ -1754,56 +1791,55 @@ def fetch_emails(request, channel_id):
             subject = decode_mime_header(msg['Subject'])
             sender = decode_mime_header(msg['From'])
 
-            # 1. Собираем текст (сначала ищем html, потом plain)
             body = ''
+            attach_list = [] # Сюда будем собирать вложения
+
             if msg.is_multipart():
-                # Сначала ищем HTML
                 for part in msg.walk():
-                    if part.get_content_type() == 'text/html':
+                    content_type = part.get_content_type()
+                    content_disposition = str(part.get("Content-Disposition"))
+
+                    # 1. Текст письма (HTML)
+                    if content_type == 'text/html':
                         try:
                             body = part.get_payload(decode=True).decode('utf-8', errors='ignore')
                         except:
                             body = part.get_payload(decode=True).decode('cp1251', errors='ignore')
-                        break
-                # Если HTML нет, берем plain
-                if not body:
-                    for part in msg.walk():
-                        if part.get_content_type() == 'text/plain':
-                            try:
-                                body = part.get_payload(decode=True).decode('utf-8', errors='ignore')
-                            except:
-                                body = part.get_payload(decode=True).decode('cp1251', errors='ignore')
-                            break
-            else:
-                try:
-                    body = msg.get_payload(decode=True).decode('utf-8', errors='ignore')
-                except:
-                    body = msg.get_payload(decode=True).decode('cp1251', errors='ignore')
+                    
+                    # 2. Вложения
+                    elif "attachment" in content_disposition or "inline" in content_disposition:
+                        filename = part.get_filename()
+                        if filename:
+                            filename = decode_mime_header(filename)
+                            # Безопасное имя файла
+                            filename = re.sub(r'[^\w\.-]', '_', filename)
+                            # Сохраняем файл
+                            filepath = os.path.join(attach_dir, filename)
+                            with open(filepath, 'wb') as f:
+                                f.write(part.get_payload(decode=True))
+                            
+                            # Формируем ссылку
+                            url = f"{settings.MEDIA_URL}email_attachments/{filename}"
+                            
+                            # Добавляем в список
+                            attach_list.append({'name': filename, 'url': url})
 
-            # 2. УНИВЕРСАЛЬНАЯ ОЧИСТКА (сработает, даже если это plain, но с тегами)
+            # Очистка HTML от тегов
             if body:
-                # Удаляем скрипты и стили
                 body = re.sub(r'<style.*?>.*?</style>', '', body, flags=re.DOTALL)
                 body = re.sub(r'<script.*?>.*?</script>', '', body, flags=re.DOTALL)
-                # Заменяем <br> на перенос строки
                 body = re.sub(r'<br\s*/?>', '\n', body)
-                # Удаляем все остальные теги
                 body = re.sub(r'<[^>]+>', '', body)
-                # Убираем HTML-сущности
                 body = body.replace('&nbsp;', ' ').replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>').replace('&quot;', '"')
-                # Убираем лишние пустые строки
                 body = re.sub(r'\n\s*\n', '\n\n', body)
 
-            # 3. Очищаем имя отправителя от угловых скобок (если хотите видеть только имя)
-            # sender_clean = sender.split('<')[0].strip() or sender 
-            # (раскомментируйте, если хотите убрать email из имени)
-
+            # Сохраняем сообщение с вложениями в JSON
             Message.objects.create(
                 channel=channel, direction='in',
-                sender=sender,  # Или sender_clean
-                recipient=channel.email_login,
+                sender=sender, recipient=channel.email_login,
                 external_chat_id=sender,
                 text=f"Тема: {subject}\n\n{body.strip()}",
+                attachments=json.dumps(attach_list) if attach_list else None,
             )
             count += 1
         mail.logout()
