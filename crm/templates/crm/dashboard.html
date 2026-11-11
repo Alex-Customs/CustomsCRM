@@ -103,6 +103,24 @@
 {% block content %}
 <h1 style="margin-top: 0; margin-bottom: 25px;">Рабочий стол</h1>
 
+<!-- Фильтры периода -->
+<div class="panel" style="margin-bottom: 20px; display: flex; gap: 15px; align-items: center; flex-wrap: wrap;">
+    <form method="GET" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+        <select name="period" class="form-input" style="width: auto;" onchange="this.form.submit()">
+            <option value="month" {% if period == 'month' %}selected{% endif %}>Месяц</option>
+            <option value="quarter" {% if period == 'quarter' %}selected{% endif %}>Квартал</option>
+            <option value="year" {% if period == 'year' %}selected{% endif %}>Год</option>
+            <option value="custom" {% if period == 'custom' %}selected{% endif %}>Настроить</option>
+        </select>
+        
+        {% if period == 'custom' %}
+            <input type="date" name="date_from" value="{{ start_date }}" class="form-input" style="width: auto;">
+            <input type="date" name="date_to" value="{{ end_date }}" class="form-input" style="width: auto;">
+            <button type="submit" class="btn" style="padding: 8px 15px;">Применить</button>
+        {% endif %}
+    </form>
+</div>
+
 <!-- Карточки статистики -->
 <div class="stats-grid">
     <div class="stat-card accent-blue">
@@ -155,7 +173,7 @@
             <tbody>
                 {% for deal in recent_deals %}
                 <tr>
-                    <td><span class="deal-index">{{ deal.index }}</span></td>
+                    <td><a href="{% url 'deal_detail' deal.id %}" class="deal-index">{{ deal.index }}</a></td>
                     <td><a href="{% url 'deal_detail' deal.id %}">{{ deal.title }}</a></td>
                     <td>
                         {% if deal.stage_ref %}
@@ -241,27 +259,47 @@
     const accentColor = '{{ user.profile.accent_color|default:"#4CAF50" }}';
 
     new Chart(ctx, {
-        type: 'bar',
-        data: {
-            labels: stagesData.labels,
-            datasets: [{
-                label: 'Количество сделок',
-                data: stagesData.values,
+    type: 'bar', // Можно сделать 'line' или комбинированный
+    data: {
+        labels: stagesData.labels,
+        datasets: [
+            {
+                label: 'Сумма (₽)',
+                data: stagesData.sums,
                 backgroundColor: accentColor,
-                borderWidth: 0,
-                borderRadius: 5
-            }]
-        },
-        options: {
-            responsive: true,
-            plugins: {
-                legend: { labels: { color: textColor } }
+                borderRadius: 5,
+                yAxisID: 'y'
             },
-            scales: {
-                y: { ticks: { color: textColor }, grid: { color: gridColor } },
-                x: { ticks: { color: textColor }, grid: { display: false } }
+            {
+                label: 'Количество',
+                data: stagesData.counts,
+                type: 'line', // Линия для количества
+                borderColor: '#FF9800',
+                backgroundColor: '#FF9800',
+                borderWidth: 2,
+                yAxisID: 'y1'
             }
+        ]
+    },
+    options: {
+        responsive: true,
+        plugins: {
+            legend: { labels: { color: textColor } }
+        },
+        scales: {
+            y: { 
+                position: 'left',
+                ticks: { color: textColor }, 
+                grid: { color: gridColor } 
+            },
+            y1: {
+                position: 'right',
+                ticks: { color: '#FF9800' },
+                grid: { display: false }
+            },
+            x: { ticks: { color: textColor }, grid: { display: false } }
         }
-    });
+    }
+});
 </script>
 {% endblock %}

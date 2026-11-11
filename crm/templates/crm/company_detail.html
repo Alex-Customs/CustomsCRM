@@ -149,7 +149,6 @@
 <div class="company-header">
     <div class="company-header-main">
         <h1 class="company-title">🏢 {{ company.name }}</h1>
-        <h1>{{ company.name }}</h1>
         {% if company.dadata_status == 'ACTIVE' %}
             <span style="background: var(--accent); color: white; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold;">🟢 Действующая</span>
         {% elif 'LIQUID' in company.dadata_status %}

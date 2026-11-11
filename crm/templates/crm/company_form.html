@@ -69,7 +69,7 @@
     .btn-submit:hover { filter: brightness(1.1); }
     
     .btn-fetch {
-        background-color: #2196F3;
+        background-color: var(--accent);
         color: white;
         border: none;
         padding: 12px 15px;
@@ -80,7 +80,7 @@
         margin-bottom: 20px;
         transition: background 0.2s;
     }
-    .btn-fetch:hover { background-color: #1976D2; }
+    .btn-fetch:hover { background-color: var(--accent); }
     .btn-fetch:disabled { background-color: #555; cursor: wait; }
     
     .btn-back {
@@ -111,9 +111,11 @@
     
     <form method="POST" id="companyForm">
         {% csrf_token %}
-        
         {% if next_url %}
-            <input type="hidden" name="next" value="{{ next_url }}">
+        <input type="hidden" name="next" value="{{ next_url }}">
+        {% endif %}
+        {% if message_id %}
+            <input type="hidden" name="message_id" value="{{ message_id }}">
         {% endif %}
 
 
@@ -303,6 +305,19 @@
                 setVal('ogrn', data.ogrn);
                 setVal('legal_address', data.address);
                 setVal('authorized_person', data.director_name);
+                // Преобразуем ФИО в инициалы (например, "Быкасов Марат Анатольевич" -> "М.А. Быкасов")
+                if (data.director_name) {
+                    const parts = data.director_name.trim().split(' ');
+                    if (parts.length >= 3) {
+                        const initials = parts[1][0] + '.' + parts[2][0] + '. ' + parts[0];
+                        setVal('authorized_person_initials', initials);
+                    } else if (parts.length === 2) {
+                        const initials = parts[1][0] + '. ' + parts[0];
+                        setVal('authorized_person_initials', initials);
+                    } else {
+                        setVal('authorized_person_initials', data.director_name);
+                    }
+                }
                 setVal('authorized_position', data.director_post);
                 setVal('email', data.email);
                 setVal('phone', data.phone);

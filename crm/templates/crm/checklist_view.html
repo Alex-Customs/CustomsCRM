@@ -1,26 +1,41 @@
 {% extends 'crm/base.html' %}
-{% block title %}Чек-лист — Шаг{% endblock %}
+{% block title %}Чек-лист — {{ question.title }}{% endblock %}
 
 {% block content %}
 <div class="panel" style="max-width: 800px; margin: 0 auto;">
-    <h3 style="color: var(--accent); text-transform: uppercase; font-size: 14px; margin-bottom: 20px;">
-        {% if section_code == 'sec1' %}Раздел 1. Запрос{% elif section_code == 'sec2' %}Раздел 2. Подготовка ДТ{% endif %}
-    </h3>
     
-    <h2 style="margin-top: 0; margin-bottom: 20px;">{{ question.title }}</h2>
-    
-    {% if question.description %}
-    <div style="background: var(--bg-main); padding: 20px; border-radius: 8px; margin-bottom: 30px; color: var(--text-main); line-height: 1.6;">
-        {{ question.description|linebreaks }}
+    <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 10px;">
+        РАЗДЕЛ {{ section_code|slice:"-1" }}. {{ section_code|upper }}
+    </div>
+
+    <h2 style="margin-top: 0; margin-bottom: 20px; line-height: 1.4;">{{ question.title }}</h2>
+
+    <!-- Блок вывода картинки -->
+    {% if question.image %}
+    <div style="margin-bottom: 20px; text-align: center;">
+        <!-- Формируем правильный путь: /media/images/картинка.png -->
+        <img src="{{ MEDIA_URL }}{{ question.image }}" alt="Картинка к вопросу" 
+             style="max-width: 100%; border-radius: 8px; border: 1px solid var(--border-color); cursor: pointer;"
+             onclick="openMediaModal('{{ MEDIA_URL }}{{ question.image }}', 'image')">
     </div>
     {% endif %}
 
+    <!-- Текст вопроса -->
+    {% if question.text %}
+    <div style="background: var(--bg-main); padding: 15px; border-radius: 8px; margin-bottom: 20px; color: var(--text-main); font-size: 14px; line-height: 1.6;">
+        {{ question.text|linebreaks }}
+    </div>
+    {% endif %}
+
+    <!-- Варианты ответов -->
     <form method="POST">
         {% csrf_token %}
-        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-            {% for answer in question.answers.all %}
-                <button type="submit" name="answer_id" value="{{ answer.id }}" class="btn" 
-                        style="background: {% if answer.answer_type == 'yes' %}var(--accent){% elif answer.answer_type == 'no' %}var(--danger){% elif answer.answer_type == 'warn' %}var(--warning){% else %}#2196F3{% endif %}; padding: 15px 30px; font-size: 16px; flex: 1;">
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+            {% for answer in question.answers %}
+                <button type="submit" name="answer_label" value="{{ answer.label }}" class="btn" 
+                        style="background: var(--bg-main); border: 1px solid var(--border-color); color: var(--text-main); padding: 15px 20px; text-align: left; font-size: 16px; font-weight: normal; transition: all 0.2s;"
+                        onmouseover="this.style.borderColor='var(--accent)'; this.style.background='var(--bg-hover)'"
+                        onmouseout="this.style.borderColor='var(--border-color)'; this.style.background='var(--bg-main)'">
                     {{ answer.label }}
                 </button>
             {% endfor %}

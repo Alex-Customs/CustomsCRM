@@ -21,6 +21,22 @@
         </div>
         
         <div class="form-group">
+            <label>Компания (клиент) <span style="color: var(--danger);">*</span></label>
+            <div style="display: flex; gap: 10px;">
+                <select name="company" class="form-input" required style="flex: 1;">
+                    <option value="">— Выберите компанию —</option>
+                    {% for c in companies %}
+                        <option value="{{ c.id }}" {% if preselected_company_id == c.id|stringformat:"s" %}selected{% endif %}>
+                            {{ c.name }} (ИНН: {{ c.inn|default:"—" }})
+                        </option>
+                    {% endfor %}
+                </select>
+                <a href="{% url 'company_create' %}?next=create_deal_from_message&message_id={{ message.id }}" class="btn" style="background: var(--accent); color: white; text-decoration: none; padding: 10px 15px; border-radius: 6px; white-space: nowrap;">➕ Новая компания</a>
+            </div>
+        </div>
+
+
+        <div class="form-group">
             <label>Тип работы</label>
             <select name="work_type" class="form-input">
                 <option value="DT">Декларирование</option>

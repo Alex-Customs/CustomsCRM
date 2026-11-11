@@ -223,6 +223,10 @@ class BrokerContractForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        # Если это редактирование существующей компании (instance.pk существует)
+        # и у неё уже есть пароль, меняем подсказку в поле.
+        if self.instance and self.instance.pk and self.instance.fts_password:
+            self.fields['fts_password'].widget.attrs['placeholder'] = 'Пароль уже сохранен. Введите новый, чтобы изменить'
         self.fields['deal'].required = False # <--- Делаем сделку необязательной
         self.fields['deal'].empty_label = "— Без привязки к сделке (архив) —" # <--- Русский текст
         self.fields['broker'].empty_label = "— Выберите брокера —" # <--- Русский текст
@@ -230,12 +234,13 @@ class BrokerContractForm(forms.ModelForm):
 class BrokerInvoiceForm(forms.ModelForm):
     class Meta:
         model = BrokerInvoice
-        fields = ['broker', 'deal', 'invoice_number', 'invoice_date', 'amount', 'file', 'is_paid', 'comment']
+        fields = ['broker', 'deal', 'company', 'invoice_number', 'invoice_date', 'amount', 'file', 'is_paid', 'comment']
         widgets = {
             'broker': forms.Select(attrs={'class': 'form-input'}),
             'deal': forms.Select(attrs={'class': 'form-input'}),
+            'company': forms.Select(attrs={'class': 'form-input'}),
             'invoice_number': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Например: 1'}),
-            'invoice_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'), # Календарь!
+            'invoice_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'),
             'amount': forms.NumberInput(attrs={'class': 'form-input', 'step': '0.01'}),
             'file': forms.FileInput(attrs={'class': 'form-input'}),
             'is_paid': forms.CheckboxInput(attrs={'style': 'width: 20px; height: 20px;'}),
@@ -244,10 +249,11 @@ class BrokerInvoiceForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Убираем "Select an option" и ставим русский текст
         self.fields['broker'].empty_label = "— Выберите брокера —"
         self.fields['deal'].empty_label = "— Без привязки к сделке —"
         self.fields['deal'].required = False
+        self.fields['company'].empty_label = "— Без привязки к компании —"
+        self.fields['company'].required = False
 
 class ClosingDocumentForm(forms.ModelForm):
     class Meta:

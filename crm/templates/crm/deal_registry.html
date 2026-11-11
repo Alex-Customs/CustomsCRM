@@ -291,7 +291,7 @@
                     </td>
                     <td>
                         {% if i.file %}
-                            <a href="{{ i.file.url }}" target="_blank" style="color: #2196F3;">📎 Скачать</a>
+                            <a href="{% url 'print_invoice' i.id %}" target="_blank" class="btn-edit" style="background: var(--accent); color: white;">🖨️ Скачать</a>
                         {% else %}
                             —
                         {% endif %}

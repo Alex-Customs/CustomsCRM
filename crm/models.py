@@ -190,8 +190,6 @@ class Deal(models.Model):
     )
 
     is_paid = models.BooleanField("Оплачено", default=False)
-
-    is_paid = models.BooleanField("Оплачено", default=False)
     invoice_number = models.CharField("Номер счёта", max_length=50, blank=True, null=True)
     payment_date = models.DateField("Дата оплаты", blank=True, null=True)
 
@@ -310,6 +308,7 @@ class DocumentChecklistItem(models.Model):
     doc_number = models.CharField("Номер документа", max_length=100, blank=True, null=True)
     doc_date = models.DateField("Дата документа", blank=True, null=True)
     is_uploaded_to_fts = models.BooleanField("Загружен на ФТС", default=False)
+    missing_reason = models.TextField("Причина отсутствия документа", blank=True, null=True)
 
     class Meta:
         ordering = ['order', 'id']
@@ -333,15 +332,22 @@ class StageTaskTemplate(models.Model):
 def upload_contract_to(instance, filename):
     return f'contracts/{instance.broker.name}/{filename}'
 
+def upload_contract_to(instance, filename):
+    # Формируем путь: contracts/{broker_name}/{filename}
+    broker_name = instance.broker.name.replace(' ', '_') if instance.broker else 'unknown'
+    return f'contracts/{broker_name}/{filename}'
+
 class BrokerContract(models.Model):
     broker = models.ForeignKey(Broker, on_delete=models.CASCADE, related_name='contracts', verbose_name="Брокер")
     contract_number = models.CharField("Номер договора", max_length=50)
     contract_date = models.DateField("Дата договора", default=timezone.now)
-    deal = models.ForeignKey(Deal, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Сделка")
-    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, verbose_name="Кто создал")
-    created_at = models.DateTimeField("Дата создания записи", auto_now_add=True)
+    
+    # ТОЛЬКО ОДНО ПОЛЕ DEAL
     deal = models.ForeignKey(Deal, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Сделка")
     company = models.ForeignKey(Company, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Клиент")
+    
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, verbose_name="Кто создал")
+    created_at = models.DateTimeField("Дата создания записи", auto_now_add=True)
     
     file = models.FileField("Файл договора", upload_to=upload_contract_to, blank=True, null=True)
     comment = models.TextField("Комментарий / Примечание", blank=True, null=True)
@@ -361,6 +367,7 @@ def upload_invoice_to(instance, filename):
 class BrokerInvoice(models.Model):
     broker = models.ForeignKey(Broker, on_delete=models.CASCADE, related_name='invoices', verbose_name="Брокер")
     deal = models.ForeignKey(Deal, on_delete=models.SET_NULL, null=True, blank=True, related_name='invoices', verbose_name="Сделка")
+    company = models.ForeignKey(Company, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Клиент (компания)")
     invoice_number = models.CharField("Номер счёта", max_length=50)
     invoice_date = models.DateField("Дата счёта", default=timezone.now)
     amount = models.DecimalField("Сумма", max_digits=12, decimal_places=2, default=0.00)

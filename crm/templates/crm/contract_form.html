@@ -84,9 +84,9 @@
         <div class="form-group">
             <label>Префикс договора</label>
             <select name="contract_prefix" class="form-input">
-                <option value="ЭД" selected>ЭД (Электронный документ)</option>
-                <option value="СМР">СМР (Строительно-монтажные работы)</option>
-                <option value="ТД">ТД (Таможенные документы)</option>
+                <option value="ЭД" selected>ЭД (Электронное декларирование)</option>
+                <option value="СЕРТ">СЕРТ (Сертификация)</option>
+                <option value="ТОРГ">ТОРГ (Торгновля)</option>
                 <option value="УСЛ">УСЛ (Услуги)</option>
             </select>
             <div style="font-size: 12px; color: var(--text-muted); margin-top: 5px;">
@@ -97,7 +97,7 @@
         <div class="form-group">
             <label>Дата договора</label>
             <!-- Оставляем type="text" для Flatpickr, но теперь он инициализируется глобально -->
-            <input type="text" name="contract_date" id="id_contract_date" class="form-input"
+            <input type="text" name="contract_date" id="id_contract_date" class="form-input datepicker"
                    placeholder="Выберите дату"
                    value="{{ deal.contract_date|date:'Y-m-d'|default:'' }}">
         </div>

@@ -25,6 +25,7 @@ urlpatterns = [
     path('api/toggle-checklist/', views.toggle_checklist_item, name='toggle_checklist_item'),
     path('deal/<int:deal_id>/close/', views.deal_close, name='deal_close'),
     path('deal/<int:deal_id>/switch-checklist/<str:op_type>/', views.switch_checklist_type, name='switch_checklist_type'),
+    path('api/deal/<int:deal_id>/update-result-code/', views.update_result_code, name='update_result_code'),
 
     # Компании
     path('company/create/', views.company_create, name='company_create'),
@@ -133,6 +134,10 @@ urlpatterns = [
     path('deal/<int:deal_id>/add-checklist-item/', views.add_checklist_item, name='add_checklist_item'),
     path('deal/<int:deal_id>/export-checklist/', views.export_checklist_excel, name='export_checklist_excel'),
     path('deal/<int:deal_id>/import-checklist/', views.import_checklist_excel, name='import_checklist_excel'),
+    path('checklist-item/<int:item_id>/upload/', views.upload_doc_to_checklist, name='upload_doc_to_checklist'),
+    path('checklist-item/<int:item_id>/missing/', views.mark_doc_missing, name='mark_doc_missing'),
+    path('document/<int:doc_id>/delete/', views.delete_document, name='delete_document'),
+    path('api/message/<int:message_id>/add-attachment/', views.add_attachment_to_checklist, name='add_attachment_to_checklist'),
 
     # Тестирование
     path('quiz/', views.quiz_start, name='quiz_start'),

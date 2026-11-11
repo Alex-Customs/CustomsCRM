@@ -80,6 +80,23 @@ from .services_messaging import (
 )
 from .utils import create_default_checklist, create_tasks_for_stage
 
+def can_assign_task(user, target_user):
+    """Проверяет, может ли user ставить задачи target_user."""
+    if user.is_superuser or user.is_staff:
+        return True
+    
+    # Получаем должности обоих
+    from hr.models import EmployeePosition
+    user_positions = EmployeePosition.objects.filter(user=user, is_active=True).values_list('position_id', flat=True)
+    target_positions = EmployeePosition.objects.filter(user=target_user, is_active=True).values_list('position_id', flat=True)
+    
+    # Если у target_user есть должность, у которой parent_id входит в должности user
+    from hr.models import Position
+    return Position.objects.filter(id__in=target_positions, parent_id__in=user_positions).exists()
+
+# --- ИМПОРТ СКЛОНЕНИЯ ФИО ---
+import petrovich
+
 MONTH_NAMES = [
     '', 'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
     'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь',
@@ -307,29 +324,68 @@ def global_settings(request):
 # ============================================================
 @login_required
 def dashboard(request):
-    if request.user.is_superuser:
-        total_deals = Deal.objects.count()
-        active_deals = Deal.objects.exclude(stage_ref__name="Закрыта").count()
-        total_amount = Deal.objects.aggregate(Sum('amount'))['amount__sum'] or 0
-        recent_deals = Deal.objects.select_related('stage_ref', 'company').order_by('-created_at')[:5]
+    from datetime import datetime, timedelta
+    
+    # Получаем параметры дат
+    period = request.GET.get('period', 'month')
+    date_from_str = request.GET.get('date_from')
+    date_to_str = request.GET.get('date_to')
+    
+    today = timezone.now().date()
+    
+    # Вычисляем период
+    if period == 'month':
+        start_date = today.replace(day=1)
+        end_date = today
+    elif period == 'quarter':
+        quarter_start_month = (today.month - 1) // 3 * 3 + 1
+        start_date = today.replace(month=quarter_start_month, day=1)
+        end_date = today
+    elif period == 'year':
+        start_date = today.replace(month=1, day=1)
+        end_date = today
+    elif period == 'custom' and date_from_str and date_to_str:
+        try:
+            start_date = datetime.strptime(date_from_str, '%Y-%m-%d').date()
+            end_date = datetime.strptime(date_to_str, '%Y-%m-%d').date()
+        except ValueError:
+            start_date = today.replace(day=1)
+            end_date = today
     else:
-        user_deals = Deal.objects.filter(responsible=request.user)
-        total_deals = user_deals.count()
-        active_deals = user_deals.exclude(stage_ref__name="Закрыта").count()
-        total_amount = user_deals.aggregate(Sum('amount'))['amount__sum'] or 0
-        recent_deals = user_deals.select_related('stage_ref', 'company').order_by('-created_at')[:5]
+        start_date = today.replace(day=1)
+        end_date = today
 
+    # Базовый QuerySet
+    if request.user.is_superuser or request.user.is_staff:
+        deals_qs = Deal.objects.all()
+    else:
+        deals_qs = Deal.objects.filter(responsible=request.user)
+
+    # Фильтруем по датам
+    deals_in_period = deals_qs.filter(created_at__date__gte=start_date, created_at__date__lte=end_date)
+
+    # 1. Общая статистика (карточки)
+    total_deals = deals_in_period.count()
+    active_deals = deals_in_period.exclude(closing_status__in=['won', 'lost']).count()
+    total_amount = deals_in_period.aggregate(Sum('amount'))['amount__sum'] or 0
+    recent_deals = deals_in_period.select_related('stage_ref', 'company').order_by('-created_at')[:5]
+
+    # 2. Данные для графика (с суммами)
     chart_labels = []
-    chart_values = []
+    chart_counts = []
+    chart_sums = []
+    
     for stage in PipelineStage.objects.filter(is_active=True).order_by('order'):
-        if request.user.is_superuser:
-            count = Deal.objects.filter(stage_ref=stage).count()
-        else:
-            count = Deal.objects.filter(stage_ref=stage, responsible=request.user).count()
+        stage_deals = deals_in_period.filter(stage_ref=stage)
         chart_labels.append(stage.name)
-        chart_values.append(count)
+        chart_counts.append(stage_deals.count())
+        chart_sums.append(float(stage_deals.aggregate(Sum('amount'))['amount__sum'] or 0))
 
-    chart_data = json.dumps({'labels': chart_labels, 'values': chart_values})
+    chart_data = json.dumps({
+        'labels': chart_labels, 
+        'counts': chart_counts,
+        'sums': chart_sums
+    })
 
     user_tasks = Task.objects.filter(assigned_to=request.user, is_completed=False).order_by('due_date')[:10]
 
@@ -345,6 +401,9 @@ def dashboard(request):
         'chart_data': chart_data,
         'user_tasks': user_tasks,
         'broker_contracts': broker_contracts,
+        'period': period,
+        'start_date': start_date.strftime('%Y-%m-%d'),
+        'end_date': end_date.strftime('%Y-%m-%d'),
     })
 
 
@@ -505,7 +564,11 @@ def deal_detail(request, deal_id):
         # Если не нашли по компании, ищем по старой логике (по сделке)
         client_contract = BrokerContract.objects.filter(deal__company=deal.company).first()
 
-    if not request.user.is_superuser and deal.responsible != request.user:
+    is_responsible = deal.responsible == request.user
+    is_task_assignee = deal.tasks.filter(assigned_to=request.user).exists()
+
+    # Проверка прав: суперпользователь, ответственный или исполнитель задачи
+    if not request.user.is_superuser and not is_responsible and not is_task_assignee:
         return redirect('dashboard')
 
     task_form = TaskForm()
@@ -518,6 +581,10 @@ def deal_detail(request, deal_id):
         if 'add_task' in request.POST:
             task_form = TaskForm(request.POST)
             if task_form.is_valid():
+                assigned_to = task_form.cleaned_data.get('assigned_to')
+                if assigned_to and not can_assign_task(request.user, assigned_to):
+                    flash_messages.error(request, 'У вас нет прав ставить задачи этому сотруднику.')
+                    return redirect('deal_detail', deal_id=deal.id)
                 task = task_form.save(commit=False)
                 task.deal = deal
                 task.assigned_by = request.user
@@ -527,6 +594,10 @@ def deal_detail(request, deal_id):
         elif 'add_document' in request.POST:
             doc_form = DocumentForm(request.POST, request.FILES)
             if doc_form.is_valid():
+                uploaded_file = request.FILES.get('file')
+                if uploaded_file and deal.documents.filter(file__icontains=uploaded_file.name).exists():
+                    flash_messages.warning(request, 'Этот файл уже загружен в сделку.')
+                    return redirect('deal_detail', deal_id=deal.id)
                 doc = doc_form.save(commit=False)
                 doc.deal = deal
                 doc.uploaded_by = request.user
@@ -586,6 +657,16 @@ def deal_detail(request, deal_id):
     elif request.user.groups.filter(name__in=['finance', 'director', 'ved_manager']).exists():
         can_add_invoice = True
 
+    messages_list = deal.messages.all()
+    for msg in messages_list:
+        if msg.attachments:
+            try:
+                msg.attachments = json.loads(msg.attachments)
+            except (json.JSONDecodeError, TypeError):
+                msg.attachments = []
+        else:
+            msg.attachments = []
+
     return render(request, 'crm/deal_detail.html', {
         'deal': deal,
         'tasks': deal.tasks.all().order_by('is_completed', 'due_date'),
@@ -604,6 +685,7 @@ def deal_detail(request, deal_id):
         'can_add_invoice': can_add_invoice,
         'client_contract': client_contract,
         'current_op': current_op,
+        'messages_list': messages_list,
     })
 
 
@@ -679,9 +761,8 @@ def deal_edit(request, deal_id):
                     # Код 10 - Выпуск разрешен
                     if updated_deal.result_code == '10':
                         updated_deal.closing_status = 'won'
-                        updated_deal.end_date = timezone.now().date() # <--- СТАВИМ ДАТУ СЕГОДНЯШНЮЮ
-                        updated_deal.save(update_fields=['closing_status', 'end_date'])
-
+                        updated_deal.end_date = timezone.now().date()
+                        
                         # Ищем этап "Закрытие" или "Закрыта"
                         closed_stage = PipelineStage.objects.filter(name__icontains="Закрыт").first()
                         if not closed_stage:
@@ -689,10 +770,8 @@ def deal_edit(request, deal_id):
                         
                         if closed_stage:
                             updated_deal.stage_ref = closed_stage
-                            updated_deal.save(update_fields=['stage_ref'])
                         
-                        updated_deal.closing_status = 'won'
-                        updated_deal.save(update_fields=['closing_status'])
+                        updated_deal.save(update_fields=['closing_status', 'end_date', 'stage_ref'])
                         
                         DealHistory.objects.create(
                             deal=updated_deal, user=request.user,
@@ -702,11 +781,15 @@ def deal_edit(request, deal_id):
 
                     # Код 12 - Выпуск с обеспечением
                     elif updated_deal.result_code == '12':
-                        # Ставим дату завершения (день выпуска)
                         updated_deal.end_date = timezone.now().date()
-                        # Сделка считается успешно закрытой (основная работа выполнена)
                         updated_deal.closing_status = 'won'
-                        updated_deal.save(update_fields=['end_date', 'closing_status'])
+                        
+                        # Ищем этап "Закрытие"
+                        closed_stage = PipelineStage.objects.filter(name__icontains="Закрыт").first()
+                        if closed_stage:
+                            updated_deal.stage_ref = closed_stage
+                            
+                        updated_deal.save(update_fields=['end_date', 'closing_status', 'stage_ref'])
                         
                         # Создаем задачу на предоставление документов
                         task_exists = Task.objects.filter(deal=updated_deal, description__icontains="Предоставить документы таможне").exists()
@@ -720,6 +803,44 @@ def deal_edit(request, deal_id):
                                 assigned_by=request.user,
                             )
                         
+                        # --- ПРОВЕРКА НА КТС ---
+                        settings_obj, _ = GlobalSettings.objects.get_or_create(id=1)
+                        kts_limit = float(settings_obj.kts_limit or 0)
+                        amount = float(updated_deal.amount or 0)
+                        
+                        if amount > kts_limit:
+                            # Создаем новую сделку по КТС
+                            first_stage = PipelineStage.objects.filter(is_active=True).order_by('order').first()
+                            new_deal = Deal.objects.create(
+                                title=f"КТС по сделке {updated_deal.index}",
+                                company=updated_deal.company,
+                                work_type='KTS',
+                                amount=amount,
+                                responsible=updated_deal.responsible,
+                                stage_ref=first_stage,
+                            )
+                            
+                            # Задача на новую сделку
+                            Task.objects.create(
+                                deal=new_deal,
+                                description=f"Сделать КТС (Сумма: {amount} ₽)",
+                                due_date=timezone.now() + datetime.timedelta(days=3),
+                                assigned_to=updated_deal.responsible,
+                                assigned_by=request.user,
+                            )
+                            
+                            # Задача на текущую сделку (контроль)
+                            Task.objects.create(
+                                deal=updated_deal,
+                                description=f"Проконтролировать КТС (Новая сделка: {new_deal.index})",
+                                due_date=timezone.now() + datetime.timedelta(days=1),
+                                assigned_to=updated_deal.responsible,
+                                assigned_by=request.user,
+                            )
+                            
+                            flash_messages.warning(request, f'Сумма превышает лимит КТС. Создана сделка {new_deal.index}.')
+                        # --- КОНЕЦ ПРОВЕРКИ ---
+
                         # Запись в историю
                         DealHistory.objects.create(
                             deal=updated_deal, user=request.user,
@@ -730,16 +851,14 @@ def deal_edit(request, deal_id):
                     # Код 90 - Отказ в выпуске
                     elif updated_deal.result_code == '90':
                         updated_deal.closing_status = 'lost'
-                        updated_deal.end_date = timezone.now().date() # <--- СТАВИМ ДАТУ СЕГОДНЯШНЮЮ
-                        updated_deal.save(update_fields=['closing_status', 'end_date'])
-
+                        updated_deal.end_date = timezone.now().date()
+                        
                         # Ищем этап "Отказ" и переводим на него
                         lost_stage = PipelineStage.objects.filter(name__icontains="Отказ").first()
                         if lost_stage:
                             updated_deal.stage_ref = lost_stage
-                            updated_deal.save(update_fields=['stage_ref'])
-                        
-                        updated_deal.save(update_fields=['closing_status'])
+                            
+                        updated_deal.save(update_fields=['closing_status', 'end_date', 'stage_ref'])
                         
                         DealHistory.objects.create(
                             deal=updated_deal, user=request.user,
@@ -786,6 +905,102 @@ def deal_edit(request, deal_id):
     return render(request, 'crm/deal_edit.html', {
         'form': form, 'deal': deal,
     })
+
+@login_required
+def update_result_code(request, deal_id):
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error'}, status=405)
+    try:
+        data = json.loads(request.body)
+        new_code = data.get('result_code')
+    except (json.JSONDecodeError, TypeError):
+        return JsonResponse({'status': 'error'}, status=400)
+
+    deal = get_object_or_404(Deal, id=deal_id)
+    if not request.user.is_superuser and deal.responsible != request.user:
+        return JsonResponse({'status': 'error', 'message': 'Нет прав'}, status=403)
+    
+    old_code_display = deal.get_result_code_display() if deal.result_code else "—"
+    
+    deal.result_code = new_code
+    update_fields = ['result_code']
+    
+    # Логика автоматического закрытия/перехода по воронке
+    if new_code == '10':
+        # Выпуск разрешен — успешно
+        deal.closing_status = 'won'
+        deal.end_date = timezone.now().date()
+        update_fields.extend(['closing_status', 'end_date'])
+        
+        # Переводим на этап "Закрыта" / "Успешно реализована"
+        closed_stage = PipelineStage.objects.filter(name__icontains="Закрыт").first()
+        if not closed_stage:
+            closed_stage = PipelineStage.objects.filter(name__icontains="Реализован").first()
+        if closed_stage:
+            deal.stage_ref = closed_stage
+            update_fields.append('stage_ref')
+        
+    elif new_code == '12':
+        # Выпуск с обеспечением — тоже успешно, но нужны документы
+        deal.closing_status = 'won'
+        deal.end_date = timezone.now().date()
+        update_fields.extend(['closing_status', 'end_date'])
+        
+        closed_stage = PipelineStage.objects.filter(name__icontains="Закрыт").first()
+        if closed_stage:
+            deal.stage_ref = closed_stage
+            update_fields.append('stage_ref')
+        
+        # Создаём задачу на предоставление документов (если ещё нет)
+        task_exists = Task.objects.filter(
+            deal=deal, 
+            description__icontains="Предоставить документы таможне"
+        ).exists()
+        if not task_exists:
+            deadline = deal.security_deadline or (timezone.now().date() + datetime.timedelta(days=30))
+            Task.objects.create(
+                deal=deal,
+                description=f"Предоставить документы таможне (Сумма обеспечения: {deal.security_amount or 0} ₽) до {deadline}",
+                due_date=timezone.now() + datetime.timedelta(days=3),
+                assigned_to=deal.responsible or request.user,
+                assigned_by=request.user,
+            )
+        
+    elif new_code == '90':
+        # Отказ в выпуске — провалена
+        deal.closing_status = 'lost'
+        deal.end_date = timezone.now().date()
+        update_fields.extend(['closing_status', 'end_date'])
+        
+        # Переводим на этап "Отказ"
+        lost_stage = PipelineStage.objects.filter(name__icontains="Отказ").first()
+        if lost_stage:
+            deal.stage_ref = lost_stage
+            update_fields.append('stage_ref')
+    
+    else:
+        # Код очищен — возвращаем в работу
+        if deal.closing_status != 'open':
+            deal.closing_status = 'open'
+            update_fields.append('closing_status')
+    
+    deal.save(update_fields=update_fields)
+    
+    # Записываем в историю
+    DealHistory.objects.create(
+        deal=deal, user=request.user,
+        field_name="Код завершения",
+        old_value=old_code_display,
+        new_value=deal.get_result_code_display() if deal.result_code else "—",
+    )
+    
+    return JsonResponse({
+        'status': 'success', 
+        'display': deal.get_result_code_display() if deal.result_code else "—",
+        'closing_status': deal.get_closing_status_display(),
+        'redirect': True  # флаг для JS, чтобы перезагрузить страницу
+    })
+
 
 
 # ============================================================
@@ -858,15 +1073,23 @@ def toggle_checklist_item(request):
 # ============================================================
 @login_required
 def company_create(request):
-    # Проверяем, откуда пришли (из реестра или из сделки)
     next_url = request.GET.get('next') or request.POST.get('next')
+    message_id = request.GET.get('message_id') or request.POST.get('message_id')
     
     if request.method == 'POST':
         form = CompanyForm(request.POST)
         if form.is_valid():
             company = form.save()
+            
+            # Если пришли из создания сделки из сообщения
+            if next_url == 'create_deal_from_message' and message_id:
+                return redirect(f"{reverse('create_deal_from_message', args=[message_id])}?company={company.id}")
+            
+            # Если пришли из реестра
             if next_url == 'registry':
                 return redirect(f"{reverse('deal_registry')}?tab=clients")
+            
+            # По умолчанию — на создание сделки
             return redirect(f"{reverse('deal_create')}?company={company.id}")
     else:
         form = CompanyForm()
@@ -874,7 +1097,8 @@ def company_create(request):
     return render(request, 'crm/company_form.html', {
         'form': form, 
         'company': None,
-        'next_url': next_url # Передаем в шаблон, чтобы сохранить в скрытом поле
+        'next_url': next_url,
+        'message_id': message_id,
     })
 
 
@@ -887,7 +1111,18 @@ def company_edit(request, company_id):
     if request.method == 'POST':
         form = CompanyForm(request.POST, instance=company)
         if form.is_valid():
-            form.save()
+            # Сохраняем форму в память, но пока не пишем в БД
+            updated_company = form.save(commit=False)
+            
+            # ПРОВЕРКА: если пользователь не ввел новый пароль, оставляем старый
+            # (cleaned_data.get('fts_password') вернет пустую строку, если поле пустое)
+            if not form.cleaned_data.get('fts_password'):
+                updated_company.fts_password = company.fts_password
+                
+            # Теперь сохраняем в БД
+            updated_company.save()
+            
+            # Дальнейшая логика редиректов (осталась без изменений)
             next_deal_id = request.POST.get('next_deal_id')
             if next_deal_id and next_deal_id.isdigit():
                 next_deal = Deal.objects.filter(id=next_deal_id, company=company).first()
@@ -1300,8 +1535,10 @@ def invoice_registry_edit(request, invoice_id=None):
                 if deal_obj:
                     saved_invoice.deal = deal_obj
             
-            # Сохраняем в базу
-            print("DEBUG DEAL:", saved_invoice.deal)
+            # Автозаполнение компании из сделки, если не указана
+            if not saved_invoice.company and saved_invoice.deal:
+                saved_invoice.company = saved_invoice.deal.company
+            
             saved_invoice.save()
             
             flash_messages.success(request, 'Счёт сохранен.')
@@ -1320,10 +1557,19 @@ def invoice_registry_edit(request, invoice_id=None):
                 deal = Deal.objects.filter(id=deal_id).first()
                 if deal:
                     initial_data['deal'] = deal
+                    initial_data['company'] = deal.company
                     initial_data['amount'] = deal.amount
+                    
+                    # Пытаемся взять брокера из сделки
                     if deal.broker:
                         initial_data['broker'] = deal.broker
                         broker_id = deal.broker.id
+                    else:
+                        # Если у сделки нет брокера, ищем его в договоре
+                        contract = BrokerContract.objects.filter(deal=deal).first()
+                        if contract and contract.broker:
+                            initial_data['broker'] = contract.broker
+                            broker_id = contract.broker.id
 
             broker = Broker.objects.filter(id=broker_id).first() if broker_id else None
             if broker:
@@ -1333,8 +1579,16 @@ def invoice_registry_edit(request, invoice_id=None):
                     invoice_date__year=current_year
                 ).order_by('-id').first()
 
-                if last_invoice and last_invoice.invoice_number and last_invoice.invoice_number.isdigit():
-                    initial_data['invoice_number'] = str(int(last_invoice.invoice_number) + 1)
+                if last_invoice and last_invoice.invoice_number:
+                    # Извлекаем цифры из номера (на случай, если там есть буквы)
+                    import re
+                    nums = re.findall(r'\d+', last_invoice.invoice_number)
+                    if nums:
+                        # Берем последнее число и прибавляем 1
+                        last_num = int(nums[-1])
+                        initial_data['invoice_number'] = str(last_num + 1)
+                    else:
+                        initial_data['invoice_number'] = "1"
                 else:
                     initial_data['invoice_number'] = "1"
 
@@ -1415,6 +1669,124 @@ def closing_doc_registry_edit(request, doc_id=None):
 
 
 # ============================================================
+#  СКЛОНЕНИЕ ФИО (petrovich любой версии + словарь исключений)
+# ============================================================
+try:
+    import petrovich
+    PETROVICH_AVAILABLE = True
+except ImportError:
+    PETROVICH_AVAILABLE = False
+    print("⚠️ petrovich не установлен. Склонение ФИО будет только через словарь.")
+
+# Словарь исключений — гарантирует 100% точность для "сложных" ФИО
+DIRECTOR_DECLENSIONS = {
+    "Широбокова Анна Ивановна": {
+        "genitive": "Широбоковой Анны Ивановны",
+        "dative": "Широбоковой Анне Ивановне",
+        "instrumental": "Широбоковой Анной Ивановной",
+    },
+    "Авдеенко Александр Валериевич": {
+        "genitive": "Авдеенко Александра Валериевича",
+        "dative": "Авдеенко Александру Валериевичу",
+        "instrumental": "Авдеенко Александром Валериевичем",
+    },
+    "Широбоков Антон Сергеевич": {
+        "genitive": "Широбокова Антона Сергеевича",
+        "dative": "Широбокову Антону Сергеевичу",
+        "instrumental": "Широбоковым Антоном Сергеевичем",
+    },
+}
+
+# Маппинг наших падежей в падежи petrovich
+PETROVICH_CASE_MAP = {
+    "genitive": "genitive",          # кого?
+    "dative": "dative",              # кому?
+    "instrumental": "instrumental",  # кем?
+}
+
+
+def _petrovich_decline(full_name: str, case: str) -> str:
+    """
+    Склоняет ФИО через petrovich.
+    Работает и со старой (0.x), и с новой (1.x) версией библиотеки.
+    """
+    parts = full_name.strip().split()
+    if len(parts) < 2:
+        return full_name  # только фамилия — не трогаем
+
+    lastname = parts[0]
+    firstname = parts[1]
+    middlename = parts[2] if len(parts) > 2 else None
+
+    petro_case = PETROVICH_CASE_MAP.get(case, "genitive")
+
+    # --- ВАРИАНТ 1: Новая версия petrovich (1.x) ---
+    if hasattr(petrovich, "firstname"):
+        try:
+            result_last = petrovich.lastname(lastname, petro_case)
+            result_first = petrovich.firstname(firstname, petro_case)
+            result_mid = petrovich.middlename(middlename, petro_case) if middlename else None
+            result = f"{result_last} {result_first}"
+            if result_mid:
+                result += f" {result_mid}"
+            return result
+        except Exception:
+            pass
+
+    # --- ВАРИАНТ 2: Старая версия petrovich (0.x) ---
+    if hasattr(petrovich, "male") and hasattr(petrovich, "female"):
+        try:
+            gender = "male"
+            if middlename:
+                m = middlename.lower()
+                if m.endswith(("овна", "евна", "ична", "инична")):
+                    gender = "female"
+
+            petro = petrovich.male if gender == "male" else petrovich.female
+            result_last = petro.lastname(lastname, petro_case)
+            result_first = petro.firstname(firstname, petro_case)
+            result_mid = petro.middlename(middlename, petro_case) if middlename else None
+            result = f"{result_last} {result_first}"
+            if result_mid:
+                result += f" {result_mid}"
+            return result
+        except Exception:
+            pass
+
+    return full_name
+
+
+def decline_fio(full_name: str, case: str = "genitive") -> str:
+    """
+    Универсальная функция склонения ФИО.
+    Приоритет:
+    1. Словарь исключений (100% точность).
+    2. Библиотека petrovich (автоопределение пола и падежей).
+    3. Фолбэк — ФИО как есть.
+    """
+    if not full_name or full_name.strip() in ("", "—"):
+        return "—"
+
+    clean_name = full_name.strip()
+
+    # 1. Словарь
+    if clean_name in DIRECTOR_DECLENSIONS:
+        declensions = DIRECTOR_DECLENSIONS[clean_name]
+        if case in declensions:
+            return declensions[case]
+
+    # 2. Petrovich
+    if PETROVICH_AVAILABLE:
+        try:
+            return _petrovich_decline(clean_name, case)
+        except Exception as e:
+            print(f"⚠️ Ошибка склонения ФИО '{clean_name}': {e}")
+
+    # 3. Фолбэк
+    return clean_name
+
+
+# ============================================================
 #  ГЕНЕРАЦИЯ ДОГОВОРА
 # ============================================================
 
@@ -1438,19 +1810,22 @@ def contract_generate(request, deal_id):
         except ValueError:
             contract_date = timezone.now().date()
 
+        # --- Дата окончания договора (31 декабря следующего года) ---
+        contract_end_date = datetime.date(contract_date.year + 1, 12, 31)
+
         prefix = request.POST.get('contract_prefix', 'ЭД').strip().upper()
-        
+
         existing_contracts = BrokerContract.objects.filter(
-            broker=broker, 
+            broker=broker,
             contract_number__endswith=f"-{prefix}"
         )
-        
+
         max_num = 0
         for c in existing_contracts:
             num_part = c.contract_number.split('-')[0].strip()
             if num_part.isdigit():
                 max_num = max(max_num, int(num_part))
-                
+
         new_number = f"{max_num + 1}-{prefix}"
 
         template_name = 'contract_ip.docx' if broker.broker_type == 'IP' else 'contract_le.docx'
@@ -1465,10 +1840,25 @@ def contract_generate(request, deal_id):
         date_str = f"{contract_date.day} {MONTH_NAMES_GENITIVE[contract_date.month]} {contract_date.year} г."
 
         company = deal.company
+
+        # --- Склонение ФИО директора БРОКЕРА ---
+        broker_director_name = broker.director or ""
+        broker_director_genitive = decline_fio(broker_director_name, case="genitive")
+        broker_director_dative = decline_fio(broker_director_name, case="dative")
+        broker_director_instrumental = decline_fio(broker_director_name, case="instrumental")
+
+        # --- Склонение ФИО директора КЛИЕНТА (со стороны компании) ---
+        client_director_name = company.authorized_person or ""
+        client_director_genitive = decline_fio(client_director_name, case="genitive")
+        client_director_dative = decline_fio(client_director_name, case="dative")
+        client_director_instrumental = decline_fio(client_director_name, case="instrumental")
+
         replacements = {
             '{{ contract_number }}': new_number,
             '{{ contract_date }}': date_str,
-            
+            '{{ contract_end_date }}': f"31 декабря {contract_end_date.year} года",
+
+            # --- КОМПАНИЯ (Клиент) ---
             '{{ company_name }}': company.name or '—',
             '{{ company_short_name }}': company.short_name or company.name or '—',
             '{{ company_inn }}': company.inn or '—',
@@ -1485,52 +1875,83 @@ def contract_generate(request, deal_id):
             '{{ company_bank_account }}': company.bank_account or '—',
             '{{ company_bank_corr }}': company.bank_corr or '—',
             '{{ company_bank_bik }}': company.bank_bik or '—',
-            
+
+            # --- ДИРЕКТОР КЛИЕНТА (склонения) ---
+            '{{ client_director }}': company.authorized_person or '—',
+            '{{ client_director_genitive }}': client_director_genitive,
+            '{{ client_director_dative }}': client_director_dative,
+            '{{ client_director_instrumental }}': client_director_instrumental,
+
+            # --- БРОКЕР (Исполнитель) ---
             '{{ broker_name }}': broker.name,
             '{{ broker_inn }}': broker.inn or '—',
             '{{ broker_kpp }}': broker.kpp or '—',
             '{{ broker_ogrn }}': broker.ogrn or '—',
-            '{{ broker_director }}': broker.director or '—',
             '{{ broker_address }}': broker.address or '—',
             '{{ broker_phone }}': broker.phone or '—',
+            '{{ broker_email }}': broker.email or '—',
             '{{ broker_edo }}': broker.edo or '—',
             '{{ broker_bank_name }}': broker.bank_name or '—',
             '{{ broker_bank_account }}': broker.bank_account or '—',
             '{{ broker_bank_corr }}': broker.bank_corr or '—',
             '{{ broker_bank_bik }}': broker.bank_bik or '—',
-            
+
+            # --- ДИРЕКТОР БРОКЕРА (склонения) ---
+            '{{ broker_director }}': broker.director or '—',
+            '{{ broker_director_genitive }}': broker_director_genitive,
+            '{{ broker_director_dative }}': broker_director_dative,
+            '{{ broker_director_instrumental }}': broker_director_instrumental,
+
             '{{ deal_amount }}': f"{deal.amount:,.2f} ₽",
             '{{ work_type }}': deal.get_work_type_display(),
         }
 
         def replace_text_in_doc(document, key, value):
+            # 1. Обработка обычных абзацев
             for p in document.paragraphs:
                 if key in p.text:
-                    for run in p.runs:
-                        if key in run.text: run.text = run.text.replace(key, str(value))
-            
+                    # Объединяем весь текст абзаца, делаем замену и собираем обратно
+                    inline = p.runs
+                    for i in range(len(inline)):
+                        if key in inline[i].text:
+                            # Если ключ целиком в одном run - просто меняем
+                            inline[i].text = inline[i].text.replace(key, str(value))
+                        else:
+                            # Если ключ разорван - делаем "трюк" с объединением
+                            # (упрощенная версия, работает в 95% случаев)
+                            full_text = "".join([r.text for r in inline])
+                            if key in full_text:
+                                full_text = full_text.replace(key, str(value))
+                                # Очищаем все run-ы и записываем всё в первый
+                                inline[0].text = full_text
+                                for r in inline[1:]:
+                                    r.text = ""
+                                break
+
+            # 2. Обработка таблиц
             for table in document.tables:
                 for row in table.rows:
                     for cell in row.cells:
                         for p in cell.paragraphs:
-                            if key in p.text:
-                                for run in p.runs:
-                                    if key in run.text: run.text = run.text.replace(key, str(value))
-            
-            for section in document.sections:
-                for p in section.header.paragraphs:
-                    if key in p.text:
-                        for run in p.runs:
-                            if key in run.text: run.text = run.text.replace(key, str(value))
-                for p in section.footer.paragraphs:
-                    if key in p.text:
-                        for run in p.runs:
-                            if key in run.text: run.text = run.text.replace(key, str(value))
+                            inline = p.runs
+                            full_text = "".join([r.text for r in inline])
+                            if key in full_text:
+                                full_text = full_text.replace(key, str(value))
+                                inline[0].text = full_text
+                                for r in inline[1:]:
+                                    r.text = ""
 
-            for txbx in document.element.body.iter(qn('w:txbxContent')):
-                for p in txbx.iter(qn('w:p')):
-                    for r in p.iter(qn('w:t')):
-                        if r.text and key in r.text: r.text = r.text.replace(key, str(value))
+            # 3. Обработка колонтитулов (headers/footers)
+            for section in document.sections:
+                for header in [section.header, section.footer]:
+                    for p in header.paragraphs:
+                        inline = p.runs
+                        full_text = "".join([r.text for r in inline])
+                        if key in full_text:
+                            full_text = full_text.replace(key, str(value))
+                            inline[0].text = full_text
+                            for r in inline[1:]:
+                                r.text = ""
 
         for key, val in replacements.items():
             replace_text_in_doc(doc, key, val)
@@ -1828,11 +2249,14 @@ def fetch_emails(request, channel_id):
         except Exception:
             return header_value
 
+    mail = None
+    count = 0
     try:
         mail = imaplib.IMAP4_SSL(channel.imap_server, channel.imap_port or 993)
         mail.login(channel.email_login, channel.email_password)
         mail.select('INBOX')
         status, data = mail.search(None, 'UNSEEN')
+        
         if status != 'OK':
             return JsonResponse({'status': 'error', 'message': 'Не удалось получить список писем'}, status=500)
 
@@ -1840,49 +2264,41 @@ def fetch_emails(request, channel_id):
         attach_dir = os.path.join(settings.MEDIA_ROOT, 'email_attachments')
         os.makedirs(attach_dir, exist_ok=True)
 
-        count = 0
         for num in data[0].split():
             status, msg_data = mail.fetch(num, '(RFC822)')
-            if status != 'OK': continue
+            if status != 'OK': 
+                continue
+            
             msg = email.message_from_bytes(msg_data[0][1])
             
             subject = decode_mime_header(msg['Subject'])
             sender = decode_mime_header(msg['From'])
 
             body = ''
-            attach_list = [] # Сюда будем собирать вложения
+            attach_list = []
 
             if msg.is_multipart():
                 for part in msg.walk():
                     content_type = part.get_content_type()
                     content_disposition = str(part.get("Content-Disposition"))
 
-                    # 1. Текст письма (HTML)
                     if content_type == 'text/html':
                         try:
                             body = part.get_payload(decode=True).decode('utf-8', errors='ignore')
                         except:
                             body = part.get_payload(decode=True).decode('cp1251', errors='ignore')
                     
-                    # 2. Вложения
-                    elif "attachment" in content_disposition or "inline" in content_disposition:
+                    elif part.get_filename() is not None or "attachment" in content_disposition:
                         filename = part.get_filename()
                         if filename:
                             filename = decode_mime_header(filename)
-                            # Безопасное имя файла
                             filename = re.sub(r'[^\w\.-]', '_', filename)
-                            # Сохраняем файл
                             filepath = os.path.join(attach_dir, filename)
                             with open(filepath, 'wb') as f:
                                 f.write(part.get_payload(decode=True))
-                            
-                            # Формируем ссылку
                             url = f"{settings.MEDIA_URL}email_attachments/{filename}"
-                            
-                            # Добавляем в список
                             attach_list.append({'name': filename, 'url': url})
 
-            # Очистка HTML от тегов
             if body:
                 body = re.sub(r'<style.*?>.*?</style>', '', body, flags=re.DOTALL)
                 body = re.sub(r'<script.*?>.*?</script>', '', body, flags=re.DOTALL)
@@ -1891,19 +2307,39 @@ def fetch_emails(request, channel_id):
                 body = body.replace('&nbsp;', ' ').replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>').replace('&quot;', '"')
                 body = re.sub(r'\n\s*\n', '\n\n', body)
 
-            # Сохраняем сообщение с вложениями в JSON
+            # --- ЛОГИКА ПОИСКА КОМПАНИИ И СДЕЛКИ (ТЕПЕРЬ НА СВОЕМ МЕСТЕ) ---
+            company = Company.objects.filter(email__icontains=sender).first()
+            if not company:
+                contact = ContactPerson.objects.filter(email__icontains=sender).first()
+                if contact:
+                    company = contact.company
+            
+            deal = None
+            if company:
+                deal = Deal.objects.filter(company=company).exclude(closing_status__in=['won', 'lost']).first()
+            
             Message.objects.create(
                 channel=channel, direction='in',
                 sender=sender, recipient=channel.email_login,
                 external_chat_id=sender,
                 text=f"Тема: {subject}\n\n{body.strip()}",
+                company=company,
+                deal=deal,
                 attachments=json.dumps(attach_list) if attach_list else None,
             )
             count += 1
-        mail.logout()
+            
         return JsonResponse({'status': 'success', 'loaded': count})
+        
     except Exception as e:
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
+    finally:
+        # ВАЖНО: Всегда закрываем соединение
+        if mail:
+            try:
+                mail.logout()
+            except:
+                pass
 
 
 # ============================================================
@@ -2287,6 +2723,7 @@ def company_map(request):
     # 2. Теперь строим граф Mermaid
     mermaid_code = "graph TD\n"
     mermaid_code += "    classDef default fill:#f9f9f9,stroke:#333,stroke-width:1px,color:#333,rx:5px,ry:5px;\n"
+    mermaid_code += "    classDef default text-align:center,white-space:normal;\n"
     
     for pos in positions:
         content = pos_html[pos.id]
@@ -2404,39 +2841,122 @@ def checklist_start(request, section_code):
 
 @login_required
 def checklist_view(request, section_code):
-    if section_code not in ['sec1', 'sec2']:
+    db_section_map = {
+        'sec1': 'sec1',
+        'sec2': 'sec2',
+    }
+    if section_code not in db_section_map:
         return redirect('dashboard')
         
-    question_id = request.session.get(f'checklist_{section_code}_current')
-    if not question_id:
-        return redirect('checklist_start', section_code=section_code)
+    db_section = db_section_map[section_code]
+    
+    try:
+        block = QuestionBlock.objects.get(section=db_section)
+        questions_data = block.json_data
+    except QuestionBlock.DoesNotExist:
+        flash_messages.error(request, 'Данные для этого раздела не найдены в базе.')
+        return redirect('dashboard')
 
-    question = get_object_or_404(QuestionBlock, id=question_id)
+    questions_dict = {q['id']: q for q in questions_data if 'id' in q}
+    current_q_id = request.session.get(f'checklist_{section_code}_current')
+    
+    if not current_q_id:
+        if questions_data:
+            current_q_id = questions_data[0]['id']
+            request.session[f'checklist_{section_code}_current'] = current_q_id
+        else:
+            return redirect('dashboard')
 
+    question = questions_dict.get(current_q_id)
+    if not question:
+        return redirect('dashboard')
+
+    # Обработка POST (выбор ответа)
     if request.method == 'POST':
-        answer_id = request.POST.get('answer_id')
-        answer = get_object_or_404(AnswerOption, id=answer_id, question=question)
+        answer_label = request.POST.get('answer_label')
+        selected_answer = None
+        for ans in question.get('answers', []):
+            if ans.get('label') == answer_label:
+                selected_answer = ans
+                break
 
-        if answer.action == 'stop':
-            return render(request, 'crm/checklist_stop.html', {'question': question, 'answer': answer, 'section_code': section_code})
-        
-        if answer.action == 'next':
-            next_q = QuestionBlock.objects.filter(section=section_code, order__gt=question.order).order_by('order').first()
-            if next_q:
-                request.session[f'checklist_{section_code}_current'] = next_q.id
+        if selected_answer:
+            action_type = selected_answer.get('type')
+            next_id = selected_answer.get('next')
+
+            if action_type == 'stop':
+                return render(request, 'crm/checklist_stop.html', {
+                    'question': question, 
+                    'answer': selected_answer, 
+                    'section_code': section_code
+                })
+            
+            if action_type == 'info' and selected_answer.get('message'):
+                flash_messages.info(request, selected_answer['message'])
+
+            if next_id == 'to_main':
+                return redirect('dashboard')
+            elif next_id in questions_dict:
+                request.session[f'checklist_{section_code}_current'] = next_id
                 return redirect('checklist_view', section_code=section_code)
+            elif next_id == 'to_section2':
+                return redirect('checklist_start', section_code='sec2')
+            elif next_id == 'goto_ref':
+                flash_messages.info(request, "Этот вопрос решается в Справочнике.")
+                return redirect('reference_list')
             else:
                 return render(request, 'crm/checklist_finish.html', {'section_code': section_code})
 
-        if answer.action == 'to_main':
-            return redirect('dashboard')
+    return render(request, 'crm/checklist_view.html', {
+        'question': question, 
+        'section_code': section_code
+    })
 
-        if answer.next_question:
-            request.session[f'checklist_{section_code}_current'] = answer.next_question.id
-            return redirect('checklist_view', section_code=section_code)
+@login_required
+def upload_doc_to_checklist(request, item_id):
+    item = get_object_or_404(DocumentChecklistItem, id=item_id)
+    if request.method == 'POST' and request.FILES.get('file'):
+        file = request.FILES['file']
+        # Создаем документ и привязываем к сделке
+        doc = Document.objects.create(
+            deal=item.deal,
+            file=file,
+            doc_type=item.name, # Название документа из чек-листа
+            uploaded_by=request.user
+        )
+        # Привязываем к чек-листу
+        item.file = doc
+        item.is_received = True
+        if request.POST.get('doc_number'): item.doc_number = request.POST.get('doc_number')
+        if request.POST.get('doc_date'): item.doc_date = request.POST.get('doc_date')
+        item.save()
+        
+        flash_messages.success(request, 'Документ загружен в чек-лист.')
+    return redirect('deal_detail', deal_id=item.deal.id)
 
-    return render(request, 'crm/checklist_view.html', {'question': question, 'section_code': section_code})
-
+@login_required
+def mark_doc_missing(request, item_id):
+    item = get_object_or_404(DocumentChecklistItem, id=item_id)
+    if request.method == 'POST':
+        reason = request.POST.get('reason')
+        item.missing_reason = reason
+        item.is_received = True # Считаем, что пункт "закрыт" (документа нет)
+        item.save()
+        
+        # Пересчитываем прогресс для этой сделки (на всякий случай)
+        deal = item.deal
+        op_type = deal.checklist_type
+        total = deal.checklist.filter(operation_type=op_type).count()
+        received = deal.checklist.filter(operation_type=op_type, is_received=True).count()
+        percent = int((received / total) * 100) if total > 0 else 0
+        
+        return JsonResponse({
+            'status': 'success', 
+            'percent': percent, 
+            'received': received, 
+            'total': total
+        })
+    return redirect('deal_detail', deal_id=item.deal.id)
 
 # ============================================================
 #  ТЕСТИРОВАНИЕ
@@ -2975,6 +3495,65 @@ def api_company_details(request, company_id):
         'authorized_position': company.authorized_position,
     })
 
+@login_required
+def delete_document(request, doc_id):
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error'}, status=405)
+    
+    doc = get_object_or_404(Document, id=doc_id)
+    deal_id = doc.deal.id
+    
+    if not request.user.is_superuser and doc.deal.responsible != request.user:
+        return JsonResponse({'status': 'error', 'message': 'Нет прав'}, status=403)
+        
+    doc.delete()
+    flash_messages.success(request, 'Документ удален.')
+    return JsonResponse({'status': 'success'})
+
+
+@login_required
+def add_attachment_to_checklist(request, message_id):
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error'}, status=405)
+    try:
+        data = json.loads(request.body)
+        attach_url = data.get('url')
+        attach_name = data.get('name')
+    except (json.JSONDecodeError, TypeError):
+        return JsonResponse({'status': 'error'}, status=400)
+
+    msg = get_object_or_404(Message, id=message_id)
+    
+    if not request.user.is_superuser and msg.deal.responsible != request.user:
+        return JsonResponse({'status': 'error', 'message': 'Нет прав'}, status=403)
+
+    # Создаем документ в сделке
+    # Нам нужно скопировать файл из media/email_attachments в media/deals/{index}/
+    import os
+    import shutil
+    from django.conf import settings
+    
+    filename = attach_url.split('/')[-1]
+    src_path = os.path.join(settings.MEDIA_ROOT, 'email_attachments', filename)
+    
+    deal_dir = os.path.join(settings.MEDIA_ROOT, 'deals', msg.deal.index)
+    os.makedirs(deal_dir, exist_ok=True)
+    dst_path = os.path.join(deal_dir, filename)
+    
+    if os.path.exists(src_path):
+        shutil.copy2(src_path, dst_path)
+        
+        # Создаем запись в Document
+        Document.objects.create(
+            deal=msg.deal,
+            file=f"deals/{msg.deal.index}/{filename}",
+            doc_type="Из переписки",
+            uploaded_by=request.user
+        )
+        return JsonResponse({'status': 'success'})
+    else:
+        return JsonResponse({'status': 'error', 'message': 'Файл не найден на сервере'}, status=404)
+
 # ============================================================
 #  ЛОГИКА НАЗНАЧЕНИЯ КТС, ЕСЛИ ДТ ВЫПУСК 12
 # ============================================================
@@ -3054,17 +3633,8 @@ def deal_update_dt(request, deal_id):
         dt_number = request.POST.get('dt_number', '').strip()
         if dt_number:
             deal.dt_number = dt_number
-            # Ищем этап "Закрыта" (или "Успешно реализовано")
-            try:
-                closed_stage = PipelineStage.objects.get(name__icontains="Закрыт")
-                deal.stage_ref = closed_stage
-                flash_messages.success(request, f'Номер ДТ сохранен. Сделка переведена в этап «{closed_stage.name}».')
-            except PipelineStage.DoesNotExist:
-                flash_messages.warning(request, 'Номер ДТ сохранен, но этап «Закрыта» не найден в базе.')
+            deal.save(update_fields=['dt_number'])
             
-            deal.save()
-            
-            # Добавляем запись в историю
             DealHistory.objects.create(
                 deal=deal, user=request.user,
                 field_name="Номер ДТ", old_value="—", new_value=dt_number,
@@ -3555,6 +4125,9 @@ def update_checklist_item(request):
             item.doc_date = request.POST.get('doc_date') or None
         if 'is_uploaded_to_fts' in request.POST:
             item.is_uploaded_to_fts = request.POST.get('is_uploaded_to_fts') == 'true'
+        if 'missing_reason' in request.POST:
+            item.missing_reason = request.POST.get('missing_reason')
+            item.is_received = True # Если документа нет, считаем, что "галочка" стоит (чтобы не висел)
             
         item.save()
         return JsonResponse({'status': 'success'})
@@ -3665,7 +4238,8 @@ def import_checklist_excel(request, deal_id):
 
 @login_required
 def recognize_document(request, doc_id):
-    pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+    if settings.TESSERACT_CMD:
+        pytesseract.pytesseract.tesseract_cmd = settings.TESSERACT_CMD
     if request.method != 'POST':
         return JsonResponse({'status': 'error', 'message': 'Только POST'}, status=405)
     
@@ -3674,7 +4248,7 @@ def recognize_document(request, doc_id):
     if not doc.file:
         return JsonResponse({'status': 'error', 'message': 'Файл не найден'}, status=400)
     
-    poppler_path = r"C:\Program Files\poppler-24.08.0\Library\bin"
+    poppler_path = settings.POPPLER_PATH or None
     file_path = doc.file.path
     text = ""
     
@@ -3782,17 +4356,38 @@ def create_deal_from_message(request, message_id):
         title = request.POST.get('title', f'Сделка по сообщению от {message.sender}')
         work_type = request.POST.get('work_type', 'DT')
         amount = request.POST.get('amount', 0)
+        company_id = request.POST.get('company')
         
-        # Создаем сделку
-        first_stage = PipelineStage.objects.filter(is_active=True).order_by('order').first()
+        # Проверяем, что компания выбрана
+        if not company_id:
+            flash_messages.error(request, 'Выберите компанию для создания сделки.')
+            return redirect('create_deal_from_message', message_id=message.id)
+            
+        company = get_object_or_404(Company, id=company_id)
         
+        # Ищем этап "Новый заказ". Если его нет — берём первый, исключая "Неразобранное"
+        new_order_stage = PipelineStage.objects.filter(
+            is_active=True, 
+            name__icontains="Новый"
+        ).order_by('order').first()
+
+        if not new_order_stage:
+            # Ищем первый активный этап, исключая "Неразобранное" и "Закрыт"
+            new_order_stage = PipelineStage.objects.filter(
+                is_active=True
+            ).exclude(
+                name__icontains="Неразобран"
+            ).exclude(
+                name__icontains="Закрыт"
+            ).order_by('order').first()
+
         deal = Deal.objects.create(
             title=title,
             work_type=work_type,
             amount=amount,
             responsible=request.user,
-            stage_ref=first_stage,
-            company=message.company, # Привязываем компанию, если есть
+            stage_ref=new_order_stage,
+            company=company,
         )
         
         # Привязываем сообщение к сделке
@@ -3808,8 +4403,14 @@ def create_deal_from_message(request, message_id):
         flash_messages.success(request, f'Сделка {deal.index} создана и сообщение привязано к ней.')
         return redirect('deal_detail', deal_id=deal.id)
     
+    # --- ЭТОТ БЛОК ВЫПОЛНЯЕТСЯ ДЛЯ GET-ЗАПРОСА (ОТКРЫТИЕ ФОРМЫ) ---
+    companies = Company.objects.all().order_by('name')
+    preselected_company_id = request.GET.get('company')
+    
     return render(request, 'crm/create_deal_from_message.html', {
         'message': message,
+        'companies': companies,
+        'preselected_company_id': preselected_company_id,
     })
 
 @login_required

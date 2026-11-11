@@ -127,14 +127,14 @@
 
         [data-theme="forest"] {
             --bg-main: #a2ac94;
-            --bg-sidebar: #a8aa8f;
+            --bg-sidebar: #797a61;
             --bg-panel: #3e4437;
             --bg-hover: #404c24;
             --text-main: #ffffff;
             --text-muted: #ffffff;
             --border-color: #d4c9c1;
             --danger: #d32f2f;
-            --accent: #3e4437;
+            --accent: #322418;
             background-image: 
                 linear-gradient(135deg, #f1f8e9 0%, #dcedc8 100%);
             background-attachment: fixed;
@@ -725,6 +725,68 @@ document.addEventListener('DOMContentLoaded', () => {
         updateUnreadCount(); // И сразу при загрузке
     }
 });
+</script>
+<!-- Toastify для красивых уведомлений -->
+<link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css">
+<script type="text/javascript" src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
+<script>
+    function showToast(message, type = 'info') {
+        // Определяем цвет в зависимости от типа
+        let gradient = 'linear-gradient(to right, #4CAF50, #81C784)'; // Зеленый (успех)
+        if (type === 'error') gradient = 'linear-gradient(to right, #f44336, #e57373)'; // Красный
+        else if (type === 'warning') gradient = 'linear-gradient(to right, #FF9800, #FFB74D)'; // Оранжевый
+        else if (type === 'info') gradient = 'linear-gradient(to right, #2196F3, #64B5F6)'; // Синий
+        
+        Toastify({
+            text: message,
+            duration: 3000, // 3 секунды
+            close: true,
+            gravity: "top", // Сверху
+            position: "center", // По центру
+            style: {
+                background: gradient,
+                borderRadius: "8px",
+                boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
+                fontFamily: "Segoe UI, sans-serif",
+                fontSize: "14px",
+                padding: "12px 20px"
+            },
+            stopOnFocus: true,
+        }).showToast();
+    }
+</script>
+<!-- Универсальная модалка подтверждения -->
+<div id="custom-confirm-modal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 10000; justify-content: center; align-items: center; backdrop-filter: blur(3px);">
+    <div style="background: var(--bg-panel); padding: 25px; border-radius: 12px; width: 400px; max-width: 90%; border: 1px solid var(--border-color); box-shadow: 0 10px 30px rgba(0,0,0,0.3); text-align: center;">
+        <h3 style="margin-top: 0; color: var(--text-main); font-size: 18px;" id="confirm-title">Подтверждение</h3>
+        <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 20px;" id="confirm-text">Вы уверены?</p>
+        <div style="display: flex; gap: 10px; justify-content: center;">
+            <button onclick="closeConfirmModal()" class="btn" style="background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color); padding: 8px 20px; border-radius: 6px; cursor: pointer;">Отмена</button>
+            <button id="confirm-ok-btn" class="btn" style="background: var(--danger); color: white; padding: 8px 20px; border-radius: 6px; cursor: pointer; border: none;">Удалить</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let confirmCallback = null;
+
+    function customConfirm(title, text, btnText, callback) {
+        document.getElementById('confirm-title').innerText = title;
+        document.getElementById('confirm-text').innerText = text;
+        document.getElementById('confirm-ok-btn').innerText = btnText;
+        document.getElementById('custom-confirm-modal').style.display = 'flex';
+        confirmCallback = callback;
+    }
+
+    function closeConfirmModal() {
+        document.getElementById('custom-confirm-modal').style.display = 'none';
+        confirmCallback = null;
+    }
+
+    document.getElementById('confirm-ok-btn').onclick = function() {
+        if (confirmCallback) confirmCallback();
+        closeConfirmModal();
+    };
 </script>
 </body>
 </html>

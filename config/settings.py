@@ -26,10 +26,25 @@ load_dotenv(os.path.join(BASE_DIR, '.env'))
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.getenv('SECRET_KEY')
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.getenv('DEBUG', 'True') == 'True'
+# Безопасность (для продакшена)
+DEBUG = os.environ.get('DEBUG', 'False').lower() == 'true'
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = os.environ.get(
+    'DJANGO_ALLOWED_HOSTS',
+    'localhost,127.0.0.1'
+).split(',')
+
+
+# Если вы используете HTTPS (SSL) — раскомментируйте для продакшена:
+# SECURE_SSL_REDIRECT = True
+# SESSION_COOKIE_SECURE = True
+# CSRF_COOKIE_SECURE = True
+
+# Для отладки на компьютере (когда DEBUG=True) — эти строки не нужны
+if not DEBUG:
+    SECURE_SSL_REDIRECT = os.environ.get('SECURE_SSL_REDIRECT', 'False').lower() == 'true'
+    SESSION_COOKIE_SECURE = os.environ.get('SESSION_COOKIE_SECURE', 'False').lower() == 'true'
+    CSRF_COOKIE_SECURE = os.environ.get('CSRF_COOKIE_SECURE', 'False').lower() == 'true'
 
 
 # Application definition
@@ -159,3 +174,13 @@ from dotenv import load_dotenv
 load_dotenv()
 
 DADATA_API_KEY = os.getenv("DADATA_API_KEY")
+
+# ============================================================
+#  OCR (Tesseract / Poppler)
+# ============================================================
+# Путь к Tesseract (для Windows: r"C:\Program Files\Tesseract-OCR\tesseract.exe")
+# Для Linux: обычно "/usr/bin/tesseract" (можно оставить пустым, если в PATH)
+TESSERACT_CMD = os.environ.get('TESSERACT_CMD', '')
+# Путь к Poppler (для Windows: r"C:\Program Files\poppler-24.08.0\Library\bin")
+# Для Linux: обычно пусто (в PATH)
+POPPLER_PATH = os.environ.get('POPPLER_PATH', '')

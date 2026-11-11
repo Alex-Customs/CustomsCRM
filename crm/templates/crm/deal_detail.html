@@ -196,7 +196,7 @@
 {% endblock %}
 
 {% block content %}
-<a href="{% url 'deals' %}?view=kanban" class="btn-back">← Назад к воронке</a>
+<a href="{% url 'deals' %}?view=kanban" class="btn-back" style="color: var(--accent); text-decoration: none; display: inline-block; margin-bottom: 20px; font-weight: bold;">← Назад к воронке</a>
 
 <!-- Шапка сделки -->
 <div class="deal-header">
@@ -221,35 +221,34 @@
         <div class="header-actions-row">
             <div class="header-actions-row">
             {% if deal.id %}
-                <a href="{% url 'contract_generate' deal.id %}" class="btn-action btn-contract" title="Создать договор">📄 Договор</a>
-                <a href="{% url 'invoice_registry_edit' %}?deal={{ deal.id }}" class="btn-action" style="background: #E91E63; color: white;" title="Выставить счёт">🧾 Счёт</a>
-                <a href="{% url 'deal_edit' deal.id %}" class="btn-action btn-edit-deal" title="Редактировать сделку">✏️ Редактировать</a>
+                
+                <a href="{% url 'deal_edit' deal.id %}" class="btn-action btn-edit-deal" title="Редактировать сделку" style="background: var(--accent);">✏️ Редактировать</a>
                 <a href="{% url 'deal_close' deal.id %}" class="btn-action btn-delete" style="background: #f44336;">🔒 Закрыть сделку</a>
-                <a href="{% url 'print_choose' deal.id %}" class="btn-action" style="background: linear-gradient(135deg, #FF9800, #F57C00);">🖨️ Печать</a>
+                <a href="{% url 'print_choose' deal.id %}" class="btn-action" style="background: var(--accent);">🖨️ Печать</a>
             {% endif %}
         </div>
         </div>
 
         <!-- Ряд 2: Чек-листы -->
         <div class="header-actions-row">
-            <a href="{% url 'checklist_start' 'sec1' %}" class="btn-action" style="background: #2196F3;">📝 Проверка запроса</a>
-            <a href="{% url 'checklist_start' 'sec2' %}" class="btn-action" style="background: #FF9800;">📝 Подготовка ДТ</a>
-            <a href="{% url 'declaration_check_start' deal.id %}" class="btn-action" style="background: #E91E63;">📝 Самопроверка ДТ</a>
+            <a href="{% url 'checklist_start' 'sec1' %}" class="btn-action" style="background: var(--accent);">📝 Проверка запроса</a>
+            <a href="{% url 'checklist_start' 'sec2' %}" class="btn-action" style="background: var(--accent);">📝 Подготовка ДТ</a>
+            <a href="{% url 'declaration_check_start' deal.id %}" class="btn-action" style="background: var(--accent);">📝 Самопроверка ДТ</a>
         </div>
 
                 <!-- Ряд 3: Декларация -->
         <div class="header-actions-row">
             {% if deal.id %}
                 {% if deal.declarations.count > 1 %}
-                    <a href="{% url 'declaration_list' %}?search={{ deal.index }}" class="btn-action btn-declaration" title="Все декларации по сделке">
+                    <a href="{% url 'declaration_list' %}?search={{ deal.index }}" class="btn-action btn-declaration" style="background: var(--accent);" title="Все декларации по сделке">
                         📋 Декларации ({{ deal.declarations.count }})
                     </a>
                 {% elif deal.declarations.exists %}
-                    <a href="{% url 'declaration_detail' deal.declarations.first.id %}" class="btn-action btn-declaration">
+                    <a href="{% url 'declaration_detail' deal.declarations.first.id %}" class="btn-action btn-declaration" style="background: var(--accent);">
                         📋 Перейти в декларацию
                     </a>
                 {% else %}
-                    <a href="{% url 'declaration_create_for_deal' deal.id %}" class="btn-action btn-declaration">
+                    <a href="{% url 'declaration_create_for_deal' deal.id %}" class="btn-action btn-declaration" style="background: var(--accent);">
                         📋 Создать декларацию
                     </a>
                 {% endif %}
@@ -257,13 +256,13 @@
                 {% if deal.work_type == 'KTS' %}
                     <form method="POST" action="{% url 'deal_kts_check' deal.id %}" style="display: inline;">
                         {% csrf_token %}
-                        <button type="submit" class="btn" style="background: #ff9800; color: #fff;">
+                        <button type="submit" class="btn" style="background: var(--accent); color: #fff;">
                             ⚖️ Проверить КТС
                         </button>
                     </form>
                 {% endif %}
             {% endif %}
-            <a href="{% url 'reference_list' %}" class="btn-action" style="background: #9c27b0;">📚 Справочник</a>
+            <a href="{% url 'reference_list' %}" class="btn-action" style="background: var(--accent);">📚 Справочник</a>
         </div>
     </div>
 </div>
@@ -332,13 +331,45 @@
             </form>
         </div>
 
+        <!-- Переписка по сделке -->
+        <div class="panel">
+            <h3>💬 Переписка с клиентом</h3>
+            
+            <div style="max-height: 400px; overflow-y: auto; padding-right: 5px;">
+                {% for msg in deal.messages.all %}
+                    <div style="background: var(--bg-main); padding: 12px; border-radius: 8px; margin-bottom: 10px; border-left: 3px solid {% if msg.direction == 'in' %}var(--accent){% else %}var(--warning){% endif %};">
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 12px;">
+                            <div>
+                                <b style="color: var(--text-main);">
+                                    {% if msg.direction == 'in' %}
+                                        {{ msg.sender }}
+                                    {% else %}
+                                        {{ msg.author.get_full_name|default:"CRM" }}
+                                    {% endif %}
+                                </b>
+                                <span style="color: var(--text-muted);">({{ msg.channel.name }})</span>
+                            </div>
+                            <span style="color: var(--text-muted);">{{ msg.created_at|date:"d.m.Y H:i" }}</span>
+                        </div>
+                        <div style="font-size: 14px; white-space: pre-wrap; color: var(--text-main);">{{ msg.text }}</div>
+                        
+                            {% if msg.attachments %}
+                                <div class="attachments-container" style="margin-top: 8px;">
+                                    {{ msg.attachments|json_script:msg.id }}
+                                </div>
+                            {% endif %}
+                    </div>
+                {% empty %}
+                    <p style="color: var(--text-muted); text-align: center; padding: 20px;">Нет сообщений по этой сделке.</p>
+                {% endfor %}
+            </div>
+        </div>
+
         <!-- Документы -->
         <div class="panel">
             <h3>Документы, собранные для данной сделки</h3>
 
             <ul class="doc-list">
-                {% for doc in documents %}
-                    <ul class="doc-list">
                 {% for doc in documents %}
                     <li style="display: flex; flex-direction: column; padding: 15px 0; border-bottom: 1px solid var(--border-color); gap: 10px;">
                         <!-- Строка с файлом и кнопками -->
@@ -353,6 +384,7 @@
                             {% if doc.recognized_text %}
                                 <a href="{% url 'download_word' doc.id %}" class="btn" style="padding: 6px 12px; font-size: 12px; background: var(--accent); color: white; text-decoration: none; white-space: nowrap;">📥 Word</a>
                             {% endif %}
+                            <button onclick="deleteDoc({{ doc.id }})" class="btn" style="padding: 6px 12px; font-size: 12px; background: var(--danger); color: white; border: none; cursor: pointer; white-space: nowrap;">Удалить 🗑️</button>
                             
                             <span class="doc-date" style="font-size: 12px; color: var(--text-muted); white-space: nowrap;">{{ doc.uploaded_at|date:"d.m.Y" }}</span>
                         </div>
@@ -369,10 +401,6 @@
                     <p class="empty-state">📁 Нет загруженных документов.</p>
                 {% endfor %}
             </ul>
-                {% empty %}
-                    <p class="empty-state">📁 Нет загруженных документов.</p>
-                {% endfor %}
-            </ul>
 
             <hr class="hr-divider">
 
@@ -381,105 +409,98 @@
                 <input type="hidden" name="add_document" value="1">
                 <div class="form-group">{{ doc_form.doc_type }}</div>
                 <div class="form-group">{{ doc_form.file }}</div>
-                <button type="submit" style="background-color: #2196F3;">⬆ Загрузить</button>
+                <button type="submit" style="background-color: var(--accent);">Загрузить в CRM</button>
             </form>
         </div>
 
-<!-- Чек-лист документов -->
-<div class="panel">
-    <h3>📋 Чек-лист сбора Пакета документов</h3>
-    
-    <!-- ПЕРЕКЛЮЧАТЕЛЬ И КНОПКА ЭКСПОРТА -->
-    <div style="display: flex; gap: 10px; margin-bottom: 20px; align-items: center; flex-wrap: wrap;">
-        <a href="?op=import" class="btn" style="{% if current_op == 'import' %}background: var(--accent); color: white;{% else %}background: var(--bg-hover); color: var(--text-main);{% endif %} border: 1px solid var(--border-color);">
-            📥 Импорт
-        </a>
-        <a href="?op=export" class="btn" style="{% if current_op == 'export' %}background: var(--accent); color: white;{% else %}background: var(--bg-hover); color: var(--text-main);{% endif %} border: 1px solid var(--border-color);">
-            📤 Экспорт
-        </a>
+    <!-- Чек-лист документов -->
+    <div class="panel">
+        <h3>📋 Чек-лист сбора Пакета документов</h3>
         
-        <a href="{% url 'export_checklist_excel' deal.id %}?op={{ current_op }}" class="btn" style="background: #2196F3; color: white; font-size: 12px; padding: 6px 12px; text-decoration: none; margin-left: auto;">
-            📥 Скачать список в Excel
-        </a>
-        <!-- Кнопка загрузки из Excel -->
-        <form method="POST" action="{% url 'import_checklist_excel' deal.id %}" enctype="multipart/form-data" style="display: inline;">
-            {% csrf_token %}
-            <input type="hidden" name="op_type" value="{{ current_op }}">
-            <label for="excel-file" class="btn" style="background: #4CAF50; color: white; font-size: 12px; padding: 6px 12px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;">
-                📤 Загрузить из Excel
-            </label>
-            <input type="file" id="excel-file" name="excel_file" accept=".csv" style="display: none;" onchange="this.form.submit()">
-        </form>
-    </div>
-
-    <!-- ШКАЛА ПРОГРЕССА -->
-    <div style="display: flex; justify-content: space-between; font-size: 13px; color: var(--text-muted); margin-bottom: 10px;">
-        <span id="checklist-count">Собрано: {{ received_checklist }} из {{ total_checklist }} шт.</span>
-        <span id="checklist-percent" style="font-weight: bold; color: {% if progress_percent == 100 %}var(--accent){% else %}var(--warning){% endif %};">
-            {{ progress_percent }}%
-        </span>
-    </div>
-    
-    <div style="width: 100%; height: 8px; background: var(--bg-hover); border-radius: 4px; overflow: hidden; margin-bottom: 25px;">
-        <div id="checklist-bar" style="height: 100%; width: {{ progress_percent }}%; background: {% if progress_percent == 100 %}var(--accent){% else %}var(--warning){% endif %}; transition: width 0.3s ease;"></div>
-    </div>
-
-    <!-- СПИСОК ДОКУМЕНТОВ (ваш цикл) -->
-    <div class="checklist-container">
-        {% for item in checklist %}
-        <div class="checklist-item {% if item.is_received %}received{% endif %}" style="background: var(--bg-main); padding: 12px; border-radius: 6px; margin-bottom: 10px;">
-            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
-                <input type="checkbox" class="checklist-checkbox" data-id="{{ item.id }}" {% if item.is_received %}checked{% endif %} style="width: 18px; height: 18px; cursor: pointer;">
-                <div style="flex-grow: 1; font-weight: bold; {% if item.is_received %}text-decoration: line-through; color: var(--text-muted);{% endif %}">
-                    {{ item.name }} {% if item.is_required %}<span style="color: var(--danger);">*</span>{% endif %}
-                </div>
-            </div>
-            
-            <!-- Поля для номера, даты и статуса -->
-            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-left: 28px; font-size: 12px;">
-                <div>
-                    <label style="color: var(--text-muted); display: block; margin-bottom: 2px;">Номер</label>
-                    <input type="text" class="form-input item-number" data-id="{{ item.id }}" value="{{ item.doc_number|default:'' }}" placeholder="№" style="padding: 4px 8px; font-size: 12px;">
-                </div>
-                <div>
-                    <label style="color: var(--text-muted); display: block; margin-bottom: 2px;">Дата</label>
-                    <input type="date" class="form-input item-date" data-id="{{ item.id }}" value="{{ item.doc_date|date:'Y-m-d' }}" style="padding: 4px 8px; font-size: 12px;">
-                </div>
-                <div style="display: flex; align-items: center; gap: 5px; margin-top: 15px;">
-                    <input type="checkbox" class="item-fts" data-id="{{ item.id }}" {% if item.is_uploaded_to_fts %}checked{% endif %} style="width: 16px; height: 16px; cursor: pointer;">
-                    <label style="color: var(--text-muted); cursor: pointer;">Загрузили на ФТС</label>
-                </div>
-            </div>
+        <!-- Переключатель и экспорт -->
+        <div style="display: flex; gap: 10px; margin-bottom: 20px; align-items: center; flex-wrap: wrap;">
+            <a href="?op=import" class="btn" style="{% if current_op == 'import' %}background: var(--accent); color: white;{% else %}background: var(--bg-hover); color: var(--text-main);{% endif %} border: 1px solid var(--border-color);">📥 Импорт</a>
+            <a href="?op=export" class="btn" style="{% if current_op == 'export' %}background: var(--accent); color: white;{% else %}background: var(--bg-hover); color: var(--text-main);{% endif %} border: 1px solid var(--border-color);">📤 Экспорт</a>
+            <button onclick="document.getElementById('add-checklist-modal').style.display='flex'" class="btn" style="background: var(--accent); color: white;">➕ Добавить новый документ</button>
+            <a href="{% url 'export_checklist_excel' deal.id %}?op={{ current_op }}" class="btn" style="background: var(--accent); color: white; font-size: 12px; padding: 6px 12px; text-decoration: none; margin-left: auto;">📥 Скачать список</a>
         </div>
-        {% empty %}
-        <p class="empty-state">Чек-лист пуст.</p>
-        {% endfor %}
-    </div>
 
-    <!-- ФОРМА ДОБАВЛЕНИЯ ДОКУМЕНТА (теперь внизу) -->
-    <div style="margin-top: 25px; padding-top: 20px; border-top: 1px dashed var(--border-color);">
-        <form method="POST" action="{% url 'add_checklist_item' deal.id %}" style="display: flex; gap: 10px; align-items: flex-end;">
-            {% csrf_token %}
-            <div style="flex-grow: 1;">
-                <label style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 4px;">Добавить документ</label>
-                <input type="text" name="name" class="form-input" placeholder="Название документа..." required style="padding: 8px 12px; font-size: 13px;">
+        <!-- Шкала прогресса -->
+        <div style="display: flex; justify-content: space-between; font-size: 13px; color: var(--text-muted); margin-bottom: 10px;">
+            <span id="checklist-count">Собрано: {{ received_checklist }} из {{ total_checklist }} шт.</span>
+            <span id="checklist-percent" style="font-weight: bold; color: {% if progress_percent == 100 %}var(--accent){% else %}var(--warning){% endif %};">{{ progress_percent }}%</span>
+        </div>
+        <div style="width: 100%; height: 8px; background: var(--bg-hover); border-radius: 4px; overflow: hidden; margin-bottom: 25px;">
+            <div id="checklist-bar" style="height: 100%; width: {{ progress_percent }}%; background: {% if progress_percent == 100 %}var(--accent){% else %}var(--warning){% endif %}; transition: width 0.3s ease;"></div>
+        </div>
+
+        <!-- Список документов -->
+        <div class="checklist-container">
+            {% for item in checklist %}
+            <div class="checklist-item {% if item.is_received %}received{% endif %}" style="background: var(--bg-main); padding: 12px; border-radius: 6px; margin-bottom: 10px;">
+                
+                <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                    <!-- Левая часть: Название и галочка -->
+                    <div style="display: flex; align-items: center; gap: 10px; flex-grow: 1;">
+                        <input type="checkbox" class="checklist-checkbox" data-id="{{ item.id }}" {% if item.is_received %}checked{% endif %} style="width: 18px; height: 18px; cursor: pointer;">
+                        <div style="font-weight: bold; {% if item.is_received %}text-decoration: line-through; color: var(--text-muted);{% endif %}">
+                            {{ item.name }} {% if item.is_required %}<span style="color: var(--danger);">*</span>{% endif %}
+                        </div>
+                    </div>
+                    
+                    <!-- Правая часть: Галочка ФТС -->
+                    <div style="display: flex; align-items: center; gap: 5px;">
+                        <input type="checkbox" class="item-fts" data-id="{{ item.id }}" {% if item.is_uploaded_to_fts %}checked{% endif %} style="width: 16px; height: 16px; cursor: pointer;">
+                        <label style="color: var(--text-muted); cursor: pointer; font-size: 12px;">Дополнительная отметка, что залили документ на ФТС</label>
+                    </div>
+                </div>
+                
+                <!-- Поля для номера, даты и загрузки -->
+                {% if not item.missing_reason %}
+                <div style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; margin-left: 28px; margin-top: 10px; font-size: 12px;">
+                    <div>
+                        <label style="color: var(--text-muted); display: block; margin-bottom: 2px;">Номер документа</label>
+                        <input type="text" class="form-input item-number" data-id="{{ item.id }}" value="{{ item.doc_number|default:'' }}" placeholder="№" style="padding: 4px 8px; font-size: 12px;">
+                    </div>
+                    <div>
+                        <label style="color: var(--text-muted); display: block; margin-bottom: 2px;">Дата</label>
+                        <input type="date" class="form-input item-date" data-id="{{ item.id }}" value="{{ item.doc_date|date:'Y-m-d' }}" style="padding: 4px 8px; font-size: 12px;">
+                    </div>
+                    <!-- ФОРМА ЗАГРУЗКИ ДОКУМЕНТА В ЧЕК-ЛИСТ -->
+                    <div style="display: flex; align-items: flex-end;">
+                        <form method="POST" action="{% url 'upload_doc_to_checklist' item.id %}" enctype="multipart/form-data" style="display: flex; gap: 5px; align-items: center;">
+                            {% csrf_token %}
+                            <input type="hidden" name="doc_number" value="{{ item.doc_number|default:'' }}">
+                            <input type="hidden" name="doc_date" value="{{ item.doc_date|date:'Y-m-d' }}">
+                            <input type="file" name="file" style="display: none;" id="file-{{ item.id }}" onchange="this.form.submit()">
+                            <label for="file-{{ item.id }}" class="btn" style="padding: 4px 8px; font-size: 12px; background: var(--accent); color: white; cursor: pointer; border-radius: 4px;">Загрузить в CRM</label>
+                        </form>
+                    </div>
+                </div>
+                {% else %}
+                <!-- Если документа нет, показываем причину -->
+                <div style="margin-left: 28px; margin-top: 10px; font-size: 12px; color: var(--danger); background: rgba(255, 107, 107, 0.1); padding: 8px; border-radius: 4px;">
+                    🚫 Документа нет. Причина: {{ item.missing_reason }}
+                </div>
+                {% endif %}
+
+                <!-- Кнопка "Документа нет" -->
+                {% if not item.missing_reason %}
+                <div style="margin-left: 28px; margin-top: 8px;">
+                    <button onclick="markMissing({{ item.id }})" class="btn" style="padding: 2px 8px; font-size: 11px; background: var(--bg-hover); color: var(--danger); border: 1px solid var(--danger); border-radius: 4px; cursor: pointer;">❌ Документа нет</button>
+                </div>
+                {% endif %}
             </div>
-            <div style="flex-grow: 0; width: 120px;">
-                <label style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 4px;">Тип</label>
-                <select name="operation_type" class="form-input" style="padding: 8px 12px; font-size: 13px;">
-                    <option value="import" {% if current_op == 'import' %}selected{% endif %}>Импорт</option>
-                    <option value="export" {% if current_op == 'export' %}selected{% endif %}>Экспорт</option>
-                </select>
-            </div>
-            <button type="submit" class="btn" style="height: 38px; background: var(--accent);">+ Добавить</button>
-        </form>
+            {% empty %}
+            <p class="empty-state">Чек-лист пуст.</p>
+            {% endfor %}
+        </div>
     </div>
 </div>
-    </div>
 
     <!-- ПРАВАЯ КОЛОНКА -->
     <div>
-        <!-- Информация -->
+            <!-- Информация -->
             <div class="panel">
                 <h3>Информация</h3>
                 <div class="property">
@@ -507,13 +528,14 @@
                 <div class="property">
                     <div class="prop-label">Доступ к ФТС:</div>
                     <div class="prop-value">
+                        {{ deal.company.fts_password|json_script:"fts-password-data" }}
                         <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 6px;">
                             Вкладка на портале: <b>{{ deal.company.get_fts_login_type_display }}</b>
                         </div>
                         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                            <button onclick="copyLogin()" class="btn-action" style="background: #2196F3; padding: 6px 12px; font-size: 13px; border: none; cursor: pointer;">📋 Копировать логин</button>
-                            <button onclick="copyPassword()" class="btn-action" style="background: #f44336; padding: 6px 12px; font-size: 13px; border: none; cursor: pointer;">🔑 Копировать пароль</button>
-                            <button onclick="openFTS()" class="btn-action" style="background: #673AB7; padding: 6px 12px; font-size: 13px; border: none; cursor: pointer;">🌐 Открыть ФТС</button>
+                            <button onclick="copyLogin()" class="btn-action" style="background: var(--accent); padding: 6px 12px; font-size: 13px; border: none; cursor: pointer;">📋 Копировать логин</button>
+                            <button onclick="copyPassword()" class="btn-action" style="background: var(--accent); padding: 6px 12px; font-size: 13px; border: none; cursor: pointer;">🔑 Копировать пароль</button>
+                            <button onclick="openFTS()" class="btn-action" style="background: var(--accent); padding: 6px 12px; font-size: 13px; border: none; cursor: pointer;">🌐 Открыть ФТС</button>
                         </div>
                     </div>
                 </div>
@@ -522,46 +544,58 @@
                 function copyLogin() {
                     const login = "{{ deal.company.fts_login }}";
                     navigator.clipboard.writeText(login).then(() => {
-                        alert('Логин скопирован!');
+                        showToast('Логин скопирован!', 'success');
                     });
                 }
 
                 function copyPassword() {
-                    const password = "{{ deal.company.fts_password }}";
+                    // Берем пароль из безопасного JSON-скрипта
+                    const password = JSON.parse(document.getElementById('fts-password-data').textContent);
+                    
                     navigator.clipboard.writeText(password).then(() => {
-                        alert('Пароль скопирован!');
+                        showToast('Пароль скопирован!', 'success');
+                    }).catch(err => {
+                        showToast('Не получилось скопировать!', 'success');
                     });
                 }
 
                 function openFTS() {
                     window.open('https://edata.customs.ru/FtsPersonalCabinetWeb/', '_blank');
                     // Небольшая подсказка
-                    alert('На портале выберите вкладку "{{ deal.company.get_fts_login_type_display }}" и вставьте данные.');
+                    showToast('На портале выберите вкладку "{{ deal.company.get_fts_login_type_display }}" и вставьте данные.', 'success');
                 }
                 </script>
                 {% endif %}
 
                 <!-- Договор с брокером -->
                 <div class="property">
-                    <div class="prop-label">Договор:</div>
+                    <div class="property">
+                <div class="prop-label">Договор:</div>
                     <div class="prop-value">
                         {% if client_contract %}
-                            <a href="{% url 'contract_generate' deal.id %}" class="contract-badge" style="background: var(--bg-hover); color: var(--accent); padding: 4px 8px; border-radius: 4px; text-decoration: none;">
-                                № {{ client_contract.contract_number }}
-                                {% if client_contract.contract_date %}от {{ client_contract.contract_date|date:"d.m.Y" }}{% endif %}
-                            </a>
+                            <!-- Если есть файл договора, даем ссылку на него -->
                             {% if client_contract.file %}
-                                <a href="{{ client_contract.file.url }}" target="_blank" style="margin-left: 10px; font-size: 12px; color: #2196F3;">📎 Скачать</a>
+                                <a href="{{ client_contract.file.url }}" target="_blank" class="contract-badge" style="text-decoration: none; color: var(--accent); border-color: var(--accent);">
+                                    № {{ client_contract.contract_number }}
+                                    {% if client_contract.contract_date %}от {{ client_contract.contract_date|date:"d.m.Y" }}{% endif %}
+                                </a>
+                            {% else %}
+                                <!-- Если файла нет, но договор есть (например, старый), показываем просто текст -->
+                                <span class="contract-badge">
+                                    № {{ client_contract.contract_number }}
+                                    {% if client_contract.contract_date %}от {{ client_contract.contract_date|date:"d.m.Y" }}{% endif %}
+                                </span>
                             {% endif %}
                         {% else %}
-                            <a href="{% url 'contract_generate' deal.id %}" style="color: var(--accent); font-size: 13px;">➕ Создать договор</a>
+                            <a href="{% url 'contract_generate' deal.id %}" class="btn" style="background: var(--bg-hover); color: var(--accent); border: 1px solid var(--accent); font-size: 12px; padding: 4px 10px; text-decoration: none; border-radius: 4px;">➕ Создать договор</a>
                         {% endif %}
                     </div>
                 </div>
-                <div class="property">
-                    <div class="prop-label">Тип работы:</div>
-                    <div class="prop-value">{{ deal.get_work_type_display|default:"—" }}</div>
-                </div>
+            </div>
+            <div class="property">
+                <div class="prop-label">Тип работы:</div>
+                <div class="prop-value">{{ deal.get_work_type_display|default:"—" }}</div>
+            </div>
                 <div class="property">
                     <div class="prop-label">Этап:</div>
                     <div class="prop-value">
@@ -599,17 +633,18 @@
 
             <!-- Счета по сделке (ОТДЕЛЬНАЯ КАРТОЧКА) -->
             <div class="panel">
-                <h3 style="margin-top: 0; font-size: 16px;">🧾 Счета по сделке</h3>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">
+                    <h3 style="margin: 0; font-size: 16px; color: var(--text-muted); text-transform: uppercase; border: none; padding: 0;">🧾 Счета по сделке</h3>
+                    <a href="{% url 'invoice_registry_edit' %}?deal={{ deal.id }}" class="btn" style="background: var(--bg-hover); color: var(--accent); border: 1px solid var(--accent); font-size: 12px; padding: 4px 10px; text-decoration: none; border-radius: 4px;">➕ Выставить счёт</a>
+                </div>
+                
                 {% if deal.invoices.exists %}
                     {% for inv in deal.invoices.all %}
                     <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed var(--border-color); padding: 8px 0; font-size: 13px;">
                         <div>
                             <div style="font-weight: bold;">№{{ inv.invoice_number }} от {{ inv.invoice_date|date:"d.m.Y" }}</div>
                             <div style="color: var(--text-muted);">{{ inv.broker.name }}</div>
-                            <!-- ДОБАВИЛИ КНОПКУ ПЕЧАТИ СЮДА -->
-                            <a href="{% url 'print_invoice' inv.id %}" target="_blank" style="font-size: 12px; color: #2196F3; text-decoration: none; display: inline-block; margin-top: 5px;">
-                                🖨️ Печать
-                            </a>
+                            <a href="{% url 'print_invoice' inv.id %}" target="_blank" style="font-size: 12px; color: var(--accent); text-decoration: none; display: inline-block; margin-top: 5px;">🖨️ Печать</a>
                         </div>
                         <div style="text-align: right;">
                             <div style="font-weight: bold;">{{ inv.amount }} ₽</div>
@@ -673,13 +708,13 @@
                 </div>
                 <div class="property">
                     <div class="prop-label">Код завершения:</div>
-                    <div class="prop-value">
+                    <div class="prop-value" id="result-code-container" data-id="{{ deal.id }}" onclick="editResultCode(this)" style="cursor: pointer;" title="Нажмите, чтобы изменить">
                         {% if deal.result_code %}
                             <span class="badge" style="background: {% if deal.result_code == '10' %}var(--accent){% elif deal.result_code == '12' %}var(--warning){% else %}var(--danger){% endif %}; color: white; padding: 2px 8px; border-radius: 4px;">
                                 {{ deal.get_result_code_display }}
                             </span>
                         {% else %}
-                            —
+                            <span class="btn" style="background: var(--bg-hover); color: var(--accent); border: 1px solid var(--accent); font-size: 12px; padding: 4px 10px; text-decoration: none; border-radius: 4px;">нажмите, чтобы выбрать</span>
                         {% endif %}
                     </div>
                 </div>
@@ -713,7 +748,7 @@
             </div> <!-- ЗАКРЫЛИ БЛОК ОПЛАТЫ -->
 
 
-            <!-- Калькулятор -->
+                <!-- Калькулятор -->
                 <div class="panel">
                     <h3>Калькулятор платежей</h3>
 
@@ -787,53 +822,37 @@
                         <div class="form-group">{{ contact_form.position }}</div>
                         <div class="form-group">{{ contact_form.phone }}</div>
                         <div class="form-group">{{ contact_form.email }}</div>
-                        <button type="submit" style="background-color: #2196F3; width: 100%;">+ Добавить контакт</button>
+                            <button type="submit" name="add_contact" value="1" style="background-color: var(--accent); width: 100%;">+ Добавить контакт</button>
                     </form>
                 </div>
             </div>
-            </div>
-            {% endblock %}
-        </div> <!-- ЗАКРЫЛИ ПРАВУЮ КОЛОНКУ -->
-    </div> <!-- ЗАКРЫЛИ DEAL-GRID -->
+        </div> <!-- ЗАКРЫЛИ DEAL-GRID -->
+    {% endblock %}
 
 {% block extra_js %}
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('.task-checkbox').forEach(checkbox => {
-        checkbox.addEventListener('change', function() {
-            const taskId = this.getAttribute('data-id');
-            const taskItem = this.closest('.task-item');
-            const isChecked = this.checked;
-            let resultText = '';
-
-            // Если задачу выполняют, спрашиваем результат
-            if (isChecked) {
-                resultText = prompt("Введите результат задачи (комментарий):");
-                if (resultText === null) {
-                    this.checked = false; // Отмена, возвращаем галочку
-                    return;
-                }
-            }
-
-            fetch('/api/toggle_task/', {  // Убедитесь, что у вас правильный URL
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
-                body: JSON.stringify({ task_id: taskId, result: resultText })
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.status === 'success') {
-                    if (data.is_completed) taskItem.classList.add('completed');
-                    else taskItem.classList.remove('completed');
-                    // Перезагружаем страницу, чтобы обновить текст результата (если добавили)
-                    location.reload(); 
-                } else {
-                    this.checked = !this.checked;
-                    alert(data.message || 'Не удалось обновить задачу');
-                }
-            })
-            .catch(() => { this.checked = !this.checked; alert('Ошибка соединения'); });
-        });
+    document.querySelectorAll('.attachments-container').forEach(container => {
+        const scriptTag = container.querySelector('script[type="application/json"]');
+        if (!scriptTag) return;
+        
+        try {
+            const attachments = JSON.parse(scriptTag.textContent);
+            if (!Array.isArray(attachments)) return;
+            
+            attachments.forEach(att => {
+                const link = document.createElement('a');
+                link.href = att.url;
+                link.target = '_blank';
+                link.innerText = '📎 ' + att.name;
+                link.style.display = 'block';
+                link.style.color = 'var(--accent)';
+                link.style.fontSize = '12px';
+                container.appendChild(link);
+            });
+        } catch(e) {
+            console.error('Ошибка парсинга вложений:', e);
+        }
     });
 });
 
@@ -850,10 +869,62 @@ function togglePayment(dealId) {
             if (data.is_paid) { el.className = 'payment-badge payment-paid'; el.innerHTML = '✅ Оплачено'; }
             else { el.className = 'payment-badge payment-unpaid'; el.innerHTML = '❌ Не оплачено'; }
         } else {
-            alert('Ошибка: ' + data.message);
+            showToast('Ошибка: ' + data.message, 'error');
         }
     })
-    .catch(() => alert('Ошибка соединения с сервером'));
+    .catch(() => showToast('Ошибка соединения с сервером', 'error'));
+}
+
+let currentMissingItemId = null;
+
+function markMissing(itemId) {
+    currentMissingItemId = itemId;
+    document.getElementById('missing-modal').style.display = 'flex';
+    document.getElementById('missing-reason-input').focus();
+}
+
+function closeMissingModal() {
+    document.getElementById('missing-modal').style.display = 'none';
+    document.getElementById('missing-reason-input').value = '';
+    currentMissingItemId = null;
+}
+
+function confirmMissing() {
+    const reason = document.getElementById('missing-reason-input').value.trim();
+    if (!reason) {
+        showToast('Пожалуйста, укажите причину.', 'error');
+        return;
+    }
+    
+    // Вместо создания формы, шлем AJAX-запрос
+    fetch(`/checklist-item/${currentMissingItemId}/missing/`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-CSRFToken': '{{ csrf_token }}'
+        },
+        body: `reason=${encodeURIComponent(reason)}`
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.status === 'success') {
+            // Обновляем шкалу
+            document.getElementById('checklist-count').innerText = `Собрано: ${data.received} из ${data.total} шт.`;
+            document.getElementById('checklist-percent').innerText = `${data.percent}%`;
+            document.getElementById('checklist-bar').style.width = `${data.percent}%`;
+            
+            if (data.percent === 100) {
+                document.getElementById('checklist-percent').style.color = 'var(--accent)';
+                document.getElementById('checklist-bar').style.background = 'var(--accent)';
+            }
+            
+            // Перезагружаем страницу, чтобы обновить визуальное состояние чек-листа (скрыть кнопки и т.д.)
+            location.reload();
+        } else {
+            showToast('Ошибка', 'error');
+        }
+    })
+    .catch(() => showToast('Ошибка соединения', 'error'));
 }
 </script>
 <script>
@@ -920,22 +991,22 @@ document.addEventListener('DOMContentLoaded', () => {
                         .then(res => res.json())
                         .then(stageData => {
                             if (stageData.status === 'success') {
-                                alert(stageData.message);
+                                showToast(stageData.message, 'success');
                                 location.reload();
                             } else if (stageData.status === 'error') {
-                                alert('Ошибка: ' + stageData.message);
+                                showToast('Ошибка: ' + stageData.message, 'error');
                             }
                         });
                     }
 
                 } else {
                     this.checked = !this.checked;
-                    alert(data.message || 'Ошибка');
+                    showToast(data.message || 'Ошибка', 'error');
                 }
             })
             .catch(() => {
                 this.checked = !this.checked;
-                alert('Ошибка соединения');
+                showToast('Ошибка соединения', 'error');
             });
         });
     });
@@ -971,7 +1042,7 @@ document.addEventListener('DOMContentLoaded', function() {
             .then(res => res.json())
             .then(data => {
                 if (data.status !== 'success') {
-                    alert('Ошибка сохранения.');
+                    showToast('Ошибка сохранения.', 'error');
                 }
             });
         });
@@ -994,18 +1065,122 @@ function recognizeDoc(docId) {
     .then(res => res.json())
     .then(data => {
         if (data.status === 'success') {
-            alert('Текст распознан! (сохранен в карточке документа)');
+            showToast('Текст распознан! (сохранен в карточке документа)', 'success');
             // Можно вывести текст в модальное окно или просто обновить страницу
             location.reload();
         } else {
-            alert('Ошибка: ' + data.message);
+            showToast('Ошибка: ' + data.message, 'error');
         }
     })
-    .catch(err => alert('Ошибка соединения'))
+    .catch(err => showToast('Ошибка соединения', 'error'))
     .finally(() => {
         btn.innerText = originalText;
         btn.disabled = false;
     });
 }
 </script>
+<script>
+function editResultCode(element) {
+    const dealId = element.getAttribute('data-id');
+    
+    // Если уже открыт select, не открываем второй
+    if (element.querySelector('select')) return;
+    
+    const currentVal = "{{ deal.result_code|default:'' }}";
+    
+    const select = document.createElement('select');
+    select.className = 'form-input';
+    select.style.width = 'auto';
+    select.innerHTML = `
+        <option value="">— Не выбран —</option>
+        <option value="10" ${currentVal === '10' ? 'selected' : ''}>10 - Выпуск разрешен</option>
+        <option value="12" ${currentVal === '12' ? 'selected' : ''}>12 - Выпуск с обеспечением</option>
+        <option value="90" ${currentVal === '90' ? 'selected' : ''}>90 - Отказ в выпуске</option>
+    `;
+    
+    element.innerHTML = '';
+    element.appendChild(select);
+    select.focus();
+    
+    select.onchange = function() {
+        const newCode = this.value;
+        fetch(`/api/deal/${dealId}/update-result-code/`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': '{{ csrf_token }}'
+            },
+            body: JSON.stringify({ result_code: newCode })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === 'success') {
+                location.reload();
+            } else {
+                showToast('Ошибка: ' + data.message, 'error');
+            }
+        });
+    };
+    
+    select.onblur = function() {
+        // Если не выбрали ничего и ушли - возвращаем как было
+        setTimeout(() => { if (element.contains(select)) location.reload(); }, 200);
+    };
+}
+</script>
+<script>
+function deleteDoc(docId) {
+    customConfirm(
+        'Удаление документа', 
+        'Вы уверены, что хотите удалить этот документ? Это действие нельзя отменить.', 
+        'Удалить',
+        function() {
+            fetch(`/document/${docId}/delete/`, {
+                method: 'POST',
+                headers: { 'X-CSRFToken': '{{ csrf_token }}' }
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    location.reload();
+                } else {
+                    showToast('Ошибка: ' + data.message, 'error');
+                }
+            });
+        }
+    );
+}
+</script>
+<!-- Модалка для добавления документа в чек-лист -->
+<div id="add-checklist-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 9999; justify-content: center; align-items: center;">
+    <div style="background: var(--bg-panel); padding: 25px; border-radius: 12px; width: 400px; border: 1px solid var(--border-color); box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
+        <h3 style="margin-top: 0; color: var(--text-main);">Добавить документ в чек-лист</h3>
+        
+        <form method="POST" action="{% url 'add_checklist_item' deal.id %}">
+            {% csrf_token %}
+            <input type="hidden" name="operation_type" value="{{ current_op }}">
+            <div class="form-group" style="margin-bottom: 15px;">
+                <input type="text" name="name" class="form-input" placeholder="Название документа (например, Сертификат)" required>
+            </div>
+            <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                <button type="button" onclick="document.getElementById('add-checklist-modal').style.display='none'" class="btn" style="background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color);">Отмена</button>
+                <button type="submit" class="btn" style="background: var(--accent); color: white;">Добавить</button>
+            </div>
+        </form>
+    </div>
+</div>
+<!-- Модальное окно для причины отсутствия документа -->
+<div id="missing-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 9999; justify-content: center; align-items: center;">
+    <div style="background: var(--bg-panel); padding: 25px; border-radius: 12px; width: 400px; border: 1px solid var(--border-color); box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
+        <h3 style="margin-top: 0; color: var(--text-main);">❌ Документа нет</h3>
+        <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 15px;">Укажите причину, почему документ отсутствует:</p>
+        
+        <textarea id="missing-reason-input" class="form-input" rows="3" placeholder="Например: Документ не нужен в сделке..." style="width: 100%; margin-bottom: 20px;"></textarea>
+        
+        <div style="display: flex; gap: 10px; justify-content: flex-end;">
+            <button onclick="closeMissingModal()" class="btn" style="background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color);">Отмена</button>
+            <button onclick="confirmMissing()" class="btn" style="background: var(--danger); color: white;">Подтвердить</button>
+        </div>
+    </div>
+</div>
 {% endblock %}

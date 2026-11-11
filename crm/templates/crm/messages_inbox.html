@@ -423,7 +423,7 @@
                 alert('Ошибка: ' + data.message);
             }
         })
-        .catch(err => alert('Ошибка соединения'))
+        .catch(err => alert('Ошибка соединения', 'success'))
         .finally(() => {
             btn.disabled = false;
             btn.innerText = 'Отправить';
@@ -440,10 +440,10 @@
         .then(res => res.json())
         .then(data => {
             if (data.status === 'success') {
-                alert(`Загружено писем: ${data.loaded}`);
+                showToast(`Загружено писем: ${data.loaded}`, 'success');
                 location.reload();
             } else {
-                alert('Ошибка: ' + data.message);
+                showToast('Ошибка: ' + data.message, 'error');
             }
         });
     }
