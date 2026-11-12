@@ -415,16 +415,21 @@
             Сделки
         </a>
 
+        {% if is_declarations_enabled %}
         <a href="{% url 'declaration_list' %}" class="{% if request.resolver_match.url_name == 'declaration_list' or request.resolver_match.url_name == 'declaration_detail' %}active{% endif %}">
             <svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M64 32C28.7 32 0 60.7 0 96V416c0 35.3 28.7 64 64 64H448c35.3 0 64-28.7 64-64V96c0-35.3-28.7-64-64-64H64zM96 128h320c17.7 0 32 14.3 32 32s-14.3 32-32 32H96c-17.7 0-32-14.3-32-32s14.3-32 32-32zM96 256h320c17.7 0 32 14.3 32 32s-14.3 32-32 32H96c-17.7 0-32-14.3-32-32s14.3-32 32-32zM96 384h320c17.7 0 32 14.3 32 32s-14.3 32-32 32H96c-17.7 0-32-14.3-32-32s14.3-32 32-32z"/></svg>
             Декларации
         </a>
+        {% endif %}
 
+        {% if is_messaging_enabled %}
         <a href="{% url 'messages_inbox' %}" class="{% if request.resolver_match.url_name == 'messages_inbox' %}active{% endif %}">
             <svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M64 0C28.7 0 0 28.7 0 64V352c0 35.3 28.7 64 64 64h96v80c0 6.1 3.4 11.6 8.8 14.3s11.9 2.1 16.8-1.5L309.3 416H448c35.3 0 64-28.7 64-64V64c0-35.3-28.7-64-64-64H64z"/></svg>
             Сообщения внешние
         </a>
+        {% endif %}
 
+        {% if is_chats_enabled %}
         <a href="{% url 'internal_chats' %}" class="{% if request.resolver_match.url_name == 'internal_chats' %}active{% endif %}">
             <svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M256 32C114.6 32 0 125.1 0 240c0 49.6 21.4 95 57 130.7C44.5 421.1 2.7 466 2.2 466.5c-2.2 2.3-2.8 5.7-1.5 8.7S4.8 480 8 480c66.3 0 116-31.8 140.6-51.4 32.7 12.3 69 19.4 107.4 19.4 141.4 0 256-93.1 256-208S397.4 32 256 32z"/></svg>
             Внутренний чат
@@ -434,6 +439,7 @@
                 <span id="unread-badge" style="display: none; background: var(--danger); color: white; border-radius: 10px; padding: 2px 6px; font-size: 11px; margin-left: auto; font-weight: bold;"></span>
             {% endif %}
         </a>
+        {% endif %}
 
         <a href="{% url 'my_tasks' %}" class="{% if request.resolver_match.url_name == 'my_tasks' %}active{% endif %}">
             <svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M256 0c-17.7 0-32 14.3-32 32v32c0 17.7 14.3 32 32 32s32-14.3 32-32V32c0-17.7-14.3-32-32-32zM128 256c0-70.7 57.3-128 128-128s128 57.3 128 128s-57.3 128-128 128s-128-57.3-128-128zM32 256c0-17.7 14.3-32 32-32h32c17.7 0 32 14.3 32 32s-14.3 32-32 32H64c-17.7 0-32-14.3-32-32zm416 0c0 17.7-14.3 32-32 32H384c-17.7 0-32-14.3-32-32s14.3-32 32-32h32c17.7 0 32 14.3 32 32zM256 384c17.7 0 32 14.3 32 32v32c0 17.7-14.3 32-32 32s-32-14.3-32-32V416c0-17.7 14.3-32 32-32z"/></svg>
@@ -448,16 +454,19 @@
             Моя зарплата
         </a>
 
+        {% if is_references_enabled %}
         <a href="{% url 'reference_list' %}" class="{% if request.resolver_match.url_name == 'reference_list' or request.resolver_match.url_name == 'reference_detail' %}active{% endif %}">
             <svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M64 480H448c35.3 0 64-28.7 64-64V160c0-35.3-28.7-64-64-64H288c-10.1 0-19.6-4.7-25.6-12.8L243.2 57.6C231.1 41.5 212.1 32 192 32H64C28.7 32 0 60.7 0 96V416c0 35.3 28.7 64 64 64z"/></svg>
             Справочник
         </a>
+        {% endif %}
 
         <a href="{% url 'company_map' %}" class="{% if request.resolver_match.url_name == 'company_map' %}active{% endif %}">
             <svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M256 0c-17.7 0-32 14.3-32 32v32c0 17.7 14.3 32 32 32s32-14.3 32-32V32c0-17.7-14.3-32-32-32zM128 256c0-70.7 57.3-128 128-128s128 57.3 128 128s-57.3 128-128 128s-128-57.3-128-128zM32 256c0-17.7 14.3-32 32-32h32c17.7 0 32 14.3 32 32s-14.3 32-32 32H64c-17.7 0-32-14.3-32-32zm416 0c0 17.7-14.3 32-32 32H384c-17.7 0-32-14.3-32-32s14.3-32 32-32h32c17.7 0 32 14.3 32 32zM256 384c17.7 0 32 14.3 32 32v32c0 17.7-14.3 32-32 32s-32-14.3-32-32V416c0-17.7 14.3-32 32-32z"/></svg>
             Карта компании
         </a>
 
+        {% if is_quizzes_enabled %}
         <a href="{% url 'quiz_start' %}" class="{% if request.resolver_match.url_name == 'quiz_start' or request.resolver_match.url_name == 'quiz_view' %}active{% endif %}">
             <svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M256 0c-17.7 0-32 14.3-32 32v32c0 17.7 14.3 32 32 32s32-14.3 32-32V32c0-17.7-14.3-32-32-32zM128 256c0-70.7 57.3-128 128-128s128 57.3 128 128s-57.3 128-128 128s-128-57.3-128-128zM32 256c0-17.7 14.3-32 32-32h32c17.7 0 32 14.3 32 32s-14.3 32-32 32H64c-17.7 0-32-14.3-32-32zm416 0c0 17.7-14.3 32-32 32H384c-17.7 0-32-14.3-32-32s14.3-32 32-32h32c17.7 0 32 14.3 32 32zM256 384c17.7 0 32 14.3 32 32v32c0 17.7-14.3 32-32 32s-32-14.3-32-32V416c0-17.7 14.3-32 32-32z"/></svg>
             Тестирование
@@ -467,6 +476,7 @@
             <svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M64 32C28.7 32 0 60.7 0 96V416c0 35.3 28.7 64 64 64H448c35.3 0 64-28.7 64-64V96c0-35.3-28.7-64-64-64H64zm112 96H336c26.5 0 48 21.5 48 48V272c0 26.5-21.5 48-48 48H176c-26.5 0-48-21.5-48-48V176c0-26.5 21.5-48 48-48zM320 400H192c-8.8 0-16-7.2-16-16s7.2-16 16-16H320c8.8 0 16 7.2 16 16s-7.2 16-16 16z"/></svg>
             Мои тесты
         </a>
+        {% endif %}
 
         <div class="menu-divider"></div>
 
@@ -492,10 +502,12 @@
             Правила комиссий
         </a>
         
+        {% if is_hr_enabled %}
         <a href="{% url 'hr_management' %}" class="{% if request.resolver_match.url_name == 'hr_management' %}active{% endif %}">
             <svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><path d="M144 0a80 80 0 1 1 0 160A80 80 0 1 1 144 0zM512 0a80 80 0 1 1 0 160A80 80 0 1 1 512 0zM0 298.7C0 239.8 47.8 192 106.7 192h42.7c15.9 0 31 3.5 44.6 9.7c-1.3 7.2-1.9 14.7-1.9 22.3c0 38.2 16.8 72.5 43.3 96c-.2 0-.4 0-.7 0H21.3C9.6 320 0 310.4 0 298.7zM405.3 320c-.2 0-.4 0-.7 0c26.6-23.5 43.3-57.8 43.3-96c0-7.6-.7-15-1.9-22.3c13.6-6.3 28.7-9.7 44.6-9.7h42.7C592.2 192 640 239.8 640 298.7c0 11.8-9.6 21.3-21.3 21.3H405.3zM224 224a96 96 0 1 1 192 0 96 96 0 1 1 -192 0zM128 485.3C128 411.7 187.7 352 261.3 352H378.7C452.3 352 512 411.7 512 485.3c0 14.7-11.9 26.7-26.7 26.7H154.7c-14.7 0-26.7-11.9-26.7-26.7z"/></svg>
             Кадры
         </a>
+        {% endif %}
 
         <a href="{% url 'all_quiz_results' %}" class="{% if request.resolver_match.url_name == 'all_quiz_results' %}active{% endif %}">
             <svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M64 32C28.7 32 0 60.7 0 96V416c0 35.3 28.7 64 64 64H448c35.3 0 64-28.7 64-64V96c0-35.3-28.7-64-64-64H64zm112 96H336c26.5 0 48 21.5 48 48V272c0 26.5-21.5 48-48 48H176c-26.5 0-48-21.5-48-48V176c0-26.5 21.5-48 48-48zM320 400H192c-8.8 0-16-7.2-16-16s7.2-16 16-16H320c8.8 0 16 7.2 16 16s-7.2 16-16 16z"/></svg>
@@ -506,7 +518,12 @@
             <svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M64 32C28.7 32 0 60.7 0 96V416c0 35.3 28.7 64 64 64H448c35.3 0 64-28.7 64-64V96c0-35.3-28.7-64-64-64H64zm112 96H336c26.5 0 48 21.5 48 48V272c0 26.5-21.5 48-48 48H176c-26.5 0-48-21.5-48-48V176c0-26.5 21.5-48 48-48zM320 400H192c-8.8 0-16-7.2-16-16s7.2-16 16-16H320c8.8 0 16 7.2 16 16s-7.2 16-16 16z"/></svg>
             Журнал самопроверок
         </a>
-        
+
+        <a href="{% url 'analytics_deals' %}" class="{% if request.resolver_match.url_name == 'analytics_deals' %}active{% endif %}">
+            <svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M64 64c0-17.7-14.3-32-32-32S0 46.3 0 64V400c0 44.2 35.8 80 80 80H480c17.7 0 32-14.3 32-32s-14.3-32-32-32H80c-8.8 0-16-7.2-16-16V64zm406.6 86.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L320 210.7l-57.4-57.4c-12.5-12.5-32.8-12.5-45.3 0l-112 112c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L240 221.3l57.4 57.4c12.5 12.5 32.8 12.5 45.3 0l128-128z"/></svg>
+            Аналитика по сделкам
+        </a>
+                
         <div class="menu-divider"></div>
         
         <a href="/admin/" target="_blank">

@@ -459,10 +459,15 @@
                     <td>{{ deal.title }}</td>
                     <td>{{ deal.company.name }}</td>
                     <td style="font-weight: bold;">{{ deal.amount|floatformat:2 }} ₽</td>
-                    <td>
+                                        <td>
                         <span class="status-badge {% if deal.is_paid %}status-paid{% else %}status-unpaid{% endif %}">
                             {% if deal.is_paid %}✅{% else %}❌{% endif %}
                         </span>
+                        {% if deal.is_paid and deal.payment_type %}
+                            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">
+                                {{ deal.get_payment_type_display }}
+                            </div>
+                        {% endif %}
                     </td>
                     <td>{{ deal.responsible.get_full_name|default:deal.responsible.username }}</td>
                     <td>{{ deal.created_at|date:"d.m.Y" }}</td>

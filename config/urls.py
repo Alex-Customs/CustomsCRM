@@ -16,6 +16,7 @@ urlpatterns = [
     path('', views.dashboard, name='dashboard'),
     path('deals/', views.deals_view, name='deals'),
     path('api/deal/update-stage/', views.update_deal_stage, name='update_deal_stage'),
+    path('analytics/deals/', views.analytics_deals, name='analytics_deals'),
 
     # Сделки
     path('deal/create/', views.deal_create, name='deal_create'),
@@ -141,8 +142,10 @@ urlpatterns = [
 
     # Тестирование
     path('quiz/', views.quiz_start, name='quiz_start'),
+    path('quiz/begin/<int:category_id>/', views.quiz_begin, name='quiz_begin'),
     path('quiz/view/', views.quiz_view, name='quiz_view'),
     path('quiz/finish/', views.quiz_finish, name='quiz_finish'),
+
 
     # Результаты
     path('my-quiz-results/', views.my_quiz_results, name='my_quiz_results'),

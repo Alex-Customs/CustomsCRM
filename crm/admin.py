@@ -6,7 +6,8 @@ from .models import (
     Company, Broker, ContactPerson, Deal, Task, Document,
     CalculationHistory, DealHistory, PipelineStage,
     DocumentChecklistItem, StageTaskTemplate,
-    BrokerContract, BrokerInvoice, ClosingDocument
+    BrokerContract, BrokerInvoice, ClosingDocument,
+    Service, CompanyService
 )
 from .services import get_company_by_inn
 from core.models import UserProfile, GlobalSettings, Child
@@ -16,12 +17,18 @@ from hr.models import Salary, CommissionRule
 # ============================================================
 #  КОМПАНИИ
 # ============================================================
+class CompanyServiceInline(admin.TabularInline):
+    model = CompanyService
+    extra = 1
+    autocomplete_fields = ('service',)
+
 @admin.register(Company)
 class CompanyAdmin(admin.ModelAdmin):
     list_display = ('name', 'inn', 'kpp', 'ogrn', 'phone', 'email')
     search_fields = ('name', 'inn', 'ogrn')
     list_filter = ('kpp',)
     change_form_template = "admin/company_change_form.html"
+    inlines = [CompanyServiceInline]
 
     def response_change(self, request, obj):
         if "_fetch_inn" in request.POST:
@@ -184,3 +191,21 @@ class StageTaskTemplateAdmin(admin.ModelAdmin):
             'classes': ('collapse',),
         }),
     )
+
+# ============================================================
+#  ПРАЙС-ЛИСТ ДЛЯ НАШИХ УСЛУГ 
+# ============================================================
+
+@admin.register(Service)
+class ServiceAdmin(admin.ModelAdmin):
+    list_display = ('name', 'work_type', 'default_price', 'unit', 'is_active', 'order')
+    list_filter = ('is_active', 'work_type', 'unit')
+    search_fields = ('name', 'code', 'description')
+    list_editable = ('is_active', 'order')
+
+@admin.register(CompanyService)
+class CompanyServiceAdmin(admin.ModelAdmin):
+    list_display = ('company', 'service', 'price')
+    list_filter = ('company', 'service')
+    search_fields = ('company__name', 'service__name')
+    autocomplete_fields = ('company', 'service')

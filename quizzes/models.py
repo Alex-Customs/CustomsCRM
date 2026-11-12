@@ -1,6 +1,33 @@
 from django.db import models
 from django.contrib.auth.models import User
 
+class QuizCategory(models.Model):
+    """Тематика теста (например: Декларирование, Сертификация, КТС)."""
+    name = models.CharField("Название тематики", max_length=255)
+    code = models.CharField("Код (внутренний)", max_length=50, blank=True, null=True)
+    description = models.TextField("Описание", blank=True, null=True)
+    icon = models.CharField(
+        "Иконка (эмодзи)", 
+        max_length=10, 
+        default='📚',
+        help_text="Например: 📋, 📄, 🧮, ⚖️"
+    )
+    color = models.CharField(
+        "Цвет (HEX)", 
+        max_length=7, 
+        default='#4CAF50'
+    )
+    is_active = models.BooleanField("Активна", default=True)
+    order = models.PositiveIntegerField("Порядок", default=0)
+
+    class Meta:
+        ordering = ['order', 'name']
+        verbose_name = "Тематика теста"
+        verbose_name_plural = "Тематики тестов"
+
+    def __str__(self):
+        return f"{self.icon} {self.name}"
+
 
 class QuestionBlock(models.Model):
     SECTION_CHOICES = [
@@ -47,6 +74,16 @@ class QuizQuestion(models.Model):
     image = models.ImageField("Картинка", upload_to='quiz/', blank=True, null=True)
     explanation = models.TextField("Пояснение", blank=True, null=True)
 
+    # НОВОЕ: привязка к тематике
+    category = models.ForeignKey(
+        QuizCategory,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='questions',
+        verbose_name="Тематика"
+    )
+
     class Meta:
         verbose_name = "Вопрос теста"
         verbose_name_plural = "Вопросы теста"
@@ -70,6 +107,14 @@ class QuizOption(models.Model):
 
 class QuizResult(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='quiz_results', verbose_name="Сотрудник")
+    category = models.ForeignKey(  # <-- НОВОЕ
+        QuizCategory, 
+        on_delete=models.SET_NULL, 
+        null=True, 
+        blank=True, 
+        related_name='results',
+        verbose_name="Тематика"
+    )
     score = models.PositiveIntegerField("Правильных", default=0)
     total_questions = models.PositiveIntegerField("Всего вопросов", default=0)
     details = models.JSONField("Детали", default=dict)

@@ -1,0 +1,222 @@
+{% extends 'crm/base.html' %}
+{% load static %}
+
+{% block title %}Аналитика по сделкам — Таможенная CRM{% endblock %}
+
+{% block extra_css %}
+<style>
+    .analytics-filters {
+        background: var(--bg-panel);
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        padding: 20px;
+        margin-bottom: 25px;
+        display: flex;
+        gap: 15px;
+        align-items: flex-end;
+        flex-wrap: wrap;
+    }
+    .analytics-filters .filter-group {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+    .analytics-filters label {
+        font-size: 13px;
+        color: var(--text-muted);
+        margin-bottom: 5px;
+    }
+    .analytics-filters select, .analytics-filters input {
+        padding: 10px;
+        border-radius: 6px;
+        border: 1px solid var(--border-color);
+        background: var(--bg-main);
+        color: var(--text-main);
+        font-family: inherit;
+        min-width: 150px;
+    }
+    .analytics-filters button { height: 42px; }
+
+    .chart-container, .stats-table-container {
+        background-color: var(--bg-panel);
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        padding: 20px;
+        margin-bottom: 25px;
+    }
+    .chart-container h3, .stats-table-container h3 {
+        margin-top: 0;
+        margin-bottom: 20px;
+        font-size: 18px;
+        color: var(--text-main);
+    }
+    .chart-wrapper { position: relative; height: 400px; width: 100%; }
+
+    .stats-table { width: 100%; border-collapse: collapse; }
+    .stats-table th, .stats-table td {
+        text-align: left;
+        padding: 12px;
+        border-bottom: 1px solid var(--border-color);
+    }
+    .stats-table th {
+        color: var(--text-muted);
+        font-weight: normal;
+        font-size: 13px;
+        text-transform: uppercase;
+    }
+    .stats-table tr:hover td { background-color: var(--bg-hover); }
+    .stats-table .highlight { font-weight: bold; color: var(--accent); }
+    .stats-table .won { color: var(--accent); }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1 style="margin-top: 0; margin-bottom: 20px;">📊 Аналитика по сделкам</h1>
+
+<form method="GET" class="analytics-filters">
+    <div class="filter-group">
+        <label for="period">Период:</label>
+        <select name="period" id="period" onchange="this.form.submit()">
+            <option value="month" {% if period == 'month' %}selected{% endif %}>Последний месяц</option>
+            <option value="quarter" {% if period == 'quarter' %}selected{% endif %}>Последний квартал</option>
+            <option value="year" {% if period == 'year' %}selected{% endif %}>Последний год</option>
+            <option value="all" {% if period == 'all' %}selected{% endif %}>Всё время</option>
+            <option value="custom" {% if period == 'custom' %}selected{% endif %}>Настроить</option>
+        </select>
+    </div>
+    {% if period == 'custom' %}
+        <div class="filter-group">
+            <label for="date_from">С даты:</label>
+            <input type="date" name="date_from" id="date_from" value="{{ request.GET.date_from|default:'' }}">
+        </div>
+        <div class="filter-group">
+            <label for="date_to">По дату:</label>
+            <input type="date" name="date_to" id="date_to" value="{{ request.GET.date_to|default:'' }}">
+        </div>
+        <button type="submit" class="btn">Применить</button>
+    {% endif %}
+</form>
+
+<div class="chart-container">
+    <h3>Воронка продаж по этапам</h3>
+    <div class="chart-wrapper">
+        <canvas id="funnelChart"></canvas>
+    </div>
+</div>
+
+<div class="stats-table-container">
+    <h3>Эффективность сотрудников</h3>
+    <div style="overflow-x: auto;">
+        <table class="stats-table">
+            <thead>
+                <tr>
+                    <th>Сотрудник</th>
+                    <th>Сделок</th>
+                    <th>Успешных</th>
+                    <th>Сумма оплаченных (₽)</th>
+                    <th>Задач выполнено</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for stat in employee_stats %}
+                <tr>
+                    <td><b>{{ stat.name }}</b></td>
+                    <td>{{ stat.deals_count }}</td>
+                    <td class="won">{{ stat.won_count }}</td>
+                    <td class="highlight">{{ stat.paid_sum|floatformat:2 }}</td>
+                    <td>{{ stat.tasks_completed }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 30px;">Нет данных за выбранный период.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const ctx = document.getElementById('funnelChart').getContext('2d');
+        const chartData = JSON.parse('{{ chart_data|escapejs }}');
+        
+        const theme = document.documentElement.getAttribute('data-theme');
+        const isDark = !['light', 'santorini', 'bukhara', 'spring', 'vladivostok', 'mojito', 'lavender'].includes(theme);
+        const textColor = isDark ? '#e0e0e0' : '#333';
+        const gridColor = isDark ? '#33334d' : '#e0e0e0';
+        const accentColor = '{{ user.profile.accent_color|default:"#4CAF50" }}';
+
+        new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: chartData.labels,
+                datasets: [
+                    {
+                        label: 'Количество сделок',
+                        data: chartData.counts,
+                        backgroundColor: chartData.colors.map(c => c + '80'),
+                        borderColor: chartData.colors,
+                        borderWidth: 1,
+                        borderRadius: 5,
+                        yAxisID: 'y',
+                    },
+                    {
+                        label: 'Сумма (₽)',
+                        data: chartData.sums,
+                        backgroundColor: '#FF980080',
+                        borderColor: '#FF9800',
+                        borderWidth: 2,
+                        borderRadius: 5,
+                        type: 'line',
+                        tension: 0.1,
+                        fill: false,
+                        yAxisID: 'y1',
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { labels: { color: textColor } },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                let label = context.dataset.label + ': ';
+                                if (context.dataset.yAxisID === 'y1') {
+                                    label += new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB' }).format(context.parsed.y);
+                                } else {
+                                    label += context.parsed.y;
+                                }
+                                return label;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        position: 'left',
+                        ticks: { color: textColor },
+                        grid: { color: gridColor },
+                        title: { display: true, text: 'Количество', color: textColor }
+                    },
+                    y1: {
+                        position: 'right',
+                        ticks: { 
+                            color: '#FF9800',
+                            callback: v => new Intl.NumberFormat('ru-RU', { notation: 'compact' }).format(v) + ' ₽'
+                        },
+                        grid: { display: false },
+                        title: { display: true, text: 'Сумма (₽)', color: '#FF9800' }
+                    },
+                    x: { ticks: { color: textColor, maxRotation: 45, minRotation: 45 }, grid: { display: false } }
+                }
+            }
+        });
+    });
+</script>
+{% endblock %}

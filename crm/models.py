@@ -6,6 +6,93 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 from core.models import UserProfile, WORK_TYPES
 
+# ============================================================
+#  КАТАЛОГ УСЛУГ
+# ============================================================
+
+class Service(models.Model):
+    """Справочник услуг компании (каталог)."""
+    UNIT_CHOICES = (
+        ('шт', 'Штука'),
+        ('усл', 'Услуга'),
+        ('час', 'Час'),
+        ('день', 'День'),
+        ('декларация', 'Декларация'),
+        ('кг', 'Килограмм'),
+        ('м3', 'Кубометр'),
+    )
+    
+    name = models.CharField("Название услуги", max_length=255)
+    code = models.CharField("Код (внутренний)", max_length=50, blank=True, null=True)
+    description = models.TextField("Описание", blank=True, null=True)
+    
+    # Привязка к типу работы (если услуга специфична для декларирования, сертификации и т.д.)
+    work_type = models.CharField(
+        "Тип работы", 
+        max_length=10, 
+        choices=WORK_TYPES, 
+        blank=True, 
+        null=True,
+        help_text="Если указан — услуга предлагается только для этого типа работ"
+    )
+    
+    default_price = models.DecimalField(
+        "Цена по умолчанию (₽)", 
+        max_digits=12, 
+        decimal_places=2, 
+        default=0,
+        help_text="Базовая цена. Может быть переопределена в прайсе компании."
+    )
+    unit = models.CharField(
+        "Единица измерения", 
+        max_length=20, 
+        choices=UNIT_CHOICES, 
+        default='усл'
+    )
+    
+    is_active = models.BooleanField("Активна", default=True)
+    order = models.PositiveIntegerField("Порядок", default=0)
+    created_at = models.DateTimeField("Дата создания", auto_now_add=True)
+
+    class Meta:
+        ordering = ['order', 'name']
+        verbose_name = "Услуга (каталог)"
+        verbose_name_plural = "Каталог услуг"
+
+    def __str__(self):
+        return f"{self.name} ({self.default_price} ₽)"
+
+
+class CompanyService(models.Model):
+    """Прайс-лист конкретной компании (переопределяет default_price)."""
+    company = models.ForeignKey(
+        'Company',   # <-- строка вместо класса
+        on_delete=models.CASCADE, 
+        related_name='services',
+        verbose_name="Компания"
+    )
+    service = models.ForeignKey(
+        'Service',   # <-- строка вместо класса
+        on_delete=models.CASCADE, 
+        related_name='company_prices',
+        verbose_name="Услуга"
+    )
+    price = models.DecimalField(
+        "Цена для этой компании (₽)", 
+        max_digits=12, 
+        decimal_places=2,
+        help_text="Если указана — используется вместо цены из каталога"
+    )
+    notes = models.CharField("Примечание", max_length=255, blank=True, null=True)
+
+    class Meta:
+        unique_together = ('company', 'service')
+        verbose_name = "Услуга компании (прайс)"
+        verbose_name_plural = "Прайс-листы компаний"
+
+    def __str__(self):
+        return f"{self.company.name} — {self.service.name}: {self.price} ₽"
+
 
 class Company(models.Model):
     """Карточка клиента (компании)"""
@@ -190,6 +277,21 @@ class Deal(models.Model):
     )
 
     is_paid = models.BooleanField("Оплачено", default=False)
+
+    PAYMENT_TYPE_CHOICES = (
+        ('cash', 'Наличные'),
+        ('bank', 'Безналичный расчёт'),
+        ('card', 'Карта'),
+    )
+    payment_type = models.CharField(
+        "Способ оплаты", 
+        max_length=10, 
+        choices=PAYMENT_TYPE_CHOICES, 
+        default='bank',
+        blank=True,
+        null=True
+    )
+
     invoice_number = models.CharField("Номер счёта", max_length=50, blank=True, null=True)
     payment_date = models.DateField("Дата оплаты", blank=True, null=True)
 
@@ -375,6 +477,12 @@ class BrokerInvoice(models.Model):
     is_paid = models.BooleanField("Оплачен", default=False)
     comment = models.TextField("Комментарий", blank=True, null=True)
     created_at = models.DateTimeField("Дата создания записи", auto_now_add=True)
+    services = models.ManyToManyField(
+        Service, 
+        blank=True, 
+        related_name='invoices',
+        verbose_name="Услуги в счёте"
+    )
 
     class Meta:
         verbose_name = "Счёт брокера"
@@ -431,3 +539,5 @@ class DeclarationCheckReport(models.Model):
 
     def __str__(self):
         return f"Проверка {self.deal.index} от {self.created_at.strftime('%d.%m.%Y %H:%M')}"
+
+

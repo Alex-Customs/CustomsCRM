@@ -5,8 +5,10 @@ from django.urls import reverse
 from django.contrib import messages as flash_messages
 from .models import InternalChat, InternalMessage
 from django.http import JsonResponse
+from core.decorators import module_required
 
 @login_required
+@module_required('chats', "Внутренний чат отключён.")
 def internal_chats(request):
     general_chat, _ = InternalChat.objects.get_or_create(chat_type='general')
     my_chats = InternalChat.objects.filter(chat_type='direct', participants=request.user)

@@ -11,6 +11,39 @@
     .btn-row { display: flex; gap: 12px; margin-top: 28px; }
     .btn-submit { flex: 1; background: var(--accent); color: white; border: none; padding: 15px; border-radius: 8px; cursor: pointer; font-size: 16px; font-weight: bold; }
     .btn-cancel { flex: 0 0 auto; padding: 15px 22px; border-radius: 8px; text-decoration: none; background-color: var(--bg-hover); color: var(--text-main); font-weight: bold; }
+
+    /* Стили для множественного выбора услуг */
+    .services-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 8px;
+        margin-top: 8px;
+    }
+    .services-grid label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 12px;
+        background: var(--bg-main);
+        border: 1px solid var(--border-color);
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 13px;
+        color: var(--text-main);
+        transition: all 0.2s;
+        margin: 0;
+    }
+    .services-grid label:hover {
+        border-color: var(--accent);
+        background: var(--bg-hover);
+    }
+    .services-grid input[type="checkbox"] {
+        width: 16px;
+        height: 16px;
+        cursor: pointer;
+        accent-color: var(--accent);
+        flex-shrink: 0;
+    }
 </style>
 {% endblock %}
 
@@ -19,17 +52,45 @@
     <h2>{{ title }}</h2>
     <form method="POST" enctype="multipart/form-data">
         {% csrf_token %}
+        
         {% for field in form %}
-            <div class="form-group">
-                <label>{{ field.label }}</label>
-                {{ field }}
-                {% if field.errors %}<div style="color: var(--danger); font-size: 12px;">{{ field.errors }}</div>{% endif %}
-            </div>
+            {# Проверяем, является ли поле "services" #}
+            {% if field.name == 'services' %}
+                <div class="form-group">
+                    <label>{{ field.label }}</label>
+                    <div class="services-grid">
+                        {% for choice in field %}
+                            <label>
+                                {{ choice.tag }}
+                                {{ choice.choice_label }}
+                            </label>
+                        {% endfor %}
+                    </div>
+                    {% if field.errors %}<div style="color: var(--danger); font-size: 12px; margin-top: 5px;">{{ field.errors }}</div>{% endif %}
+                </div>
+            {% else %}
+                <div class="form-group">
+                    <label>{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.errors %}<div style="color: var(--danger); font-size: 12px;">{{ field.errors }}</div>{% endif %}
+                </div>
+            {% endif %}
         {% endfor %}
+        
         <div class="btn-row">
             <button type="submit" class="btn-submit">💾 Сохранить</button>
             <a href="javascript:history.back()" class="btn btn-secondary">Отмена</a>
         </div>
     </form>
 </div>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const amountField = document.getElementById('id_amount');
+    if (!amountField) return;
+    
+    // TODO: для автоматического пересчёта нужны цены из прайса.
+    // Проще всего — оставить ручной ввод суммы.
+    // Но если хотите, можно сделать запрос к API за ценами.
+});
+</script>
 {% endblock %}

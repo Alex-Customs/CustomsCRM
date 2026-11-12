@@ -1,27 +1,77 @@
-# Python
+# === Python ===
 __pycache__/
 *.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
 *.egg-info/
-.venv/
+.installed.cfg
+*.egg
+MANIFEST
+
+# === Django ===
+*.log
+local_settings.py
+db.sqlite3
+db.sqlite3-journal
+/media/
+/staticfiles/
+/static_root/
+.env
+.env.local
+.env.*.local
+
+# === Virtual environments ===
 venv/
 env/
+ENV/
+.venv/
+.virtualenv/
 
-# Django
-db.sqlite3
-db_backup_*.sqlite3
-*.log
-.env
-full_backup.json
-
-# Media (большие файлы)
-media/
-staticfiles/
-
-# IDE
+# === IDE / Editors ===
 .vscode/
 .idea/
 *.swp
-
-# OS
+*.swo
+*~
 .DS_Store
 Thumbs.db
+
+# === OS ===
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# === Project-specific ===
+# Секреты
+*.pem
+*.key
+secrets.json
+
+# Дампы БД
+*.dump
+*.sql
+backups/
+
+# Временные файлы
+*.tmp
+*.bak
+*.orig
+*.rej
+
+# Локальные заметки (не коммитим личное)
+TODO.local.md
+NOTES.local.md

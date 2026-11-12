@@ -73,15 +73,35 @@ class UserProfileForm(forms.ModelForm):
 
 
 class GlobalSettingsForm(forms.ModelForm):
+    # Множественный выбор чекбоксами
+    modules_enabled = forms.MultipleChoiceField(
+        choices=GlobalSettings.MODULE_CHOICES,
+        widget=forms.CheckboxSelectMultiple(attrs={'class': 'module-checkbox'}),
+        required=False,
+        label="Включённые модули",
+        help_text="Снимите галочку, чтобы скрыть модуль из интерфейса."
+    )
+
+
     class Meta:
         model = GlobalSettings
-        fields = ['kts_limit', 'declaration_layout_preset']
+        fields = ['kts_limit', 'declaration_layout_preset', 'modules_enabled']
         widgets = {
             'kts_limit': forms.NumberInput(attrs={'class': 'form-input', 'step': '0.01'}),
             'declaration_layout_preset': forms.Select(attrs={'class': 'form-input'}),
             'bg_opacity': forms.NumberInput(attrs={'class': 'form-input', 'type': 'range', 'min': 0, 'max': 1, 'step': 0.05}),
             'bg_size': forms.NumberInput(attrs={'class': 'form-input', 'type': 'range', 'min': 0, 'max': 2000, 'step': 50}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk:
+            # Преобразуем список из JSON в список чекбоксов
+            self.fields['modules_enabled'].initial = self.instance.modules_enabled or []
+
+    def clean_modules_enabled(self):
+        # Возвращаем список (JSON сериализует его в массив)
+        return self.cleaned_data.get('modules_enabled', [])
 
 
 class ChildForm(forms.ModelForm):

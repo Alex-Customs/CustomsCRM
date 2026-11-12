@@ -19,13 +19,15 @@ from django.http import HttpResponse
 
 from django.shortcuts import render, get_object_or_404, redirect
 from django.http import JsonResponse, HttpResponse
-from django.db.models import Sum, Q
+from django.db.models import Count, Sum, Q, F, ExpressionWrapper, FloatField, DecimalField
+from django.db.models.functions import Coalesce
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
+from datetime import timedelta
 from django.views.decorators.csrf import csrf_exempt
 from django.contrib import messages as flash_messages
 from crm import views
@@ -41,6 +43,7 @@ from .models import (
 
 # --- ИМПОРТЫ ИЗ CORE ---
 from core.models import UserProfile, GlobalSettings, Child, WORK_TYPES
+from core.decorators import module_required
 
 # --- ИМПОРТЫ ИЗ ДЕКЛАРАЦИЙ ---
 from declarations.models import (
@@ -51,7 +54,10 @@ from declarations.models import (
 from hr.models import Salary, CommissionRule, Position, EmployeePosition, Penalty
 
 # --- ИМПОРТЫ ИЗ QUIZZES ---
-from quizzes.models import QuestionBlock, AnswerOption, QuizQuestion, QuizOption, QuizResult
+from quizzes.models import (
+    QuestionBlock, AnswerOption, QuizCategory, 
+    QuizQuestion, QuizOption, QuizResult
+)
 
 # --- ИМПОРТЫ ИЗ REFERENCES ---
 from references.models import ReferenceArticle
@@ -79,6 +85,109 @@ from .services_messaging import (
     send_telegram_message, send_email_message, send_wazzup_message,
 )
 from .utils import create_default_checklist, create_tasks_for_stage
+
+def analytics_deals(request):
+    # 1. Определяем период
+    period = request.GET.get('period', 'month')
+    today = timezone.now().date()
+    start_date = None
+    
+    if period == 'month':
+        start_date = today - timedelta(days=30)
+    elif period == 'quarter':
+        start_date = today - timedelta(days=90)
+    elif period == 'year':
+        start_date = today - timedelta(days=365)
+    elif period == 'custom':
+        date_from = request.GET.get('date_from')
+        if date_from:
+            start_date = date_from
+
+    # Базовый QuerySet
+    deals_qs = Deal.objects.all()
+    if start_date:
+        deals_qs = deals_qs.filter(created_at__date__gte=start_date)
+
+    # 2. Воронка продаж
+    stages_data = (
+        deals_qs
+        .values('stage_ref__id', 'stage_ref__name', 'stage_ref__color', 'stage_ref__order')
+        .annotate(
+            deal_count=Count('id'),
+            total_amount=Coalesce(
+                Sum('amount'), 
+                0, 
+                output_field=DecimalField(max_digits=12, decimal_places=2)
+            ),
+        )
+        .order_by('stage_ref__order')
+    )
+
+    stage_labels, stage_counts, stage_sums, stage_colors = [], [], [], []
+    for stage in stages_data:
+        stage_labels.append(stage['stage_ref__name'] or 'Без этапа')
+        stage_counts.append(stage['deal_count'])
+        stage_sums.append(float(stage['total_amount']))
+        stage_colors.append(stage['stage_ref__color'] or '#4CAF50')
+
+    chart_data = {
+        'labels': stage_labels,
+        'counts': stage_counts,
+        'sums': stage_sums,
+        'colors': stage_colors,
+    }
+
+    # 3. Эффективность сотрудников
+    employees_data = (
+        deals_qs
+        .values(
+            'responsible__id',
+            'responsible__username',
+            'responsible__first_name',
+            'responsible__last_name',
+        )
+        .annotate(
+            deals_count=Count('id'),
+            paid_sum=Coalesce(
+                Sum('amount', filter=Q(is_paid=True)),
+                0,
+                output_field=DecimalField(max_digits=12, decimal_places=2)
+            ),
+            won_count=Count('id', filter=Q(closing_status='won')),
+        )
+        .order_by('-paid_sum')
+    )
+    
+    employee_stats = []
+    for emp in employees_data:
+        full_name = f"{emp['responsible__last_name'] or ''} {emp['responsible__first_name'] or ''}".strip()
+        name = full_name or emp['responsible__username'] or 'Неизвестный'
+
+        tasks_qs = Task.objects.filter(
+            assigned_to_id=emp['responsible__id'],
+            is_completed=True,
+        )
+        if start_date:
+            tasks_qs = tasks_qs.filter(created_at__date__gte=start_date)
+        tasks_completed = tasks_qs.count()
+
+        employee_stats.append({
+            'name': name,
+            'deals_count': emp['deals_count'],
+            'won_count': emp['won_count'],
+            'paid_sum': float(emp['paid_sum']),
+            'tasks_completed': tasks_completed,
+        })
+
+    context = {
+        'period': period,
+        'start_date': start_date,
+        'end_date': today,
+        'chart_data': json.dumps(chart_data),
+        'employee_stats': employee_stats,
+    }
+    return render(request, 'crm/analytics_deals.html', context)
+
 
 def can_assign_task(user, target_user):
     """Проверяет, может ли user ставить задачи target_user."""
@@ -1061,7 +1170,15 @@ def toggle_checklist_item(request):
             new_value="Собран" if item.is_received else "Не собран",
         )
         
-        return JsonResponse({'status': 'success', 'is_received': item.is_received})
+        # НОВОЕ: проверяем триггеры
+        from .services_triggers import process_triggers
+        fired = process_triggers(item.deal, user=request.user)
+        
+        return JsonResponse({
+            'status': 'success', 
+            'is_received': item.is_received,
+            'triggers_fired': fired,  # список сработавших триггеров
+        })
     except DocumentChecklistItem.DoesNotExist:
         return JsonResponse({'status': 'error', 'message': 'Не найдено'}, status=404)
     except Exception as e:
@@ -1194,12 +1311,18 @@ def toggle_payment(request):
         old_status = deal.is_paid
         deal.is_paid = not old_status
         deal.save(update_fields=['is_paid'])
+        
         DealHistory.objects.create(
             deal=deal, user=request.user, field_name="Оплата",
             old_value="Оплачено" if old_status else "Не оплачено",
             new_value="Не оплачено" if old_status else "Оплачено",
         )
-        return JsonResponse({'status': 'success', 'is_paid': deal.is_paid})
+        
+        # НОВОЕ: проверяем триггеры
+        from .services_triggers import process_triggers
+        fired = process_triggers(deal, user=request.user)
+        
+        return JsonResponse({'status': 'success', 'is_paid': deal.is_paid, 'triggers_fired': fired,})
     except Deal.DoesNotExist:
         return JsonResponse({'status': 'error', 'message': 'Сделка не найдена'}, status=404)
     except (json.JSONDecodeError, TypeError):
@@ -2030,6 +2153,7 @@ def print_generate(request, deal_id, doc_type):
 #  МЕССЕНДЖЕРЫ
 # ============================================================
 @login_required
+@module_required('messaging', "Модуль отключён")
 def messages_inbox(request):
     # --- АВТОМАТИЧЕСКАЯ ЗАГРУЗКА ПИСЕМ ---
     from messaging.models import Channel
@@ -2613,6 +2737,7 @@ def stage_list(request):
 #  КАДРЫ и СТРУКТУРА КОМПАНИИ
 # ============================================================
 @login_required
+@module_required('hr', "Модуль отключён")
 def hr_management(request):
     if not (request.user.is_superuser or request.user.is_staff):
         raise PermissionDenied
@@ -2813,11 +2938,13 @@ def view_instruction(request, emp_pos_id):
 #  СПРАВОЧНИК
 # ============================================================
 @login_required
+@module_required('references', "Справочник отключён")
 def reference_list(request):
     articles = ReferenceArticle.objects.filter(is_published=True)
     return render(request, 'crm/reference_list.html', {'articles': articles})
 
 @login_required
+@module_required('references', "Справочник отключён")
 def reference_detail(request, article_id):
     article = get_object_or_404(ReferenceArticle, id=article_id)
     return render(request, 'crm/reference_detail.html', {'article': article})
@@ -2962,12 +3089,41 @@ def mark_doc_missing(request, item_id):
 #  ТЕСТИРОВАНИЕ
 # ============================================================
 @login_required
+@module_required('messaging', "Модуль отключён")
 def quiz_start(request):
-    request.session['quiz_questions'] = list(QuizQuestion.objects.values_list('id', flat=True))
-    random.shuffle(request.session['quiz_questions'])
+    """Страница выбора тематики теста."""
+    from quizzes.models import QuizCategory
+    
+    categories = QuizCategory.objects.filter(is_active=True).order_by('order', 'name')
+    
+    return render(request, 'crm/quiz_start.html', {
+        'categories': categories,
+    })
+
+
+@login_required
+def quiz_begin(request, category_id):
+    """Начинает тест по выбранной категории."""
+    from quizzes.models import QuizCategory, QuizQuestion
+    
+    category = get_object_or_404(QuizCategory, id=category_id, is_active=True)
+    
+    question_ids = list(
+        QuizQuestion.objects.filter(category=category).values_list('id', flat=True)
+    )
+    
+    if not question_ids:
+        flash_messages.warning(request, f'В тематике «{category.name}» пока нет вопросов.')
+        return redirect('quiz_start')
+    
+    random.shuffle(question_ids)
+    
+    request.session['quiz_questions'] = question_ids
     request.session['quiz_current_idx'] = 0
     request.session['quiz_correct'] = 0
     request.session['quiz_details'] = []
+    request.session['quiz_category_id'] = category.id
+    
     return redirect('quiz_view')
 
 @login_required
@@ -3003,8 +3159,15 @@ def quiz_finish(request):
     details = request.session.get('quiz_details', [])
     percent = int((correct / total) * 100) if total > 0 else 0
 
+    category_id = request.session.get('quiz_category_id')
+    category = None
+    if category_id:
+        from quizzes.models import QuizCategory
+        category = QuizCategory.objects.filter(id=category_id).first()
+    
     QuizResult.objects.create(
         user=request.user,
+        category=category,   # <-- НОВОЕ
         score=correct,
         total_questions=total,
         details={'answers': details}
@@ -3038,12 +3201,19 @@ def all_quiz_results(request):
     if user_id:
         results = results.filter(user_id=user_id)
 
+    category_id = request.GET.get('category')   # <-- НОВОЕ
+    if category_id:
+        results = results.filter(category_id=category_id)
+
     employees = User.objects.filter(quiz_results__isnull=False).distinct()
+    categories = QuizCategory.objects.filter(is_active=True)
 
     return render(request, 'crm/all_quiz_results.html', {
         'results': results,
         'employees': employees,
-        'selected_user': user_id
+        'categories': categories,
+        'selected_user': user_id,
+        'selected_category': category_id,
     })
 
 # ============================================================
@@ -3097,6 +3267,7 @@ def global_search(request):
 # ============================================================
 
 @login_required
+@module_required('declarations', "Модуль «Декларации» отключён.")
 def declaration_list(request):
     if request.user.is_superuser or request.user.is_staff:
         qs = Declaration.objects.select_related('deal', 'sender', 'receiver', 'declarant').all()
@@ -3137,6 +3308,7 @@ def declaration_list(request):
 
 
 @login_required
+@module_required('declarations', "Модуль «Декларации» отключён.")
 def declaration_create(request, deal_id=None):
     deal = None
     if deal_id:
@@ -3177,6 +3349,7 @@ def declaration_create(request, deal_id=None):
 
 
 @login_required
+@module_required('declarations', "Модуль «Декларации» отключён.")
 def declaration_detail(request, declaration_id):
     declaration = get_object_or_404(
         Declaration.objects.select_related('deal', 'sender', 'receiver', 'declarant'),
@@ -3306,6 +3479,7 @@ FORM_FIELD_MAP = {
 
 
 @login_required
+@module_required('declarations', "Модуль «Декларации» отключён.")
 def declaration_item_edit(request, declaration_id, item_id=None):
     declaration = get_object_or_404(Declaration, id=declaration_id)
 
@@ -3341,6 +3515,7 @@ def declaration_item_edit(request, declaration_id, item_id=None):
 
 
 @login_required
+@module_required('declarations', "Модуль «Декларации» отключён.")
 def declaration_item_delete(request, declaration_id, item_id):
     declaration = get_object_or_404(Declaration, id=declaration_id)
     item = get_object_or_404(DeclarationItem, id=item_id, declaration=declaration)
@@ -3358,6 +3533,7 @@ def declaration_item_delete(request, declaration_id, item_id):
 
 
 @login_required
+@module_required('declarations', "Модуль «Декларации» отключён.")
 def declaration_transfer(request, declaration_id):
     if not (request.user.is_superuser or request.user.is_staff):
         raise PermissionDenied
@@ -3384,6 +3560,7 @@ def declaration_transfer(request, declaration_id):
 
 
 @login_required
+@module_required('declarations', "Модуль «Декларации» отключён.")
 def declaration_delete(request, declaration_id):
     if not (request.user.is_superuser or request.user.is_staff):
         raise PermissionDenied
@@ -3401,6 +3578,7 @@ def declaration_delete(request, declaration_id):
 # ============================================================
 
 @login_required
+@module_required('declarations', "Модуль «Декларации» отключён.")
 def declaration_documents(request, declaration_id):
     declaration = get_object_or_404(Declaration, id=declaration_id)
 
@@ -3433,6 +3611,7 @@ def declaration_documents(request, declaration_id):
 
 
 @login_required
+@module_required('declarations', "Модуль «Декларации» отключён.")
 def declaration_document_delete(request, declaration_id, doc_id):
     declaration = get_object_or_404(Declaration, id=declaration_id)
     doc = get_object_or_404(DeclarationDocument, id=doc_id, declaration=declaration)
@@ -3448,6 +3627,7 @@ def declaration_document_delete(request, declaration_id, doc_id):
 
 
 @login_required
+@module_required('declarations', "Модуль «Декларации» отключён.")
 def declaration_document_edit(request, declaration_id, doc_id):
     declaration = get_object_or_404(Declaration, id=declaration_id)
     doc = get_object_or_404(DeclarationDocument, id=doc_id, declaration=declaration)

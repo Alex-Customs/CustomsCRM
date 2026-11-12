@@ -671,6 +671,11 @@
                             title="Нажмите, чтобы сменить статус">
                             {% if deal.is_paid %}✅ Оплачено{% else %}❌ Не оплачено{% endif %}
                         </span>
+                        {% if deal.is_paid %}
+                            <span style="font-size: 12px; color: var(--text-muted); margin-left: 5px;">
+                                ({{ deal.get_payment_type_display|default:"—" }})
+                            </span>
+                        {% endif %}
                         {% else %}
                         <span class="payment-badge {% if deal.is_paid %}payment-paid{% else %}payment-unpaid{% endif %}">
                             {% if deal.is_paid %}✅ Оплачено{% else %}❌ Не оплачено{% endif %}
@@ -749,6 +754,7 @@
 
 
                 <!-- Калькулятор -->
+                {% if is_calculator_enabled %}
                 <div class="panel">
                     <h3>Калькулятор платежей</h3>
 
@@ -793,6 +799,7 @@
                     </div>
                     {% endif %}
                 </div>
+                {% endif %}
 
                 <!-- Контакты -->
                 <div class="panel">
@@ -978,25 +985,10 @@ document.addEventListener('DOMContentLoaded', () => {
                         bar.style.background = 'var(--warning)';
                     }
 
-                    // Если собрали 100%, переводим сделку на следующий этап
-                    if (newPercent === 100) {
-                        fetch('/api/advance-stage/', {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                'X-CSRFToken': '{{ csrf_token }}'
-                            },
-                            body: JSON.stringify({ deal_id: {{ deal.id }} })
-                        })
-                        .then(res => res.json())
-                        .then(stageData => {
-                            if (stageData.status === 'success') {
-                                showToast(stageData.message, 'success');
-                                location.reload();
-                            } else if (stageData.status === 'error') {
-                                showToast('Ошибка: ' + stageData.message, 'error');
-                            }
-                        });
+                    // Если триггеры сработали — показываем уведомление и перезагружаем
+                    if (data.triggers_fired && data.triggers_fired.length > 0) {
+                        showToast('Сделка автоматически переведена: ' + data.triggers_fired.join(', '), 'success');
+                        setTimeout(() => location.reload(), 1500);
                     }
 
                 } else {

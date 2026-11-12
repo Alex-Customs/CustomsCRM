@@ -331,6 +331,50 @@
                 <div class="empty-state">Нет контактов</div>
             {% endfor %}
         </div>
+
+        <!-- Прайс-лист услуг -->
+        <div class="panel">
+            <h3>
+                <span>💰 Прайс-лист услуг</span>
+                <span class="count">{{ company.services.count }}</span>
+            </h3>
+            
+            {% if company.services.exists %}
+                <table style="width: 100%; border-collapse: collapse;">
+                    <thead>
+                        <tr>
+                            <th style="text-align: left; padding: 8px; border-bottom: 1px solid var(--border-color); color: var(--text-muted); font-size: 12px;">Услуга</th>
+                            <th style="text-align: right; padding: 8px; border-bottom: 1px solid var(--border-color); color: var(--text-muted); font-size: 12px;">Цена</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for cs in company.services.all %}
+                        <tr>
+                            <td style="padding: 8px; border-bottom: 1px solid var(--border-color); font-size: 13px;">
+                                {{ cs.service.name }}
+                                {% if cs.notes %}<br><small style="color: var(--text-muted);">{{ cs.notes }}</small>{% endif %}
+                            </td>
+                            <td style="padding: 8px; border-bottom: 1px solid var(--border-color); text-align: right; font-weight: bold; color: var(--accent);">
+                                {{ cs.price|floatformat:2 }} ₽
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% else %}
+                <div class="empty-state" style="text-align: center; color: var(--text-muted); padding: 20px;">
+                    Прайс-лист не настроен.<br>
+                    <small>Используются цены из каталога.</small>
+                </div>
+            {% endif %}
+            
+            <div style="margin-top: 10px; text-align: right;">
+                <a href="{% url 'company_edit' company.id %}" class="btn" style="background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color); padding: 6px 12px; font-size: 12px;">
+                    ✏️ Настроить
+                </a>
+            </div>
+        </div>
+
     </div>
 </div>
 {% endblock %}

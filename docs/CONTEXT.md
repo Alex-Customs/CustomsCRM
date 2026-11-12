@@ -80,3 +80,69 @@ Django-CRM + ERP для таможенного брокера. Декларац�
 - База данных PostgreSQL (данные в SQLite больше не пишутся).
 - Перед изменениями моделей всегда делать `makemigrations` и `migrate`.
 - Использовать `select_related` в списках, чтобы не было N+1 запросов.
+
+# CustomsCRM — CRM/ERP для таможенного брокера
+
+Внутренняя система для управления сделками, задачами, документами и коммуникациями таможенного брокера.
+
+## 🚀 Технологический стек
+
+- **Backend:** Python 3.14, Django 6.1
+- **Frontend:** Django Templates, Chart.js, Toastify, Flatpickr
+- **БД:** SQLite (dev) / PostgreSQL (prod)
+- **Аутентификация:** Django auth
+
+## 📦 Установка и запуск
+
+```bash
+# 1. Клонировать репозиторий
+git clone <url> CustomsCRM
+cd CustomsCRM
+
+# 2. Создать виртуальное окружение
+python -m venv venv
+venv\Scripts\activate    # Windows
+# source venv/bin/activate  # Linux/Mac
+
+# 3. Установить зависимости
+pip install -r requirements.txt
+
+# 4. Применить миграции
+python manage.py migrate
+
+# 5. Создать суперпользователя
+python manage.py createsuperuser
+
+# 6. Запустить dev-сервер
+python manage.py runserver
+
+# Правила разработки
+
+## Стиль кода
+- Python: PEP 8
+- Django: следуем [Django coding style](https://docs.djangoproject.com/en/stable/internals/contributing/writing-code/coding-style/)
+- HTML/CSS: 4 пробела, классы в kebab-case
+- JS: 4 пробела, `const`/`let`, стрелочные функции где уместно
+
+## Ветвление (Git Flow)
+
+- `main` — стабильная версия (production)
+- `develop` — основная ветка разработки
+- `feature/<название>` — новая функциональность
+- `fix/<название>` — исправление бага
+- `hotfix/<название>` — срочное исправление в production
+
+## Коммиты
+
+Формат: `тип(область): краткое описание`
+
+Типы:
+- `feat` — новая функциональность
+- `fix` — исправление
+- `refactor` — рефакторинг
+- `style` — форматирование
+- `docs` — документация
+- `test` — тесты
+- `chore` — рутина (зависимости, конфиги)
+
+Примеры:

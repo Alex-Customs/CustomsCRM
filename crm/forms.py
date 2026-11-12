@@ -3,7 +3,8 @@ from django.contrib.auth.models import User
 
 from .models import (
     Task, Document, Deal, Company, ContactPerson, PipelineStage,
-    BrokerContract, Broker, BrokerInvoice, ClosingDocument
+    BrokerContract, Broker, BrokerInvoice, ClosingDocument,
+    Service
 )
 from core.models import UserProfile, GlobalSettings, Child, WORK_TYPES
 from hr.models import (
@@ -109,7 +110,8 @@ class DealEditForm(forms.ModelForm):
         model = Deal
         fields = ['title', 'company', 'work_type', 'amount', 'responsible', 
                   'stage_ref', 'dt_number', 'start_date', 'end_date',
-                  'result_code', 'security_amount', 'security_deadline']
+                  'result_code', 'security_amount', 'security_deadline',
+                  'payment_type', 'is_paid', 'payment_date']
         widgets = {
             'title': forms.TextInput(attrs={'class': 'form-input'}),
             'company': forms.Select(attrs={'class': 'form-input'}),
@@ -123,6 +125,9 @@ class DealEditForm(forms.ModelForm):
             'result_code': forms.Select(attrs={'class': 'form-input'}),
             'security_amount': forms.NumberInput(attrs={'class': 'form-input', 'step': '0.01'}),
             'security_deadline': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'payment_type': forms.Select(attrs={'class': 'form-input'}),
+            'is_paid': forms.CheckboxInput(attrs={'style': 'width: 20px; height: 20px;'}),
+            'payment_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
         }
 
     def __init__(self, *args, **kwargs):
@@ -232,9 +237,16 @@ class BrokerContractForm(forms.ModelForm):
         self.fields['broker'].empty_label = "— Выберите брокера —" # <--- Русский текст
 
 class BrokerInvoiceForm(forms.ModelForm):
+    services = forms.ModelMultipleChoiceField(
+        queryset=Service.objects.filter(is_active=True).order_by('order', 'name'),
+        widget=forms.CheckboxSelectMultiple(attrs={'class': 'services-checkbox'}),
+        required=False,
+        label="Услуги (если счёт по прайсу)"
+    )
+    
     class Meta:
         model = BrokerInvoice
-        fields = ['broker', 'deal', 'company', 'invoice_number', 'invoice_date', 'amount', 'file', 'is_paid', 'comment']
+        fields = ['broker', 'deal', 'company', 'invoice_number', 'invoice_date', 'amount', 'services', 'file', 'is_paid', 'comment']
         widgets = {
             'broker': forms.Select(attrs={'class': 'form-input'}),
             'deal': forms.Select(attrs={'class': 'form-input'}),

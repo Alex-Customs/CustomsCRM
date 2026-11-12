@@ -127,9 +127,32 @@ class GlobalSettings(models.Model):
         default='ved'
     )
 
+    # НОВОЕ ПОЛЕ
+    MODULE_CHOICES = (
+        ('declarations', '📋 Декларации'),
+        ('chats', '💬 Внутренний чат'),
+        ('references', '📚 Справочник'),
+        ('quizzes', '🧪 Тестирование'),
+        ('messaging', '✉️ Сообщения внешние'),
+        ('calculator', '🧮 Калькулятор'),
+        ('hr', '👥 Кадры'),
+    )
+    
+    # Храним список включённых модулей в JSON
+    modules_enabled = models.JSONField(
+        "Включённые модули",
+        default=list,
+        blank=True,
+        help_text="Список идентификаторов включённых модулей"
+    )
+    
     class Meta:
         verbose_name = "Глобальные настройки"
         verbose_name_plural = "Глобальные настройки"
-
+    
     def __str__(self):
         return f"Настройки (Лимит КТС: {self.kts_limit} ₽)"
+        
+    # Хелпер для проверки в шаблонах и views
+    def is_module_enabled(self, module_code):
+        return module_code in (self.modules_enabled or [])
