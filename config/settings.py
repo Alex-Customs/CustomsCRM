@@ -26,18 +26,44 @@ load_dotenv(os.path.join(BASE_DIR, '.env'))
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.getenv('SECRET_KEY')
 
+STATIC_URL = 'static/'
+STATICFILES_DIRS = [
+    BASE_DIR / "static", # если у вас есть такая папка в проекте
+]
+
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+
 # Безопасность (для продакшена)
 DEBUG = os.environ.get('DEBUG', 'False').lower() == 'true'
 
-ALLOWED_HOSTS = ['crm.e-10.ru', '194.32.248.57', '127.0.0.1', 'localhost']
+ALLOWED_HOSTS = os.environ.get(
+    'ALLOWED_HOSTS',
+    'crm.e-10.ru,194.32.248.57'
+).split(',')
 
 
-# Если вы используете HTTPS (SSL) — раскомментируй для продакшена:
+# Если вы используете HTTPS (SSL) — раскомментируйте для продакшена:
+SECURE_SSL_REDIRECT = True
+SESSION_COOKIE_SECURE = True
+CSRF_COOKIE_SECURE = True
+
 # Для отладки на компьютере (когда DEBUG=True) — эти строки не нужны
-#if not DEBUG:
-#    SECURE_SSL_REDIRECT = True
-#    SESSION_COOKIE_SECURE = True
-#    CSRF_COOKIE_SECURE = True
+if not DEBUG:
+    # Перенаправление всего трафика на HTTPS
+    SECURE_SSL_REDIRECT = True
+    
+    # Защита куки (сессий и CSRF)
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    
+    # HSTS (заставляет браузеры всегда использовать HTTPS)
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+    
+    # Дополнительная защита
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    X_FRAME_OPTIONS = 'DENY'
 
 
 # Application definition
@@ -180,3 +206,7 @@ TESSERACT_CMD = os.environ.get('TESSERACT_CMD', '')
 # Путь к Poppler (для Windows: r"C:\Program Files\poppler-24.08.0\Library\bin")
 # Для Linux: обычно пусто (в PATH)
 POPPLER_PATH = os.environ.get('POPPLER_PATH', '')
+
+# Увеличиваем лимиты для загрузки файлов (20 МБ)
+DATA_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024
