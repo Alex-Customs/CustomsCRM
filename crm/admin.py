@@ -63,7 +63,7 @@ class CompanyAdmin(admin.ModelAdmin):
 # ============================================================
 @admin.register(Broker)
 class BrokerAdmin(admin.ModelAdmin):
-    list_display = ('name', 'inn', 'director', 'phone', 'email')
+    list_display = ('name', 'short_name', 'inn', 'director', 'phone', 'email')
     search_fields = ('name', 'inn', 'director')
     list_filter = ('bank_name',)
     fields = ('name', 'inn', 'kpp', 'ogrn', 'director', 'address', 'phone', 'email', 

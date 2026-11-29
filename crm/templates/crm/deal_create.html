@@ -321,4 +321,20 @@
         });
     });
 </script>
+<script>
+    $(document).ready(function() {
+        $('.select2').select2({
+            placeholder: "Начните вводить название компании...",
+            allowClear: true,
+            language: {
+                noResults: function() {
+                    return "Компания не найдена";
+                },
+                searching: function() {
+                    return "Поиск...";
+                }
+            }
+        });
+    });
+</script>
 {% endblock %}

@@ -155,6 +155,7 @@ class Broker(models.Model):
     broker_type = models.CharField("Тип брокера", max_length=2, choices=BROKER_TYPES, default='IP')
     
     name = models.CharField("Название", max_length=255)
+    short_name = models.CharField("Короткое название", max_length=100, blank=True, null=True)
     inn = models.CharField("ИНН", max_length=12, blank=True, null=True)
     kpp = models.CharField("КПП", max_length=9, blank=True, null=True)
     ogrn = models.CharField("ОГРН", max_length=15, blank=True, null=True)

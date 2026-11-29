@@ -23,6 +23,7 @@ from django.db.models import Count, Sum, Q, F, ExpressionWrapper, FloatField, De
 from django.db.models.functions import Coalesce
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.db import IntegrityError
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.conf import settings
@@ -833,9 +834,20 @@ def deal_create(request):
                 deal.responsible = request.user
             first_stage = PipelineStage.objects.filter(is_active=True).order_by('order').first()
             deal.stage_ref = first_stage
-            deal.save()
-            create_default_checklist(deal)
-            return redirect('deal_detail', deal_id=deal.id)
+            
+            try:
+                deal.save()
+                create_default_checklist(deal)
+                return redirect('deal_detail', deal_id=deal.id)
+            except IntegrityError:
+                # Если поймали ошибку уникальности индекса
+                form.add_error(None, f"Сделка с номером {deal.index} уже существует. Пожалуйста, обновите страницу и попробуйте снова.")
+                # Возвращаемся на страницу создания, чтобы пользователь видел ошибку
+                return render(request, 'crm/deal_create.html', {
+                    'form': form,
+                    'preselected_company': None,
+                })
+            
     else:
         form = DealForm()
         form.initial['responsible'] = request.user
@@ -880,9 +892,17 @@ def deal_edit(request, deal_id):
             # Если дата завершения не указана, оставляем старую
             if not updated_deal.end_date:
                 updated_deal.end_date = deal.end_date
-                
+
+            try:
+                updated_deal.save()
+            except IntegrityError:
+                form.add_error(None, f"Сделка с номером {updated_deal.index} уже существует. Измените номер вручную.")
+                return render(request, 'crm/deal_edit.html', {
+                    'form': form, 
+                    'deal': deal
+                })
+
             updated_deal.save()
-            
             # --- НОВАЯ ЛОГИКА ЗАВЕРШЕНИЯ ПО КОДУ ДТ ---
             if updated_deal.dt_number:
                 if not updated_deal.result_code:
@@ -2028,6 +2048,7 @@ def contract_generate(request, deal_id):
 
             # --- БРОКЕР (Исполнитель) ---
             '{{ broker_name }}': broker.name,
+            '{{ broker_short_name }}': getattr(broker, 'short_name', '') or broker.name,
             '{{ broker_inn }}': broker.inn or '—',
             '{{ broker_kpp }}': broker.kpp or '—',
             '{{ broker_ogrn }}': broker.ogrn or '—',

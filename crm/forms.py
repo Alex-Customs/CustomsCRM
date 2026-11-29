@@ -80,7 +80,7 @@ class DealForm(forms.ModelForm):
         fields = ['title', 'company', 'work_type', 'amount', 'responsible', 'start_date', 'end_date']
         widgets = {
             'title': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Например: Импорт оборудования'}),
-            'company': forms.Select(attrs={'class': 'form-input'}),
+            'company': forms.Select(attrs={'class': 'form-input select2'}),
             'work_type': forms.Select(attrs={'class': 'form-input'}),
             'amount': forms.NumberInput(attrs={'class': 'form-input', 'placeholder': '0.00', 'step': '0.01'}),
             'responsible': forms.Select(attrs={'class': 'form-input'}),
@@ -211,6 +211,36 @@ class CompanyForm(forms.ModelForm):
         if ogrn and not (len(ogrn) in (13, 15) and ogrn.isdigit()):
             raise forms.ValidationError("ОГРН должен содержать 13 или 15 цифр.")
         return ogrn
+
+    # --- НОВЫЙ МЕТОД ДЛЯ ЗАЩИТЫ ОТ ДУБЛЕЙ ---
+    def clean(self):
+        cleaned_data = super().clean()
+        name = cleaned_data.get('name')
+        inn = cleaned_data.get('inn')
+
+        # 1. Проверка на дубль по названию
+        if name:
+            name = name.strip()
+            # Ищем клиентов с таким же названием (без учета регистра)
+            qs = Company.objects.filter(name__iexact=name)
+            # Если мы редактируем существующего клиента, исключаем его самого
+            if self.instance and self.instance.pk:
+                qs = qs.exclude(pk=self.instance.pk)
+            
+            if qs.exists():
+                self.add_error('name', 'Клиент с таким названием уже существует.')
+
+        # 2. Проверка на дубль по ИНН
+        if inn:
+            inn = inn.strip()
+            qs = Company.objects.filter(inn=inn)
+            if self.instance and self.instance.pk:
+                qs = qs.exclude(pk=self.instance.pk)
+            
+            if qs.exists():
+                self.add_error('inn', 'Клиент с таким ИНН уже существует.')
+
+        return cleaned_data
 
 class BrokerContractForm(forms.ModelForm):
     class Meta:
