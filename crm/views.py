@@ -833,6 +833,12 @@ def deal_create(request):
             if not deal.responsible:
                 deal.responsible = request.user
             first_stage = PipelineStage.objects.filter(is_active=True).order_by('order').first()
+            # Если это ручное создание (у нас всегда есть ответственный), 
+            # принудительно ставим этап "Новый заказ"
+            if deal.responsible: 
+                manual_stage = PipelineStage.objects.filter(name__icontains="Новый заказ").first()
+                if manual_stage:
+                    first_stage = manual_stage
             deal.stage_ref = first_stage
             
             try:

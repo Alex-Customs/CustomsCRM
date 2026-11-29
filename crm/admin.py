@@ -66,7 +66,7 @@ class BrokerAdmin(admin.ModelAdmin):
     list_display = ('name', 'short_name', 'inn', 'director', 'phone', 'email')
     search_fields = ('name', 'inn', 'director')
     list_filter = ('bank_name',)
-    fields = ('name', 'inn', 'kpp', 'ogrn', 'director', 'address', 'phone', 'email', 
+    fields = ('name', 'short_name', 'inn', 'kpp', 'ogrn', 'director', 'address', 'phone', 'email', 
               'bank_name', 'bank_account', 'bank_corr', 'bank_bik', 'edo',
               'logo', 'signature')
 
