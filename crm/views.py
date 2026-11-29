@@ -832,13 +832,20 @@ def deal_create(request):
             deal = form.save(commit=False)
             if not deal.responsible:
                 deal.responsible = request.user
-            first_stage = PipelineStage.objects.filter(is_active=True).order_by('order').first()
-            # Если это ручное создание (у нас всегда есть ответственный), 
-            # принудительно ставим этап "Новый заказ"
-            if deal.responsible: 
-                manual_stage = PipelineStage.objects.filter(name__icontains="Новый заказ").first()
-                if manual_stage:
-                    first_stage = manual_stage
+            # 1. Ищем этап "Новый заказ" (без учета регистра и лишних пробелов)
+            first_stage = PipelineStage.objects.filter(
+                name__iregex=r'^\s*Новый заказ\s*$', 
+                is_active=True
+            ).first()
+            
+            # 2. Если не нашли (или это не ручная сделка), берем этап "Неразобранное" только если нет ответственного
+            if not first_stage and not deal.responsible:
+                first_stage = PipelineStage.objects.filter(name__icontains="Неразобранное", is_active=True).first()
+            
+            # 3. Если всё равно пусто — берем самый первый этап по порядку
+            if not first_stage:
+                first_stage = PipelineStage.objects.filter(is_active=True).order_by('order').first()
+                
             deal.stage_ref = first_stage
             
             try:
