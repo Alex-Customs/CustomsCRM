@@ -23,6 +23,7 @@ from django.db.models import Count, Sum, Q, F, ExpressionWrapper, FloatField, De
 from django.db.models.functions import Coalesce
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.conf import settings
 from django.urls import reverse
@@ -30,7 +31,6 @@ from django.utils import timezone
 from datetime import timedelta
 from django.views.decorators.csrf import csrf_exempt
 from django.contrib import messages as flash_messages
-from crm import views
 
 # --- ИМПОРТЫ ИЗ ЯДРА CRM ---
 from .models import (
@@ -38,7 +38,7 @@ from .models import (
     Broker, ContactPerson, 
     PipelineStage, DocumentChecklistItem, StageTaskTemplate,
     Document, BrokerContract, BrokerInvoice, ClosingDocument,
-    DeclarationCheckReport
+    DeclarationCheckReport, Supplier, DealPurchase, PurchaseDocument
 )
 
 # --- ИМПОРТЫ ИЗ CORE ---
@@ -163,6 +163,7 @@ def analytics_deals(request):
         full_name = f"{emp['responsible__last_name'] or ''} {emp['responsible__first_name'] or ''}".strip()
         name = full_name or emp['responsible__username'] or 'Неизвестный'
 
+        # 1) Задачи (как было)
         tasks_qs = Task.objects.filter(
             assigned_to_id=emp['responsible__id'],
             is_completed=True,
@@ -171,11 +172,31 @@ def analytics_deals(request):
             tasks_qs = tasks_qs.filter(created_at__date__gte=start_date)
         tasks_completed = tasks_qs.count()
 
+        # 2) НОВОЕ: сумма закупок по сделкам этого сотрудника за период
+        purchases_qs = DealPurchase.objects.filter(
+            deal__responsible_id=emp['responsible__id'],
+        )
+        if start_date:
+            purchases_qs = purchases_qs.filter(deal__created_at__date__gte=start_date)
+        purchases_total = purchases_qs.aggregate(
+            total=Coalesce(
+                Sum('amount'),
+                0,
+                output_field=DecimalField(max_digits=12, decimal_places=2)
+            )
+        )['total'] or 0
+
+        # 3) НОВОЕ: маржа = оплаченная сумма - закупки
+        paid_sum = float(emp['paid_sum'] or 0)
+        margin_sum = paid_sum - float(purchases_total)
+
         employee_stats.append({
             'name': name,
             'deals_count': emp['deals_count'],
             'won_count': emp['won_count'],
-            'paid_sum': float(emp['paid_sum']),
+            'paid_sum': paid_sum,
+            'purchases_sum': float(purchases_total),   # ← новое
+            'margin_sum': margin_sum,                    # ← новое
             'tasks_completed': tasks_completed,
         })
 
@@ -4600,3 +4621,123 @@ def delete_message(request, message_id):
         message.delete()
         flash_messages.success(request, 'Сообщение удалено.')
     return redirect('deals') # Или на 'unassigned_messages'
+
+# ============================================================
+#  ЗАКУПКИ ПО СДЕЛКАМ
+# ============================================================
+
+def purchase_add(request, deal_id):
+    """Добавить закупку к сделке."""
+    deal = get_object_or_404(Deal, id=deal_id)
+    if request.method == 'POST':
+        # supplier может прийти как ID (число) или как название (строка)
+        supplier_raw = request.POST.get('supplier', '').strip()
+        supplier = None
+        if supplier_raw:
+            if supplier_raw.isdigit():
+                supplier = Supplier.objects.filter(id=int(supplier_raw)).first()
+            else:
+                # Создаём нового поставщика, если не найден
+                supplier, _ = Supplier.objects.get_or_create(
+                    name=supplier_raw,
+                    defaults={'supplier_type': 'cert_body'}
+                )
+
+        purchase = DealPurchase.objects.create(
+            deal=deal,
+            supplier=supplier,
+            purchase_type=request.POST.get('purchase_type', 'certification'),
+            description=request.POST.get('description', ''),
+            amount=request.POST.get('amount') or 0,
+            invoice_number=request.POST.get('invoice_number') or None,
+            invoice_date=request.POST.get('invoice_date') or None,
+            paid=bool(request.POST.get('paid')),
+            created_by=request.user,
+        )
+
+        # Загрузка файлов
+        for f in request.FILES.getlist('documents'):
+            PurchaseDocument.objects.create(
+                purchase=purchase,
+                doc_type=request.POST.get('doc_type', 'invoice'),
+                file=f,
+                uploaded_by=request.user,
+            )
+
+        messages.success(request, f'Закупка на {purchase.amount} ₽ добавлена. Маржа пересчитана.')
+    return redirect('deal_detail', pk=deal.id)
+
+
+def purchase_delete(request, purchase_id):
+    """Удалить закупку."""
+    purchase = get_object_or_404(DealPurchase, id=purchase_id)
+    deal_id = purchase.deal.id
+    if request.method == 'POST':
+        purchase.delete()
+        messages.success(request, 'Закупка удалена.')
+    return redirect('deal_detail', pk=deal_id)
+
+
+def purchase_upload_doc(request, purchase_id):
+    """Загрузить документ к закупке."""
+    purchase = get_object_or_404(DealPurchase, id=purchase_id)
+    if request.method == 'POST' and request.FILES.get('file'):
+        PurchaseDocument.objects.create(
+            purchase=purchase,
+            doc_type=request.POST.get('doc_type', 'invoice'),
+            file=request.FILES['file'],
+            comment=request.POST.get('comment', ''),
+            uploaded_by=request.user,
+        )
+        messages.success(request, 'Документ загружен.')
+    return redirect('deal_detail', pk=purchase.deal.id)
+
+
+def purchase_doc_delete(request, doc_id):
+    """Удалить документ закупки."""
+    doc = get_object_or_404(PurchaseDocument, id=doc_id)
+    deal_id = doc.purchase.deal.id
+    if request.method == 'POST':
+        doc.file.delete(save=False)
+        doc.delete()
+        messages.success(request, 'Документ удалён.')
+    return redirect('deal_detail', pk=deal_id)
+
+
+def supplier_list(request):
+    """Список поставщиков + AJAX autocomplete."""
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        q = request.GET.get('q', '')
+        suppliers = Supplier.objects.filter(is_active=True, name__icontains=q)[:20]
+        data = [{
+            'id': s.id,
+            'name': s.name,
+            'inn': s.inn or '',
+            'type': s.get_supplier_type_display(),
+        } for s in suppliers]
+        return JsonResponse({'results': data})
+    suppliers = Supplier.objects.filter(is_active=True).order_by('name')
+    return render(request, 'crm/supplier_list.html', {'suppliers': suppliers})
+
+
+def supplier_create(request):
+    """Быстрое создание поставщика (AJAX)."""
+    if request.method == 'POST' and request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        try:
+            data = json.loads(request.body)
+        except json.JSONDecodeError:
+            return JsonResponse({'error': 'Invalid JSON'}, status=400)
+        if not data.get('name'):
+            return JsonResponse({'error': 'Название обязательно'}, status=400)
+        supplier = Supplier.objects.create(
+            name=data['name'].strip(),
+            supplier_type=data.get('supplier_type', 'cert_body'),
+            inn=data.get('inn') or None,
+            phone=data.get('phone') or None,
+            email=data.get('email') or None,
+        )
+        return JsonResponse({
+            'id': supplier.id,
+            'name': supplier.name,
+        })
+    return JsonResponse({'error': 'Invalid request'}, status=400)

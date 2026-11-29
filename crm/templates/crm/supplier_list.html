@@ -1,0 +1,41 @@
+{% extends 'crm/base.html' %}
+{% block title %}Поставщики услуг — Таможенная CRM{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+    <h1 style="margin: 0;">🏭 Поставщики услуг</h1>
+</div>
+
+<div class="table-container">
+    <table style="width: 100%; border-collapse: collapse;">
+        <thead>
+            <tr>
+                <th>Тип</th>
+                <th>Название</th>
+                <th>ИНН</th>
+                <th>Телефон</th>
+                <th>Email</th>
+                <th>Закупок</th>
+                <th>Действия</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for s in suppliers %}
+            <tr>
+                <td><span class="badge" style="background: var(--bg-main); padding: 3px 8px; border-radius: 4px; font-size: 11px;">{{ s.get_supplier_type_display }}</span></td>
+                <td><b>{{ s.name }}</b></td>
+                <td>{{ s.inn|default:"—" }}</td>
+                <td>{{ s.phone|default:"—" }}</td>
+                <td>{{ s.email|default:"—" }}</td>
+                <td>{{ s.purchases.count }}</td>
+                <td>
+                    <a href="/admin/crm/supplier/{{ s.id }}/change/" target="_blank" class="btn btn-secondary" style="padding: 4px 10px; font-size: 12px;">Ред.</a>
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 30px;">Поставщиков пока нет.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

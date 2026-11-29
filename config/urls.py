@@ -27,6 +27,12 @@ urlpatterns = [
     path('deal/<int:deal_id>/close/', views.deal_close, name='deal_close'),
     path('deal/<int:deal_id>/switch-checklist/<str:op_type>/', views.switch_checklist_type, name='switch_checklist_type'),
     path('api/deal/<int:deal_id>/update-result-code/', views.update_result_code, name='update_result_code'),
+    path('deal/<int:deal_id>/purchase/add/', views.purchase_add, name='purchase_add'),
+    path('purchase/<int:purchase_id>/delete/', views.purchase_delete, name='purchase_delete'),
+    path('purchase/<int:purchase_id>/upload/', views.purchase_upload_doc, name='purchase_upload_doc'),
+    path('purchase/doc/<int:doc_id>/delete/', views.purchase_doc_delete, name='purchase_doc_delete'),
+    path('suppliers/', views.supplier_list, name='supplier_list'),
+    path('suppliers/create/', views.supplier_create, name='supplier_create'),
 
     # Компании
     path('company/create/', views.company_create, name='company_create'),

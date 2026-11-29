@@ -158,30 +158,36 @@ class CommissionRule(models.Model):
 
 @receiver(post_save, sender=Deal)
 def auto_accrue_salary_on_close(sender, instance, created, **kwargs):
-    # Проверяем, что сделка успешно закрыта
     if instance.closing_status == 'won':
-        # Проверяем, не начисляли ли мы уже за эту сделку
         if hasattr(instance, 'salary_accrued') and instance.salary_accrued:
             return
         
-        # Находим процент для этой сделки
         percent = CommissionRule.get_percent_for(instance)
         
         if percent and percent > 0:
-            deal_amount = instance.amount or 0
-            accrued_sum = Decimal(str(deal_amount)) * Decimal(str(percent)) / Decimal('100')
+            # НОВОЕ: база = сумма сделки минус закупки (себестоимость)
+            # Это стимулирует сотрудников не завышать закупки и следить за маржой.
+            base_amount = instance.margin  # = amount - total_purchases
+            if base_amount <= 0:
+                # Маржа <= 0 — нечего начислять (или начисляем 0)
+                base_amount = Decimal('0')
             
-            # НАЧИСЛЯЕМ ЗА ТЕКУЩИЙ МЕСЯЦ (не за end_date)
+            accrued_sum = Decimal(str(base_amount)) * Decimal(str(percent)) / Decimal('100')
+            
+            if accrued_sum <= 0:
+                # Ничего не начисляем, но помечаем, чтобы не начислять в будущем
+                instance.salary_accrued = True
+                instance.save(update_fields=['salary_accrued'])
+                return
+            
             from django.utils import timezone
             now = timezone.now().date()
-            year = now.year
-            month = now.month
+            year, month = now.year, now.month
             
             from hr.models import Salary
             salary, _ = Salary.objects.get_or_create(
                 user=instance.responsible,
-                year=year,
-                month=month,
+                year=year, month=month,
                 defaults={'accrued': 0, 'bonus': 0, 'penalty': 0, 'paid': 0}
             )
             

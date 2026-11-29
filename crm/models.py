@@ -299,6 +299,30 @@ class Deal(models.Model):
     contract_number = models.CharField("Номер договора", max_length=50, blank=True, null=True)
     contract_date = models.DateField("Дата договора", blank=True, null=True)
 
+    @property
+    def total_purchases(self):
+        """Сумма всех закупок по сделке (себестоимость)."""
+        from django.db.models import Sum
+        result = self.purchases.aggregate(total=Sum('amount'))['total']
+        return result or 0
+
+    @property
+    def margin(self):
+        """Маржа = сумма сделки - сумма закупок."""
+        return (self.amount or 0) - self.total_purchases
+
+    @property
+    def margin_percent(self):
+        """Маржа в процентах от суммы сделки."""
+        if not self.amount or self.amount == 0:
+            return 0
+        return round(float(self.margin) / float(self.amount) * 100, 1)
+
+    @property
+    def is_certification(self):
+        """Является ли сделка сертификацией."""
+        return self.work_type == 'SERT'
+
     class Meta:
         verbose_name = "Сделка"
         verbose_name_plural = "Сделки"
@@ -306,8 +330,30 @@ class Deal(models.Model):
     def save(self, *args, **kwargs):
         if not self.index:
             year = timezone.now().strftime('%y')
-            count = Deal.objects.filter(work_type=self.work_type, created_at__year=timezone.now().year).count() + 1
-            self.index = f"{year}-{self.work_type}-{count}"
+            
+            # Ищем все сделки этого типа за этот год
+            deals_this_year = Deal.objects.filter(
+                work_type=self.work_type, 
+                created_at__year=timezone.now().year
+            )
+            
+            # Находим максимальный номер
+            max_num = 0
+            for d in deals_this_year:
+                # Формат индекса: "26-DT-30" -> берем последнюю часть
+                parts = d.index.split('-')
+                if len(parts) >= 3:
+                    try:
+                        num = int(parts[-1])
+                        if num > max_num:
+                            max_num = num
+                    except ValueError:
+                        pass
+            
+            # Следующий номер = максимальный + 1
+            next_num = max_num + 1
+            self.index = f"{year}-{self.work_type}-{next_num}"
+            
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -432,9 +478,6 @@ class StageTaskTemplate(models.Model):
 
 
 def upload_contract_to(instance, filename):
-    return f'contracts/{instance.broker.name}/{filename}'
-
-def upload_contract_to(instance, filename):
     # Формируем путь: contracts/{broker_name}/{filename}
     broker_name = instance.broker.name.replace(' ', '_') if instance.broker else 'unknown'
     return f'contracts/{broker_name}/{filename}'
@@ -541,3 +584,170 @@ class DeclarationCheckReport(models.Model):
         return f"Проверка {self.deal.index} от {self.created_at.strftime('%d.%m.%Y %H:%M')}"
 
 
+# ============================================================
+#  ЗАКУПКИ УСЛУГ ПО СДЕЛКЕ (СЕБЕСТОИМОСТЬ)
+# ============================================================
+
+def upload_purchase_doc_to(instance, filename):
+    try:
+        deal_index = instance.purchase.deal.index
+    except Exception:
+        deal_index = 'unknown'
+    return f'purchases/{deal_index}/{filename}'
+
+
+class Supplier(models.Model):
+    """Поставщик услуг (сертификационный орган, лаборатория, СВХ и т.п.)."""
+    # Типы поставщиков
+    SUPPLIER_TYPES = (
+        ('cert_body', 'Орган по сертификации'),
+        ('lab', 'Испытательная лаборатория'),
+        ('broker', 'Таможенный брокер'),
+        ('svh', 'Склад временного хранения'),
+        ('logistic', 'Логистика'),
+        ('translator', 'Переводчик / нотариус'),
+        ('other', 'Прочее'),
+    )
+    supplier_type = models.CharField(
+        "Тип поставщика",
+        max_length=20,
+        choices=SUPPLIER_TYPES,
+        default='cert_body'
+    )
+    name = models.CharField("Название", max_length=255)
+    inn = models.CharField("ИНН", max_length=12, blank=True, null=True)
+    kpp = models.CharField("КПП", max_length=9, blank=True, null=True)
+    ogrn = models.CharField("ОГРН", max_length=15, blank=True, null=True)
+    address = models.TextField("Адрес", blank=True, null=True)
+    phone = models.CharField("Телефон", max_length=30, blank=True, null=True)
+    email = models.EmailField("Email", blank=True, null=True)
+    contact_person = models.CharField("Контактное лицо", max_length=255, blank=True, null=True)
+    notes = models.TextField("Примечания", blank=True, null=True)
+
+    bank_name = models.CharField("Банк", max_length=255, blank=True, null=True)
+    bank_account = models.CharField("Расчётный счёт", max_length=30, blank=True, null=True)
+    bank_corr = models.CharField("Корр. счёт", max_length=30, blank=True, null=True)
+    bank_bik = models.CharField("БИК", max_length=15, blank=True, null=True)
+
+    is_active = models.BooleanField("Активен", default=True)
+    created_at = models.DateTimeField("Дата создания", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Поставщик услуг"
+        verbose_name_plural = "Поставщики услуг"
+        ordering = ['name']
+
+    def __str__(self):
+        return f"{self.name} ({self.get_supplier_type_display()})"
+
+
+class DealPurchase(models.Model):
+    """Закупка услуги по сделке (себестоимость).
+    
+    Для сделки типа «Сертификация» (SERT) — покупка услуги 
+    у сертификационного органа.
+    Итоговая маржа = Deal.amount - сумма всех DealPurchase.amount.
+    """
+    PURCHASE_TYPES = (
+        ('certification', 'Сертификация'),
+        ('laboratory', 'Лабораторные испытания'),
+        ('certificate', 'Сертификат / декларация'),
+        ('broker', 'Услуги брокера'),
+        ('svh', 'Склад временного хранения'),
+        ('delivery', 'Доставка / логистика'),
+        ('translation', 'Перевод / нотариат'),
+        ('other', 'Прочее'),
+    )
+
+    deal = models.ForeignKey(
+        Deal,
+        on_delete=models.CASCADE,
+        related_name='purchases',
+        verbose_name="Сделка"
+    )
+    supplier = models.ForeignKey(
+        Supplier,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='purchases',
+        verbose_name="Поставщик"
+    )
+    purchase_type = models.CharField(
+        "Тип закупки",
+        max_length=30,
+        choices=PURCHASE_TYPES,
+        default='certification'
+    )
+    description = models.CharField(
+        "Описание услуги",
+        max_length=500,
+        help_text="Например: «Сертификат соответствия ТР ТС 007/2011»"
+    )
+    amount = models.DecimalField(
+        "Сумма закупки (₽)",
+        max_digits=12,
+        decimal_places=2,
+        default=0
+    )
+    paid = models.BooleanField("Оплачено поставщику", default=False)
+    payment_date = models.DateField("Дата оплаты", blank=True, null=True)
+
+    invoice_number = models.CharField("Номер счёта поставщика", max_length=100, blank=True, null=True)
+    invoice_date = models.DateField("Дата счёта", blank=True, null=True)
+
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_purchases',
+        verbose_name="Кто создал"
+    )
+    created_at = models.DateTimeField("Дата создания", auto_now_add=True)
+    updated_at = models.DateTimeField("Обновлено", auto_now=True)
+
+    class Meta:
+        verbose_name = "Закупка по сделке"
+        verbose_name_plural = "Закупки по сделкам"
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.get_purchase_type_display()}: {self.description[:50]} — {self.amount} ₽"
+
+
+class PurchaseDocument(models.Model):
+    """Документ закупки (счёт, акт, договор, сертификат от поставщика)."""
+    DOC_TYPES = (
+        ('invoice', 'Счёт на оплату'),
+        ('act', 'Акт выполненных работ'),
+        ('contract', 'Договор'),
+        ('certificate', 'Сертификат / Декларация'),
+        ('payment', 'Платёжное поручение'),
+        ('other', 'Прочее'),
+    )
+    purchase = models.ForeignKey(
+        DealPurchase,
+        on_delete=models.CASCADE,
+        related_name='documents',
+        verbose_name="Закупка"
+    )
+    doc_type = models.CharField("Тип документа", max_length=20, choices=DOC_TYPES, default='invoice')
+    file = models.FileField("Файл", upload_to=upload_purchase_doc_to)
+    comment = models.CharField("Комментарий", max_length=255, blank=True, null=True)
+    uploaded_at = models.DateTimeField("Загружено", auto_now_add=True)
+    uploaded_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='uploaded_purchase_docs',
+        verbose_name="Кто загрузил"
+    )
+
+    class Meta:
+        verbose_name = "Документ закупки"
+        verbose_name_plural = "Документы закупок"
+        ordering = ['-uploaded_at']
+
+    def __str__(self):
+        return f"{self.get_doc_type_display()} ({self.purchase})"

@@ -7,7 +7,7 @@ from .models import (
     CalculationHistory, DealHistory, PipelineStage,
     DocumentChecklistItem, StageTaskTemplate,
     BrokerContract, BrokerInvoice, ClosingDocument,
-    Service, CompanyService
+    Service, CompanyService, Supplier, DealPurchase, PurchaseDocument
 )
 from .services import get_company_by_inn
 from core.models import UserProfile, GlobalSettings, Child
@@ -83,17 +83,38 @@ class ContactPersonAdmin(admin.ModelAdmin):
 # ============================================================
 #  СДЕЛКИ И ВОРОНКА
 # ============================================================
+
+@admin.action(description='Пересчитать зарплату по сделкам')
+def recalc_salary(modeladmin, request, queryset):
+    """Сбрасывает флаг salary_accrued и пересохраняет сделку —
+    это триггерит сигнал auto_accrue_salary_on_close в hr/models.py.
+    Полезно после добавления закупок в уже закрытую сделку."""
+    for deal in queryset:
+        if deal.closing_status == 'won':
+            deal.salary_accrued = False
+            deal.save(update_fields=['salary_accrued'])
+            deal.save()  # повторный save() запускает post_save сигнал
+
+
 @admin.register(Deal)
 class DealAdmin(admin.ModelAdmin):
     list_display = (
         'index', 'title', 'company', 'work_type',
-        'stage', 'amount', 'is_paid', 'responsible', 'created_at',
+        'stage', 'amount', 'margin', 'closing_status',
+        'is_paid', 'responsible', 'created_at',
     )
     search_fields = ('index', 'title', 'company__name', 'company__inn')
-    list_filter = ('work_type', 'stage', 'is_paid', 'responsible')
+    list_filter = ('work_type', 'closing_status', 'stage', 'is_paid', 'responsible')
     readonly_fields = ('index', 'created_at')
     date_hierarchy = 'created_at'
     autocomplete_fields = ('company', 'responsible')
+    actions = [recalc_salary]
+
+    def margin(self, obj):
+        return f"{obj.margin} ₽"
+    margin.short_description = 'Маржа'
+
+
 
 @admin.register(PipelineStage)
 class PipelineStageAdmin(admin.ModelAdmin):
@@ -209,3 +230,27 @@ class CompanyServiceAdmin(admin.ModelAdmin):
     list_filter = ('company', 'service')
     search_fields = ('company__name', 'service__name')
     autocomplete_fields = ('company', 'service')
+
+# ============================================================
+#  ДОБАВЛЕНИЕ СЧЕТОВ
+# ============================================================
+
+@admin.register(Supplier)
+class SupplierAdmin(admin.ModelAdmin):
+    list_display = ('name', 'supplier_type', 'inn', 'phone', 'email', 'is_active')
+    list_filter = ('supplier_type', 'is_active')
+    search_fields = ('name', 'inn')
+
+
+class PurchaseDocumentInline(admin.TabularInline):
+    model = PurchaseDocument
+    extra = 1
+
+
+@admin.register(DealPurchase)
+class DealPurchaseAdmin(admin.ModelAdmin):
+    list_display = ('deal', 'purchase_type', 'supplier', 'amount', 'paid', 'created_at')
+    list_filter = ('purchase_type', 'paid', 'supplier')
+    search_fields = ('deal__index', 'deal__title', 'description', 'invoice_number')
+    autocomplete_fields = ('deal', 'supplier')
+    inlines = [PurchaseDocumentInline]

@@ -612,7 +612,8 @@
                     <div class="prop-label">Сумма:</div>
                     <div class="prop-value">{{ deal.amount|floatformat:2|default:"0.00" }} ₽</div>
                 </div>
-                
+                {% include 'crm/_purchases_block.html' with deal=deal %}
+
                 <!-- Договор -->
                 {% if deal.contract_number or deal.broker %}
                 <div class="property">

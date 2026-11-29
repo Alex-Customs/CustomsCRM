@@ -114,6 +114,8 @@
                     <th>Сделок</th>
                     <th>Успешных</th>
                     <th>Сумма оплаченных (₽)</th>
+                    <th>Закупки (₽)</th>
+                    <th>Маржа (₽)</th>
                     <th>Задач выполнено</th>
                 </tr>
             </thead>
@@ -124,11 +126,15 @@
                     <td>{{ stat.deals_count }}</td>
                     <td class="won">{{ stat.won_count }}</td>
                     <td class="highlight">{{ stat.paid_sum|floatformat:2 }}</td>
+                    <td style="color: var(--danger);">{{ stat.purchases_sum|floatformat:2 }}</td>
+                    <td style="color: {% if stat.margin_sum >= 0 %}var(--accent){% else %}var(--danger){% endif %}; font-weight: bold;">
+                        {{ stat.margin_sum|floatformat:2 }}
+                    </td>
                     <td>{{ stat.tasks_completed }}</td>
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 30px;">Нет данных за выбранный период.</td>
+                    <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 30px;">Нет данных за выбранный период.</td>
                 </tr>
                 {% endfor %}
             </tbody>

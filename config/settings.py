@@ -29,22 +29,15 @@ SECRET_KEY = os.getenv('SECRET_KEY')
 # Безопасность (для продакшена)
 DEBUG = os.environ.get('DEBUG', 'False').lower() == 'true'
 
-ALLOWED_HOSTS = os.environ.get(
-    'DJANGO_ALLOWED_HOSTS',
-    'localhost,127.0.0.1'
-).split(',')
+ALLOWED_HOSTS = ['crm.e-10.ru', '194.32.248.57', '127.0.0.1', 'localhost']
 
 
-# Если вы используете HTTPS (SSL) — раскомментируйте для продакшена:
-# SECURE_SSL_REDIRECT = True
-# SESSION_COOKIE_SECURE = True
-# CSRF_COOKIE_SECURE = True
-
+# Если вы используете HTTPS (SSL) — раскомментируй для продакшена:
 # Для отладки на компьютере (когда DEBUG=True) — эти строки не нужны
-if not DEBUG:
-    SECURE_SSL_REDIRECT = os.environ.get('SECURE_SSL_REDIRECT', 'False').lower() == 'true'
-    SESSION_COOKIE_SECURE = os.environ.get('SESSION_COOKIE_SECURE', 'False').lower() == 'true'
-    CSRF_COOKIE_SECURE = os.environ.get('CSRF_COOKIE_SECURE', 'False').lower() == 'true'
+#if not DEBUG:
+#    SECURE_SSL_REDIRECT = True
+#    SESSION_COOKIE_SECURE = True
+#    CSRF_COOKIE_SECURE = True
 
 
 # Application definition
