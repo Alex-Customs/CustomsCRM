@@ -36,6 +36,9 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 # Безопасность (для продакшена)
 DEBUG = os.environ.get('DEBUG', 'False').lower() == 'true'
 
+# Если сервер использует SSL, включаем редиректы (читаем из .env)
+USE_SSL = os.environ.get('USE_SSL', 'False').lower() == 'true'
+
 ALLOWED_HOSTS = os.environ.get(
     'ALLOWED_HOSTS',
     'crm.e-10.ru,194.32.248.57'
@@ -48,7 +51,7 @@ SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 
 # Для отладки на компьютере (когда DEBUG=True) — эти строки не нужны
-if not DEBUG:
+if USE_SSL and not DEBUG:
     # Перенаправление всего трафика на HTTPS
     SECURE_SSL_REDIRECT = True
     
