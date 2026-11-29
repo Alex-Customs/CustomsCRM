@@ -44,12 +44,6 @@ ALLOWED_HOSTS = os.environ.get(
     'crm.e-10.ru,194.32.248.57'
 ).split(',')
 
-
-# Если вы используете HTTPS (SSL) — раскомментируйте для продакшена:
-SECURE_SSL_REDIRECT = True
-SESSION_COOKIE_SECURE = True
-CSRF_COOKIE_SECURE = True
-
 # Для отладки на компьютере (когда DEBUG=True) — эти строки не нужны
 if USE_SSL and not DEBUG:
     # Перенаправление всего трафика на HTTPS
