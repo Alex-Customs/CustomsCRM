@@ -77,13 +77,14 @@ class DealForm(forms.ModelForm):
     )
     class Meta:
         model = Deal
-        fields = ['title', 'company', 'work_type', 'amount', 'responsible', 'start_date', 'end_date']
+        fields = ['title', 'company', 'work_type', 'amount', 'responsible', 'broker', 'start_date', 'end_date']
         widgets = {
             'title': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Например: Импорт оборудования'}),
             'company': forms.Select(attrs={'class': 'form-input select2'}),
             'work_type': forms.Select(attrs={'class': 'form-input'}),
             'amount': forms.NumberInput(attrs={'class': 'form-input', 'placeholder': '0.00', 'step': '0.01'}),
             'responsible': forms.Select(attrs={'class': 'form-input'}),
+            'broker': forms.Select(attrs={'class': 'form-input'}),
             'start_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
             'end_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
         }
@@ -93,6 +94,8 @@ class DealForm(forms.ModelForm):
         self.fields['work_type'].choices = [('', '— Выберите тип работы —')] + list(WORK_TYPES)
         self.fields['company'].empty_label = "— Выберите компанию —"
         self.fields['amount'].widget.attrs.pop('currency', None)
+        self.fields['broker'].empty_label = "— Выберите брокера —"
+        self.fields['broker'].required = False  # необязательный
 
     def clean_amount(self):
         amount = self.cleaned_data.get('amount')
@@ -111,10 +114,11 @@ class DealEditForm(forms.ModelForm):
         fields = ['title', 'company', 'work_type', 'amount', 'responsible', 
                   'stage_ref', 'dt_number', 'start_date', 'end_date',
                   'result_code', 'security_amount', 'security_deadline',
-                  'payment_type', 'is_paid', 'payment_date']
+                  'payment_type', 'is_paid', 'payment_date', 'broker', 'contract_number', 'contract_date']
         widgets = {
             'title': forms.TextInput(attrs={'class': 'form-input'}),
             'company': forms.Select(attrs={'class': 'form-input'}),
+            'broker': forms.Select(attrs={'class': 'form-input'}),
             'work_type': forms.Select(attrs={'class': 'form-input'}),
             'amount': forms.TextInput(attrs={'class': 'form-input', 'inputmode': 'decimal'}),
             'responsible': forms.Select(attrs={'class': 'form-input'}),

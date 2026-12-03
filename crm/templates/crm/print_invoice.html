@@ -128,7 +128,12 @@
             <tbody>
                 <tr>
                     <td>1</td>
-                    <td>Консалтинговые услуги в сфере таможенного оформления и сертификации (Заказ {{ invoice.deal.index|default:"—" }} / {{invoice.deal.dt_number}})</td>
+                    <td>Консалтинговые услуги в сфере таможенного оформления и/или сертификации (
+                        {% if invoice.deal.dt_number %}
+                        Заказ {{ invoice.deal.index }} / применялось к {{ invoice.deal.dt_number }}
+                        {% else %}
+                        Заказ {{ invoice.deal.index }} / № документа будет указан в акте работ
+                        {% endif %})</td>
                     <td>1</td>
                     <td>шт.</td>
                     <td>Без НДС</td>
