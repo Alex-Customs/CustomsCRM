@@ -84,7 +84,15 @@
             <div>
                 <h1 style="margin: 0; font-size: 22px;">Счёт на оплату № {{ invoice.invoice_number }}</h1>
                 <p>от {{ invoice.invoice_date|date:"d.m.Y" }} г.</p>
-                <p>Договор на услуги № {{ invoice.deal.contract_number|default:"—" }} от {{ invoice.deal.contract_date|date:"d.m.Y"|default:"—" }} г.</p>
+                <p>{% with contract=invoice.deal.brokercontract_set.first %}
+                        {% if contract %}
+                            <p>Договор на услуги № {{ contract.contract_number }} от {{ contract.contract_date|date:"d.m.Y" }} г.</p>
+                        {% elif invoice.deal.contract_number %}
+                            <p>Договор на услуги № {{ invoice.deal.contract_number }} от {{ invoice.deal.contract_date|date:"d.m.Y" }} г.</p>
+                        {% else %}
+                            <p>Договор на услуги № — от — г.</p>
+                        {% endif %}
+                    {% endwith %}</p>
             </div>
         </div>
 

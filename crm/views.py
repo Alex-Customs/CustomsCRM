@@ -1819,8 +1819,14 @@ def print_invoice(request, invoice_id):
     img.save(buffer, format="PNG")
     qr_base64 = base64.b64encode(buffer.getvalue()).decode()
 
+    # Ищем договор: сначала по сделке, потом по компании
+    contract = BrokerContract.objects.filter(deal=invoice.deal).first()
+    if not contract and invoice.company:
+        contract = BrokerContract.objects.filter(company=invoice.company).first()
+
     return render(request, 'crm/print_invoice.html', {
         'invoice': invoice,
+        'contract': contract,
         'qr_code': qr_base64
     })
 
