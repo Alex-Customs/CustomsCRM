@@ -2,6 +2,7 @@ from django.db import models
 from django.contrib.auth.models import User
 import datetime
 from crm.models import Company, Deal, ContactPerson
+import re
 
 
 class Channel(models.Model):
@@ -65,6 +66,16 @@ class Message(models.Model):
 
     def __str__(self):
         return f"[{self.get_direction_display()}] {self.text[:50]}"
+
+    @property
+    def clean_text(self):
+        text = self.text or ''
+        # Убираем блоки "From:/Sent:/To:" в начале (если дублируются)
+        # и всё после "Original Message"
+        for marker in ['-----Original Message-----', '\nFrom:', '\nОт:']:
+            if marker in text:
+                text = text.split(marker)[0]
+        return text.strip()
 
 # ============================================================
 #  ВНУТРЕННИЕ ЧАТЫ СОТРУДНИКОВ

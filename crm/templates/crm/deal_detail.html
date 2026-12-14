@@ -351,10 +351,10 @@
                             </div>
                             <span style="color: var(--text-muted);">{{ msg.created_at|date:"d.m.Y H:i" }}</span>
                         </div>
-                        <div style="font-size: 14px; white-space: pre-wrap; color: var(--text-main);">{{ msg.text }}</div>
+                        <div style="font-size: 14px; white-space: pre-wrap; color: var(--text-main); line-height: 1.6; word-break: break-word; max-height: 300px; overflow-y: auto;">{{ msg.clean_text }}</div>
                         
                             {% if msg.attachments %}
-                                <div class="attachments-container" style="margin-top: 8px;">
+                                <div class="attachments-container" data-msg-id="{{ msg.id }}" style="margin-top: 8px; font-size: 12px;">
                                     {{ msg.attachments|json_script:msg.id }}
                                 </div>
                             {% endif %}
@@ -362,6 +362,16 @@
                 {% empty %}
                     <p style="color: var(--text-muted); text-align: center; padding: 20px;">Нет сообщений по этой сделке.</p>
                 {% endfor %}
+            </div>
+            <div style="margin-top: 15px; border-top: 1px solid var(--border-color); padding-top: 15px;">
+                <form method="POST" action="{% url 'send_message_from_deal' deal.id %}" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <textarea name="text" class="form-input" rows="3" placeholder="Написать ответ клиенту..." required></textarea>
+                    <div style="display: flex; gap: 10px; margin-top: 10px; align-items: center;">
+                        <input type="file" name="attachments" multiple class="form-input" style="flex: 1;">
+                        <button type="submit" class="btn" style="background: var(--accent); color: #fff;">📤 Отправить</button>
+                    </div>
+                </form>
             </div>
         </div>
 
@@ -892,19 +902,19 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.attachments-container').forEach(container => {
         const scriptTag = container.querySelector('script[type="application/json"]');
         if (!scriptTag) return;
-        
         try {
             const attachments = JSON.parse(scriptTag.textContent);
             if (!Array.isArray(attachments)) return;
-            
             attachments.forEach(att => {
                 const link = document.createElement('a');
                 link.href = att.url;
                 link.target = '_blank';
                 link.innerText = '📎 ' + att.name;
-                link.style.display = 'block';
+                link.style.display = 'inline-block';
                 link.style.color = 'var(--accent)';
                 link.style.fontSize = '12px';
+                link.style.marginRight = '8px';
+                link.style.marginTop = '4px';
                 container.appendChild(link);
             });
         } catch(e) {

@@ -104,18 +104,76 @@
 {% block content %}
 <h1 style="margin-top: 0; margin-bottom: 20px;">Воронка продаж</h1>
 
+<!-- Панель неразобранных сообщений -->
+{% if unassigned_messages %}
+<div id="unread-panel" style="background: var(--bg-panel); border: 1px solid var(--border-color); border-radius: 10px; padding: 15px; margin-bottom: 20px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+        <h3 style="margin: 0; font-size: 16px; color: var(--text-muted); text-transform: uppercase;">
+            📬 Неразобранные сообщения ({{ unassigned_messages|length }})
+        </h3>
+        <a href="{% url 'unassigned_messages' %}" style="color: var(--accent); text-decoration: none; font-size: 13px;">Открыть все →</a>
+    </div>
+    <div style="display: flex; gap: 10px; overflow-x: auto; padding-bottom: 5px;">
+        {% for msg in unassigned_messages %}
+        <div class="unread-msg-drag"
+             draggable="true"
+             data-message-id="{{ msg.id }}"
+             ondragstart="onMsgDragStart(event)"
+             ondragend="onMsgDragEnd(event)"
+             style="min-width: 240px; max-width: 240px; background: var(--bg-main); padding: 10px; border-radius: 6px; border-left: 3px solid var(--accent); cursor: grab; user-select: none;">
+            <div style="display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted);">
+                <b style="color: var(--text-main);">{{ msg.sender|truncatechars:20 }}</b>
+                <span>{{ msg.created_at|date:"d.m H:i" }}</span>
+            </div>
+            <div style="font-size: 12px; margin-top: 4px;">{{ msg.subject|default:"(без темы)"|truncatechars:40 }}</div>
+            <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">{{ msg.text|truncatechars:80 }}</div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
 <div class="board" id="kanban-board">
     {% for col in board %}
     <div class="column" style="border-top-color: {{ col.stage.color }};">
         <div class="column-header">
             <span>{{ col.stage.name }}</span>
-            <span class="column-count">{{ col.deals|length }}</span>
+            <span class="column-count">{{ col.deals|length }}{% if col.messages %} + {{ col.messages|length }} 📬{% endif %}</span>
         </div>
 
         <div class="deal-list" data-stage-id="{{ col.stage.id }}">
+            {% if col.is_unassigned %}
+                {# Сообщения в колонке "Неразобранное" #}
+                {% for msg in col.messages %}
+                <div class="unread-msg-drag"
+                    draggable="true"
+                    data-message-id="{{ msg.id }}"
+                    ondragstart="onMsgDragStart(event)"
+                    ondragend="onMsgDragEnd(event)"
+                    style="background: var(--bg-main); padding: 10px; border-radius: 6px; margin-bottom: 8px; border-left: 3px solid var(--accent); cursor: grab; user-select: none;">
+                    <div style="display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted);">
+                        <b style="color: var(--text-main);">{{ msg.sender|truncatechars:20 }}</b>
+                        <span>{{ msg.created_at|date:"d.m H:i" }}</span>
+                    </div>
+                    <div style="font-size: 12px; margin-top: 4px; font-weight: bold;">{{ msg.subject|default:"(без темы)"|truncatechars:40 }}</div>
+                    <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">{{ msg.text|truncatechars:80 }}</div>
+                </div>
+                {% empty %}
+                <div style="color: var(--text-muted); text-align: center; padding: 20px; font-size: 13px;">
+                    📭 Нет неразобранных сообщений
+                </div>
+                {% endfor %}
+            {% endif %}
+
+            {# Сделки #}
             {% for deal in col.deals %}
-            <!-- draggable="false" отключает нативное перетаскивание браузера -->
-            <a href="{% url 'deal_detail' deal.id %}" class="deal-card" data-id="{{ deal.id }}" draggable="false">
+            <a href="{% url 'deal_detail' deal.id %}" 
+            class="deal-card" 
+            data-id="{{ deal.id }}" 
+            draggable="false"
+            ondragover="onDealCardDragOver(event)"
+            ondragleave="onDealCardDragLeave(event)"
+            ondrop="onDealCardDrop(event, {{ deal.id }})">
                 <div class="deal-index">{{ deal.index }}</div>
                 <div class="deal-title">{{ deal.title }}</div>
                 <div class="deal-company">{{ deal.company.name }}</div>
@@ -148,6 +206,59 @@
 {% endblock %}
 
 {% block extra_js %}
+let draggedMsgId = null;
+
+function onMsgDragStart(event) {
+    draggedMsgId = event.currentTarget.dataset.messageId;
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', draggedMsgId);
+    event.currentTarget.style.opacity = '0.5';
+}
+
+function onMsgDragEnd(event) {
+    event.currentTarget.style.opacity = '1';
+    draggedMsgId = null;
+}
+
+function onDealCardDragOver(event) {
+    // Проверяем, что тащим именно сообщение, а не сделку
+    if (!draggedMsgId) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    event.currentTarget.style.border = '2px dashed var(--accent)';
+}
+
+function onDealCardDragLeave(event) {
+    event.currentTarget.style.border = '';
+}
+
+function onDealCardDrop(event, dealId) {
+    if (!draggedMsgId) return;
+    event.preventDefault();
+    event.currentTarget.style.border = '';
+    const msgId = event.dataTransfer.getData('text/plain') || draggedMsgId;
+    if (!msgId) return;
+
+    fetch(`/messages/${msgId}/assign/`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': '{{ csrf_token }}'
+        },
+        body: JSON.stringify({ deal_id: dealId })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.status === 'success') {
+            showToast('Сообщение привязано к сделке', 'success');
+            const card = document.querySelector(`.unread-msg-drag[data-message-id="${msgId}"]`);
+            if (card) card.remove();
+        } else {
+            showToast('Ошибка: ' + (data.message || 'неизвестно'), 'error');
+        }
+    })
+    .catch(() => showToast('Ошибка соединения', 'error'));
+}
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function () {

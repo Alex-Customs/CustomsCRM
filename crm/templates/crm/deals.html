@@ -142,6 +142,19 @@
                     <a href="?view={{ view_type }}&archive=1" class="btn" style="background: var(--bg-hover); color: var(--text-main); text-decoration: none; padding: 8px 15px; border-radius: 6px; border: 1px solid var(--border-color);">📁 Архив (закрытые)</a>
                 {% endif %}
             {% endif %}
+            <!-- Кнопка Неразобранные сообщения -->
+            {% if user.is_superuser or user.is_staff %}
+                <a href="{% url 'unassigned_messages' %}" 
+                class="btn" 
+                style="background: var(--danger); color: #fff; text-decoration: none; padding: 8px 15px; border-radius: 6px; font-weight: bold; display: inline-flex; align-items: center; gap: 5px;">
+                    📥 Неразобранные
+                    {% if unassigned_messages_count %}
+                        <span style="background: #fff; color: var(--danger); border-radius: 10px; padding: 1px 7px; font-size: 12px; font-weight: bold;">
+                            {{ unassigned_messages_count }}
+                        </span>
+                    {% endif %}
+                </a>
+            {% endif %}
         </div>
 
         <!-- Правая часть: Поиск -->

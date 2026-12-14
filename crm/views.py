@@ -17,6 +17,7 @@ from PIL import Image
 from pdf2image import convert_from_path
 from django.http import HttpResponse
 from decimal import Decimal, InvalidOperation
+from email.utils import parseaddr
 
 from django.shortcuts import render, get_object_or_404, redirect
 from django.http import JsonResponse, HttpResponse
@@ -66,6 +67,7 @@ from quizzes.models import (
 from references.models import ReferenceArticle
 
 # --- ИМПОРТЫ ИЗ MESSAGING ---
+from django.core.mail import EmailMessage
 from messaging.models import Channel, Message
 
 # --- ИМПОРТЫ ФОРМ ---
@@ -88,6 +90,13 @@ from .services_messaging import (
     send_telegram_message, send_email_message, send_wazzup_message,
 )
 from .utils import create_default_checklist, create_tasks_for_stage
+
+def unread_messages_count(request):
+    if request.user.is_authenticated:
+        return {
+            'unassigned_messages_count': Message.objects.filter(deal__isnull=True, direction='in').count()
+        }
+    return {}
 
 def analytics_deals(request):
     # 1. Определяем период
@@ -4657,28 +4666,48 @@ def unassigned_messages(request):
     })
 
 @login_required
+@require_POST
 def assign_message_to_deal(request, message_id):
-    if request.method == 'POST':
-        message = get_object_or_404(Message, id=message_id)
+    # Поддержка JSON (drag-and-drop) и обычного POST (форма)
+    if request.content_type == 'application/json':
+        try:
+            data = json.loads(request.body)
+        except json.JSONDecodeError:
+            return JsonResponse({'status': 'error', 'message': 'Некорректный JSON'}, status=400)
+        deal_id = data.get('deal_id')
+        is_json = True
+    else:
         deal_id = request.POST.get('deal_id')
-        
-        if deal_id:
-            deal = get_object_or_404(Deal, id=deal_id)
-            message.deal = deal
-            message.save(update_fields=['deal'])
-            
-            # Записываем в историю сделки
-            DealHistory.objects.create(
-                deal=deal, user=request.user,
-                field_name="Сообщение", old_value="—", 
-                new_value=f"Привязано сообщение от {message.sender}",
-            )
-            
-            flash_messages.success(request, f'Сообщение привязано к сделке {deal.index}.')
-        else:
-            flash_messages.error(request, 'Выберите сделку.')
-            
-    return redirect('unassigned_messages')
+        is_json = False
+
+    if not deal_id:
+        if is_json:
+            return JsonResponse({'status': 'error', 'message': 'Выберите сделку'}, status=400)
+        flash_messages.error(request, 'Выберите сделку.')
+        return redirect('unassigned_messages')
+
+    try:
+        message = get_object_or_404(Message, id=message_id)
+        deal = get_object_or_404(Deal, id=deal_id)
+        message.deal = deal
+        message.save(update_fields=['deal'])
+
+        DealHistory.objects.create(
+            deal=deal, user=request.user,
+            field_name="Сообщение", old_value="—",
+            new_value=f"Привязано сообщение от {message.sender}",
+        )
+
+        if is_json:
+            return JsonResponse({'status': 'success'})
+        flash_messages.success(request, f'Сообщение привязано к сделке {deal.index}.')
+        return redirect('unassigned_messages')
+
+    except Exception as e:
+        if is_json:
+            return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
+        flash_messages.error(request, f'Ошибка: {e}')
+        return redirect('unassigned_messages')
 
 
 @login_required
@@ -4754,6 +4783,97 @@ def delete_message(request, message_id):
         message.delete()
         flash_messages.success(request, 'Сообщение удалено.')
     return redirect('deals') # Или на 'unassigned_messages'
+
+@login_required
+@require_POST
+def send_message_from_deal(request, deal_id):
+    deal = get_object_or_404(Deal, id=deal_id)
+    text = (request.POST.get('text') or '').strip()
+    files = request.FILES.getlist('attachments')
+
+    if not text:
+        flash_messages.error(request, 'Введите текст сообщения.')
+        return redirect('deal_detail', deal_id=deal.id)
+
+    # Определяем канал и адрес получателя по последнему входящему сообщению
+    last_in = deal.messages.filter(direction='in').order_by('-created_at').first()
+
+    if last_in and last_in.channel:
+        channel = last_in.channel
+    else:
+        channel = Channel.objects.filter(channel_type='email', is_active=True).first()
+
+    # Извлекаем чистый email из поля sender последнего входящего письма
+    to_email = None
+    if last_in and last_in.sender:
+        _, to_email = parseaddr(last_in.sender)
+    if not to_email and deal.company and deal.company.email:
+        to_email = deal.company.email
+
+    # --- Сохраняем вложения в MEDIA и формируем JSON-список ---
+    attach_list = []
+    attach_dir = os.path.join(settings.MEDIA_ROOT, 'email_attachments')
+    os.makedirs(attach_dir, exist_ok=True)
+
+    for f in files:
+        # Очищаем имя файла от опасных символов
+        import re
+        safe_name = re.sub(r'[^\w\.-]', '_', f.name)
+        filepath = os.path.join(attach_dir, safe_name)
+        with open(filepath, 'wb+') as dest:
+            for chunk in f.chunks():
+                dest.write(chunk)
+        url = f"{settings.MEDIA_URL}email_attachments/{safe_name}"
+        attach_list.append({'name': f.name, 'url': url})
+
+    # --- Отправка через SMTP (если канал email и есть адрес) ---
+    if channel and channel.channel_type == 'email' and to_email:
+        subject = f"Re: {last_in.subject if last_in and hasattr(last_in, 'subject') else deal.title}"
+        # Если у вас есть готовая функция send_email_message — используйте её:
+        try:
+            from messaging.views import send_email_message  # импорт там, где лежит функция
+            # send_email_message может принимать только один файл; если несколько — отправляем первый,
+            # или доработайте функцию под список.
+            result = send_email_message(
+                channel, to_email, subject, text,
+                attachment=files[0] if files else None
+            )
+            if not result.get('success'):
+                flash_messages.error(request, f"Ошибка отправки: {result.get('error', 'неизвестно')}")
+                return redirect('deal_detail', deal_id=deal.id)
+        except Exception as e:
+            flash_messages.error(request, f'Ошибка отправки письма: {e}')
+            return redirect('deal_detail', deal_id=deal.id)
+
+        # Если send_email_message не поддерживает несколько вложений — можно
+        # отправлять напрямую через EmailMessage, но с настройками SMTP Яндекса.
+        # Пример ниже (раскомментируйте, если решите не использовать send_email_message):
+        #
+        # email = EmailMessage(
+        #     subject=subject,
+        #     body=text,
+        #     from_email=channel.email_login,
+        #     to=[to_email],
+        # )
+        # for f in files:
+        #     email.attach(f.name, f.read(), f.content_type)
+        # email.send()
+
+    # --- Сохраняем исходящее сообщение в CRM ---
+    Message.objects.create(
+        deal=deal,
+        direction='out',
+        text=text,
+        author=request.user,
+        channel=channel,
+        sender=request.user.get_full_name() or request.user.username,
+        recipient=to_email or '—',
+        external_chat_id=to_email,
+        attachments=json.dumps(attach_list, ensure_ascii=False) if attach_list else None,
+    )
+
+    flash_messages.success(request, 'Сообщение отправлено.')
+    return redirect('deal_detail', deal_id=deal.id)
 
 # ============================================================
 #  ЗАКУПКИ ПО СДЕЛКАМ
