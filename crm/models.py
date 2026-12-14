@@ -271,6 +271,9 @@ class Deal(models.Model):
     CHECKLIST_TYPE_CHOICES = (
         ('import', 'Импорт'),
         ('export', 'Экспорт'),
+        ('certification', 'Сертификация'),
+        ('customs_value', 'Таможенная стоимость'),
+        ('legal', 'Юридическая работа'),
     )
     checklist_type = models.CharField(
         "Тип чек-листа", 

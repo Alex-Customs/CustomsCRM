@@ -66,7 +66,7 @@
 
     /* Кнопка реквизитов */
     .btn-details {
-        background: #2196F3; border: none; color: #fff;
+        background: var(--accent); border: none; color: #fff;
         padding: 2px 6px; border-radius: 3px; cursor: pointer;
         font-size: 11px; white-space: nowrap; margin-left: 4px;
     }
@@ -245,7 +245,7 @@
         <h3>📦 Товары ({{ total_items }})</h3>
         <div style="display: flex; gap: 10px; align-items: center;">
             {% if preset == 'alta' %}
-                <a href="{% url 'declaration_documents' declaration.id %}" class="btn" style="background: #2196F3; padding: 6px 15px; font-size: 13px;">
+                <a href="{% url 'declaration_documents' declaration.id %}" class="btn" style="background: var(--accent); padding: 6px 15px; font-size: 13px;">
                     📎 Документы (44)
                 </a>
                 <a href="{% url 'declaration_item_add' declaration.id %}" class="btn" style="background: var(--accent); padding: 6px 15px; font-size: 13px;">+ Добавить товар</a>
@@ -325,7 +325,7 @@
                         <div class="field-label"><span class="num">44</span> Дополнит. информация / Документы</div>
                         <div style="display: flex; align-items: center; justify-content: space-between;">
                             <span style="font-size: 12px; color: var(--text-muted);">Привязанные документы</span>
-                            <a href="{% url 'declaration_documents' declaration.id %}" class="btn" style="background: #2196F3; padding: 4px 10px; font-size: 12px;">📎 Открыть список (44)</a>
+                            <a href="{% url 'declaration_documents' declaration.id %}" class="btn" style="background: var(--accent); padding: 4px 10px; font-size: 12px;">📎 Открыть список (44)</a>
                         </div>
                     </div>
 
@@ -413,7 +413,7 @@
         </div>
         <div class="modal-footer">
             <button class="btn" style="background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color);" onclick="closeCompanyModal()">Закрыть</button>
-            <a id="company-edit-link" href="#" class="btn" style="background: #2196F3;">✏️ Редактировать в справочнике</a>
+            <a id="company-edit-link" href="#" class="btn" style="background: var(--accent);">✏️ Редактировать в справочнике</a>
         </div>
     </div>
 </div>

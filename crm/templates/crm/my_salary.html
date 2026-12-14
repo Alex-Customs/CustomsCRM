@@ -176,7 +176,7 @@
                 <div style="font-size: 13px; color: var(--text-muted); margin-bottom: 10px;">{{ emp_pos.position.description }}</div>
             {% endif %}
             {% if emp_pos.position.instruction_file %}
-                <a href="{{ emp_pos.position.instruction_file.url }}" target="_blank" style="color: #2196F3; text-decoration: none; font-size: 13px; display: inline-block; background: var(--bg-hover); padding: 5px 10px; border-radius: 4px;">📎 Должностная инструкция</a>
+                <a href="{{ emp_pos.position.instruction_file.url }}" target="_blank" style="color: var(--accent); text-decoration: none; font-size: 13px; display: inline-block; background: var(--bg-hover); padding: 5px 10px; border-radius: 4px;">📎 Должностная инструкция</a>
             {% endif %}
         </div>
     {% empty %}

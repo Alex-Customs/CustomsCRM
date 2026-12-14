@@ -45,7 +45,7 @@
         </div>
         <div style="display: flex; gap: 10px;">
             <a href="?}" class="btn-reset" style="padding: 10px 20px; color: var(--text-muted); text-decoration: none;">Сбросить</a>
-            <button type="submit" class="btn-filter" style="background: #2196F3; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold;">Применить</button>
+            <button type="submit" class="btn-filter" style="background: var(--accent); color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold;">Применить</button>
         </div>
     </form>
 </div>
@@ -78,7 +78,7 @@
                     {% endif %}
                 </td>
                 <td style="padding: 12px; border-bottom: 1px solid var(--border-color);">
-                    <a href="{% url 'declaration_check_view' rep.id %}" style="color: #2196F3; text-decoration: none; font-size: 13px;">📄 Посмотреть отчет</a>
+                    <a href="{% url 'declaration_check_view' rep.id %}" style="color: var(--accent); text-decoration: none; font-size: 13px;">📄 Посмотреть отчет</a>
                 </td>
             </tr>
             {% empty %}

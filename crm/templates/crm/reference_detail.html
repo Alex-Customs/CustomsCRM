@@ -22,7 +22,7 @@
     {% if article.pdf_file %}
     <div style="margin-top: 30px; padding-top: 20px; border-top: 1px dashed var(--border-color);">
         <h4 style="margin-top: 0;">📄 Прикрепленный документ:</h4>
-        <button onclick="openMediaModal('{{ article.pdf_file.url }}', 'pdf')" class="btn" style="background: #2196F3; display: inline-flex; align-items: center; gap: 5px;">
+        <button onclick="openMediaModal('{{ article.pdf_file.url }}', 'pdf')" class="btn" style="background: var(--accent); display: inline-flex; align-items: center; gap: 5px;">
             📥 Открыть PDF ({{ article.pdf_file.name|slice:"15:" }})
         </button>
     </div>

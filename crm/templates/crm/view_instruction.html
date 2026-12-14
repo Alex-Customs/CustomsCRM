@@ -11,7 +11,7 @@
         <p>{{ emp_pos.position.description|default:"Описание отсутствует." }}</p>
         
         {% if emp_pos.position.instruction_file %}
-            <p style="margin-top: 20px;"><b>Файл инструкции:</b> <a href="{{ emp_pos.position.instruction_file.url }}" target="_blank" style="color: #2196F3;">📎 Открыть для прочтения</a></p>
+            <p style="margin-top: 20px;"><b>Файл инструкции:</b> <a href="{{ emp_pos.position.instruction_file.url }}" target="_blank" style="color: var(--accent);">📎 Открыть для прочтения</a></p>
         {% endif %}
     </div>
 

@@ -32,7 +32,7 @@
     .filter-input:focus { outline: none; border-color: var(--accent); }
     
     .filter-actions { display: flex; gap: 10px; flex-wrap: wrap; }
-    .btn-filter { background: #2196F3; color: white; border: none; padding: 0 20px; border-radius: 6px; cursor: pointer; font-weight: bold; height: 40px; }
+    .btn-filter { background: var(--accent); color: white; border: none; padding: 0 20px; border-radius: 6px; cursor: pointer; font-weight: bold; height: 40px; }
     .btn-filter:hover { filter: brightness(1.1); }
     .btn-reset { color: var(--text-muted); text-decoration: none; font-size: 14px; height: 40px; line-height: 40px; padding: 0 15px; }
     .btn-export { background: var(--accent); color: white; border: none; padding: 0 20px; border-radius: 6px; cursor: pointer; font-weight: bold; height: 40px; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; }
@@ -51,7 +51,7 @@
     .status-paid { background: var(--accent); color: #fff; }
     .status-unpaid { background: var(--danger); color: #fff; }
 
-    .btn-edit { background: #2196F3; color: #fff; padding: 6px 12px; border-radius: 4px; text-decoration: none; font-size: 12px; font-weight: bold; }
+    .btn-edit { background: var(--accent); color: #fff; padding: 6px 12px; border-radius: 4px; text-decoration: none; font-size: 12px; font-weight: bold; }
     .btn-edit:hover { filter: brightness(1.1); }
     .btn-delete { background: var(--danger); color: #fff; padding: 6px 12px; border-radius: 4px; text-decoration: none; font-size: 12px; font-weight: bold; border: none; cursor: pointer; }
     .btn-delete:hover { filter: brightness(1.1); }
@@ -212,7 +212,7 @@
                     </td>
                     <td>
                         {% if c.file %}
-                            <a href="{{ c.file.url }}" target="_blank" style="color: #2196F3;">📎 Скачать</a>
+                            <a href="{{ c.file.url }}" target="_blank" style="color: var(--accent);">📎 Скачать</a>
                         {% else %}
                             —
                         {% endif %}
@@ -367,7 +367,7 @@
                     </td>
                     <td>
                         {% if d.file %}
-                            <a href="{{ d.file.url }}" target="_blank" style="color: #2196F3;">📎</a>
+                            <a href="{{ d.file.url }}" target="_blank" style="color: var(--accent);">📎</a>
                         {% else %}
                             —
                         {% endif %}

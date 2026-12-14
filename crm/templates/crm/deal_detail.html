@@ -38,7 +38,7 @@
         border: none; cursor: pointer;
     }
     .btn-edit-deal {
-        background: linear-gradient(135deg, #2196F3, #1565C0);
+        background: linear-gradient(135deg, var(--accent), #1565C0);
         box-shadow: 0 4px 12px rgba(33, 150, 243, 0.3);
     }
     .btn-edit-deal:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(33, 150, 243, 0.5); }
@@ -162,7 +162,7 @@
     /* Контакты */
     .contact-item {
         background: var(--bg-main); padding: 12px; border-radius: 6px;
-        margin-bottom: 8px; border-left: 3px solid #2196F3; transition: background 0.2s;
+        margin-bottom: 8px; border-left: 3px solid var(--accent); transition: background 0.2s;
     }
     .contact-item:hover { background: var(--bg-hover); }
 
@@ -401,16 +401,6 @@
                     <p class="empty-state">📁 Нет загруженных документов.</p>
                 {% endfor %}
             </ul>
-
-            <hr class="hr-divider">
-
-            <form method="POST" enctype="multipart/form-data" class="add-doc-form">
-                {% csrf_token %}
-                <input type="hidden" name="add_document" value="1">
-                <div class="form-group">{{ doc_form.doc_type }}</div>
-                <div class="form-group">{{ doc_form.file }}</div>
-                <button type="submit" style="background-color: var(--accent);">Загрузить в CRM</button>
-            </form>
         </div>
 
     <!-- Чек-лист документов -->
@@ -418,9 +408,68 @@
         <h3>📋 Чек-лист сбора Пакета документов</h3>
         
         <!-- Переключатель и экспорт -->
+        <div style="font-size: 13px; color: var(--text-muted); margin-bottom: 10px;">
+            Активный чек-лист: 
+            <b style="color: var(--text-main);">
+                {% if current_op == 'import' %}Импорт
+                {% elif current_op == 'export' %}Экспорт
+                {% elif current_op == 'certification' %}Сертификация
+                {% elif current_op == 'customs_value' %}Таможенная стоимость
+                {% elif current_op == 'legal' %}Юридическая работа
+                {% else %}{{ current_op }}{% endif %}
+            </b>
+        </div>
         <div style="display: flex; gap: 10px; margin-bottom: 20px; align-items: center; flex-wrap: wrap;">
-            <a href="?op=import" class="btn" style="{% if current_op == 'import' %}background: var(--accent); color: white;{% else %}background: var(--bg-hover); color: var(--text-main);{% endif %} border: 1px solid var(--border-color);">📥 Импорт</a>
-            <a href="?op=export" class="btn" style="{% if current_op == 'export' %}background: var(--accent); color: white;{% else %}background: var(--bg-hover); color: var(--text-main);{% endif %} border: 1px solid var(--border-color);">📤 Экспорт</a>
+            {% if deal.work_type == 'SERT' %}
+                <a href="?op=certification" class="btn" style="
+                    {% if current_op == 'certification' %}
+                        background: #6c757d; color: #fff; border: 2px solid #495057;
+                    {% else %}
+                        background: transparent; color: var(--text-muted); border: 1px solid var(--border-color);
+                    {% endif %}
+                    padding: 6px 14px; border-radius: 6px; text-decoration: none; font-weight: bold;
+                ">📋 Сертификация</a>
+
+            {% elif deal.work_type == 'KTS' %}
+                <a href="?op=customs_value" class="btn" style="
+                    {% if current_op == 'customs_value' %}
+                        background: #6c757d; color: #fff; border: 2px solid #495057;
+                    {% else %}
+                        background: transparent; color: var(--text-muted); border: 1px solid var(--border-color);
+                    {% endif %}
+                    padding: 6px 14px; border-radius: 6px; text-decoration: none; font-weight: bold;
+                ">💰 Таможенная стоимость</a>
+
+            {% elif deal.work_type == 'UR' %}
+                <a href="?op=legal" class="btn" style="
+                    {% if current_op == 'legal' %}
+                        background: #6c757d; color: #fff; border: 2px solid #495057;
+                    {% else %}
+                        background: transparent; color: var(--text-muted); border: 1px solid var(--border-color);
+                    {% endif %}
+                    padding: 6px 14px; border-radius: 6px; text-decoration: none; font-weight: bold;
+                ">⚖️ Юридическая работа</a>
+
+            {% else %}
+                <a href="?op=import" class="btn" style="
+                    {% if current_op == 'import' %}
+                        background: #6c757d; color: #fff; border: 2px solid #495057;
+                    {% else %}
+                        background: transparent; color: var(--text-muted); border: 1px solid var(--border-color);
+                    {% endif %}
+                    padding: 6px 14px; border-radius: 6px; text-decoration: none; font-weight: bold;
+                ">📥 Импорт</a>
+
+                <a href="?op=export" class="btn" style="
+                    {% if current_op == 'export' %}
+                        background: #6c757d; color: #fff; border: 2px solid #495057;
+                    {% else %}
+                        background: transparent; color: var(--text-muted); border: 1px solid var(--border-color);
+                    {% endif %}
+                    padding: 6px 14px; border-radius: 6px; text-decoration: none; font-weight: bold;
+                ">📤 Экспорт</a>
+            {% endif %}
+
             <button onclick="document.getElementById('add-checklist-modal').style.display='flex'" class="btn" style="background: var(--accent); color: white;">➕ Добавить новый документ</button>
             <a href="{% url 'export_checklist_excel' deal.id %}?op={{ current_op }}" class="btn" style="background: var(--accent); color: white; font-size: 12px; padding: 6px 12px; text-decoration: none; margin-left: auto;">📥 Скачать список</a>
         </div>

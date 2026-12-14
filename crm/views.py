@@ -768,7 +768,17 @@ def deal_detail(request, deal_id):
 
     # Считаем прогресс по чек-листу документов
     # Берем тип из GET-параметра (если нажали кнопку), иначе — из базы (если возвращаемся)
-    current_op = request.GET.get('op', deal.checklist_type)
+    # Определяем тип чек-листа по умолчанию в зависимости от типа работы
+    default_op = 'import'
+    if deal.work_type == 'SERT':
+        default_op = 'certification'
+    elif deal.work_type == 'KTS':
+        default_op = 'customs_value'
+    elif deal.work_type == 'UR':
+        default_op = 'legal'
+    # для DT (декларирование) и остальных — import/export
+
+    current_op = request.GET.get('op', deal.checklist_type or default_op)
     # Если тип пришел из GET-параметра, сохраняем его в сделку
     if request.GET.get('op') and deal.checklist_type != current_op:
         deal.checklist_type = current_op

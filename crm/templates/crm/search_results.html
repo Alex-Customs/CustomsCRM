@@ -11,8 +11,8 @@
         
         <!-- РЕЗУЛЬТАТЫ ПО СДЕЛКАМ -->
         {% if results.deals %}
-        <div class="panel" style="border-left: 4px solid #2196F3;">
-            <h3 style="color: #2196F3; margin-top: 0;">📁 Сделки ({{ results.deals|length }})</h3>
+        <div class="panel" style="border-left: 4px solid var(--accent);">
+            <h3 style="color: var(--accent); margin-top: 0;">📁 Сделки ({{ results.deals|length }})</h3>
             <div style="display: flex; flex-direction: column; gap: 10px;">
                 {% for deal in results.deals %}
                 <a href="{% url 'deal_detail' deal.id %}" style="display: block; padding: 10px; background: var(--bg-main); border-radius: 6px; text-decoration: none; color: var(--text-main); border: 1px solid var(--border-color);">

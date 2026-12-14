@@ -56,8 +56,8 @@
         {% empty %}<p style="color: var(--text-muted); text-align: center;">Нет задач</p>{% endfor %}
     </div>
     <!-- На завтра -->
-    <div style="min-width: 300px; background: var(--bg-panel); border-radius: 8px; border: 1px solid var(--border-color); border-top: 4px solid #2196F3; padding: 15px;">
-        <h3 style="margin-top: 0; color: #2196F3;">На завтра ({{ tomorrow_tasks.count }})</h3>
+    <div style="min-width: 300px; background: var(--bg-panel); border-radius: 8px; border: 1px solid var(--border-color); border-top: 4px solid var(--accent); padding: 15px;">
+        <h3 style="margin-top: 0; color: var(--accent);">На завтра ({{ tomorrow_tasks.count }})</h3>
         {% for task in tomorrow_tasks %}
             {% include 'crm/task_card.html' with task=task %}
         {% empty %}<p style="color: var(--text-muted); text-align: center;">Нет задач</p>{% endfor %}
@@ -85,7 +85,7 @@
     {% endif %}
 
     {% if tomorrow_tasks %}
-    <h3 style="color: #2196F3; border-bottom: 2px solid #2196F3; padding-bottom: 10px; margin-top: 20px;">На завтра ({{ tomorrow_tasks.count }})</h3>
+    <h3 style="color: var(--accent); border-bottom: 2px solid var(--accent); padding-bottom: 10px; margin-top: 20px;">На завтра ({{ tomorrow_tasks.count }})</h3>
     {% for task in tomorrow_tasks %}{% include 'crm/task_row.html' with task=task %}{% endfor %}
     {% endif %}
 
