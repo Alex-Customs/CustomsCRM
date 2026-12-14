@@ -5,6 +5,8 @@ from django.utils import timezone
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from core.models import UserProfile, WORK_TYPES
+from django.db.models import F, UniqueConstraint
+from django.db.models.functions import ExtractYear
 
 # ============================================================
 #  КАТАЛОГ УСЛУГ
@@ -532,6 +534,15 @@ class BrokerInvoice(models.Model):
         verbose_name = "Счёт брокера"
         verbose_name_plural = "Счета брокеров"
         ordering = ['-invoice_date', '-id']
+        constraints = [
+            # Уникальность номера счета для конкретного брокера в рамках одного года
+            UniqueConstraint(
+                F('broker'),
+                F('invoice_number'),
+                ExtractYear('invoice_date'),
+                name='unique_invoice_number_per_broker_year'
+            )
+        ]
 
     def __str__(self):
         return f"Счёт №{self.invoice_number} от {self.broker.name}"

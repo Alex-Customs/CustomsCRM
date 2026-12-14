@@ -208,7 +208,22 @@
 
     <form method="GET" class="filters-panel">
         <input type="hidden" name="tab" value="summary">
-        
+        <div class="filter-group">
+            <label>Индекс сделки</label>
+            <input type="text" name="search_index" class="filter-input" placeholder="26-DT-1" value="{{ request.GET.search_index|default:'' }}">
+        </div>
+        <div class="filter-group">
+            <label>Фирма (клиент)</label>
+            <input type="text" name="search_company" class="filter-input" placeholder="Название или ИНН" value="{{ request.GET.search_company|default:'' }}">
+        </div>
+        <div class="filter-group">
+            <label>Документ (Декларация)</label>
+            <input type="text" name="search_declaration" class="filter-input" placeholder="Номер ДТ" value="{{ request.GET.search_declaration|default:'' }}">
+        </div>
+        <div class="filter-group">
+            <label>Счёт №</label>
+            <input type="text" name="search_invoice" class="filter-input" placeholder="Номер счёта" value="{{ request.GET.search_invoice|default:'' }}">
+        </div>
         <div class="filter-group">
             <label>С даты</label>
             <input type="date" name="date_from" class="filter-input" value="{{ request.GET.date_from|default:'' }}">
@@ -249,12 +264,13 @@
             <thead>
                 <tr>
                     <th>Индекс</th>
+                    <th>Тип работы</th>
+                    <th>Документ №</th>
                     <th>Название</th>
                     <th>Компания</th>
-                    <th>Тип работы</th>
                     <th>Сумма</th>
                     <th>Оплата</th>
-                    <th>Статус</th> <!-- ДОБАВИЛИ -->
+                    <th>Статус</th>
                     <th>Счёт №</th>
                     <th>Ответственный</th>
                 </tr>
@@ -263,16 +279,19 @@
                 {% for deal in deals %}
                 <tr>
                     <td><a href="{% url 'deal_detail' deal.id %}" class="badge-deal">{{ deal.index }}</a></td>
+                    <td>{{ deal.get_work_type_display }}</td>
+                    <td>{{ deal.dt_number }}</td>
                     <td>{{ deal.title }}</td>
                     <td>{{ deal.company.name }}</td>
-                    <td>{{ deal.get_work_type_display }}</td>
                     <td style="font-weight: bold; color: var(--text-main);">{{ deal.amount|floatformat:2 }} ₽</td>
                     <td>
-                        {% if deal.is_paid %}
-                            <span class="status-paid">Оплачено</span>
-                        {% else %}
-                            <span class="status-unpaid">Не оплачено</span>
-                        {% endif %}
+                        <span id="payment-status-{{ deal.id }}" 
+                            class="status-{% if deal.is_paid %}paid{% else %}unpaid{% endif %}"
+                            onclick="togglePaymentFromLog({{ deal.id }})"
+                            style="cursor: pointer; user-select: none;"
+                            title="Нажмите, чтобы сменить статус">
+                            {% if deal.is_paid %}✅ Оплачено{% else %}❌ Не оплачено{% endif %}
+                        </span>
                     </td>
                     <td>
                         <!-- ВЫВОД СТАТУСА -->
@@ -300,4 +319,34 @@
         </table>
     </div>
 {% endif %}
+<script>
+function togglePaymentFromLog(dealId) {
+    fetch('/api/toggle-payment/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': '{{ csrf_token }}'
+        },
+        body: JSON.stringify({ deal_id: dealId })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.status === 'success') {
+            const el = document.getElementById(`payment-status-${dealId}`);
+            if (data.is_paid) {
+                el.className = 'status-paid';
+                el.innerHTML = '✅ Оплачено';
+            } else {
+                el.className = 'status-unpaid';
+                el.innerHTML = '❌ Не оплачено';
+            }
+            // Опционально: перезагрузить страницу, чтобы обновить суммы вверху
+            // location.reload();
+        } else {
+            showToast('Ошибка: ' + data.message, 'error');
+        }
+    })
+    .catch(() => showToast('Ошибка соединения', 'error'));
+}
+</script>
 {% endblock %}
