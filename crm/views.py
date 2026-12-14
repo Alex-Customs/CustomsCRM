@@ -2379,14 +2379,16 @@ def get_chat_history(request):
         ).filter(Q(sender=chat_id) | Q(recipient=chat_id)).order_by('created_at')
 
     data = [{
-        'id': m.id, 'direction': m.direction, 'text': m.text,
-        'sender': m.sender, 'recipient': m.recipient,
+        'id': m.id,
+        'direction': m.direction,
+        'text': m.clean_text,  # <-- ЗАМЕНИЛИ: было m.text
+        'sender': m.sender,
+        'recipient': m.recipient,
         'author_name': m.author.get_full_name() if m.author else 'CRM',
         'created_at': m.created_at.strftime('%d.%m.%Y %H:%M'),
         'attachments': m.attachments,
     } for m in messages]
     return JsonResponse({'status': 'success', 'messages': data})
-
 
 @csrf_exempt
 def telegram_webhook(request, channel_id):

@@ -354,9 +354,7 @@
                         <div style="font-size: 14px; white-space: pre-wrap; color: var(--text-main); line-height: 1.6; word-break: break-word; max-height: 300px; overflow-y: auto;">{{ msg.clean_text }}</div>
                         
                             {% if msg.attachments %}
-                                <div class="attachments-container" data-msg-id="{{ msg.id }}" style="margin-top: 8px; font-size: 12px;">
-                                    {{ msg.attachments|json_script:msg.id }}
-                                </div>
+                                <div class="attachments-container" data-attachments='{{ msg.attachments|escapejs }}' style="margin-top: 8px; font-size: 12px;"></div>
                             {% endif %}
                     </div>
                 {% empty %}
@@ -900,26 +898,42 @@
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.attachments-container').forEach(container => {
-        const scriptTag = container.querySelector('script[type="application/json"]');
-        if (!scriptTag) return;
-        try {
-            const attachments = JSON.parse(scriptTag.textContent);
-            if (!Array.isArray(attachments)) return;
-            attachments.forEach(att => {
-                const link = document.createElement('a');
-                link.href = att.url;
-                link.target = '_blank';
-                link.innerText = '📎 ' + att.name;
-                link.style.display = 'inline-block';
-                link.style.color = 'var(--accent)';
-                link.style.fontSize = '12px';
-                link.style.marginRight = '8px';
-                link.style.marginTop = '4px';
-                container.appendChild(link);
-            });
-        } catch(e) {
-            console.error('Ошибка парсинга вложений:', e);
+        let raw = container.getAttribute('data-attachments');
+
+        // Fallback: если остался старый json_script
+        if (!raw) {
+            const scriptTag = container.querySelector('script[type="application/json"]');
+            if (scriptTag) raw = scriptTag.textContent;
         }
+        if (!raw) return;
+
+        let attachments = raw;
+        try {
+            attachments = JSON.parse(raw);
+        } catch(e) {
+            console.error('Ошибка парсинга вложений:', e, raw);
+            return;
+        }
+
+        // На случай, если JSON.parse вернул строку (двойная сериализация)
+        if (typeof attachments === 'string') {
+            try { attachments = JSON.parse(attachments); } catch(e) {}
+        }
+
+        if (!Array.isArray(attachments)) return;
+
+        attachments.forEach(att => {
+            const link = document.createElement('a');
+            link.href = att.url;
+            link.target = '_blank';
+            link.innerText = '📎 ' + att.name;
+            link.style.display = 'inline-block';
+            link.style.color = 'var(--accent)';
+            link.style.fontSize = '12px';
+            link.style.marginRight = '8px';
+            link.style.marginTop = '4px';
+            container.appendChild(link);
+        });
     });
 });
 
