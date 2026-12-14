@@ -13,19 +13,29 @@
 
     <!-- Сводка маржи -->
     <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 15px;">
+        <!-- Карточка: Сумма сделки (РЕДАКТИРУЕМАЯ) -->
         <div style="background: var(--bg-main); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
             <div style="font-size: 12px; color: var(--text-muted); text-transform: uppercase;">Сумма сделки</div>
-            <div style="font-size: 20px; font-weight: bold; color: var(--text-main);">{{ deal.amount|floatformat:2 }} ₽</div>
+            <div id="deal-amount-display" 
+                 style="font-size: 20px; font-weight: bold; color: var(--text-main); cursor: pointer; user-select: none;"
+                 onclick="editDealAmount({{ deal.id }}, '{{ deal.amount }}')"
+                 title="Нажмите, чтобы изменить сумму">
+                {{ deal.amount|floatformat:2 }} ₽
+            </div>
         </div>
+
+        <!-- Карточка: Закупки -->
         <div style="background: var(--bg-main); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
             <div style="font-size: 12px; color: var(--text-muted); text-transform: uppercase;">Закупки</div>
             <div style="font-size: 20px; font-weight: bold; color: var(--danger);">{{ deal.total_purchases|floatformat:2 }} ₽</div>
         </div>
+
+        <!-- Карточка: Маржа -->
         <div style="background: var(--bg-main); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color);">
             <div style="font-size: 12px; color: var(--text-muted); text-transform: uppercase;">Маржа</div>
-            <div style="font-size: 20px; font-weight: bold; color: {% if deal.margin >= 0 %}var(--accent){% else %}var(--danger){% endif %};">
+            <div id="deal-margin-display" style="font-size: 20px; font-weight: bold; color: {% if deal.margin >= 0 %}var(--accent){% else %}var(--danger){% endif %};">
                 {{ deal.margin|floatformat:2 }} ₽
-                <span style="font-size: 13px; color: var(--text-muted);">({{ deal.margin_percent }}%)</span>
+                <span id="deal-margin-percent" style="font-size: 13px; color: var(--text-muted);">({{ deal.margin_percent }}%)</span>
             </div>
         </div>
     </div>
@@ -132,8 +142,8 @@
                     </td>
                     <td style="padding: 10px; text-align: right; font-weight: bold;">{{ p.amount|floatformat:2 }} ₽</td>
                     <td style="padding: 10px; text-align: center;">
-                        {% if p.paid %}<span style="color: var(--accent);" title="Оплачено">✅</span>
-                        {% else %}<span style="color: var(--warning);" title="Не оплачено">⏳</span>{% endif %}
+                        {% if p.paid %}<span style="color: var(--accent);" title="Оплачен">✅</span>
+                        {% else %}<span style="color: var(--warning);" title="Не оплачен">⏳</span>{% endif %}
                     </td>
                     <td style="padding: 10px; text-align: center;">
                         {% for doc in p.documents.all %}
@@ -187,5 +197,94 @@ document.addEventListener('DOMContentLoaded', function() {
         }, 300);
     });
 });
+</script>
+<script>
+function editDealAmount(dealId, currentAmount) {
+    const displayDiv = document.getElementById('deal-amount-display');
+    
+    // Если уже открыто поле ввода - выходим
+    if (displayDiv.querySelector('input')) return;
+
+    // Очищаем и создаем input
+    displayDiv.innerHTML = '';
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.step = '0.01';
+    input.value = currentAmount;
+    input.className = 'form-input';
+    input.style.width = '100%';
+    input.style.fontSize = '20px';
+    input.style.fontWeight = 'bold';
+    input.style.padding = '2px 5px';
+    input.style.background = 'var(--bg-panel)';
+    input.style.color = 'var(--text-main)';
+    input.style.border = '1px solid var(--accent)';
+    input.style.borderRadius = '4px';
+    
+    displayDiv.appendChild(input);
+    input.focus();
+    input.select(); // Выделяем текст для быстрой замены
+
+    // Функция сохранения
+    const saveAmount = () => {
+        const newAmount = input.value;
+        if (!newAmount || parseFloat(newAmount) < 0) {
+            // Если ввели некорректное значение, возвращаем старое
+            displayDiv.innerHTML = `${parseFloat(currentAmount).toFixed(2)} ₽`;
+            return;
+        }
+
+        fetch(`/api/deal/${dealId}/update-amount/`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': '{{ csrf_token }}'
+            },
+            body: JSON.stringify({ amount: newAmount })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === 'success') {
+                // Обновляем сумму
+                displayDiv.innerHTML = `${parseFloat(data.amount).toFixed(2)} ₽`;
+                
+                // Обновляем маржу и процент
+                const marginDiv = document.getElementById('deal-margin-display');
+                const marginPercentSpan = document.getElementById('deal-margin-percent');
+                
+                if (marginDiv) {
+                    // Меняем цвет в зависимости от знака
+                    const color = parseFloat(data.margin) >= 0 ? 'var(--accent)' : 'var(--danger)';
+                    marginDiv.style.color = color;
+                    // Обновляем текст, сохраняя span с процентом
+                    marginDiv.childNodes[0].nodeValue = `${parseFloat(data.margin).toFixed(2)} ₽ `;
+                    if (marginPercentSpan) {
+                        marginPercentSpan.textContent = `(${data.margin_percent}%)`;
+                    }
+                }
+                
+                showToast('Сумма сделки обновлена', 'success');
+            } else {
+                showToast(data.message || 'Ошибка сохранения', 'error');
+                displayDiv.innerHTML = `${parseFloat(currentAmount).toFixed(2)} ₽`;
+            }
+        })
+        .catch(() => {
+            showToast('Ошибка соединения', 'error');
+            displayDiv.innerHTML = `${parseFloat(currentAmount).toFixed(2)} ₽`;
+        });
+    };
+
+    // Сохранение при потере фокуса или Enter
+    input.addEventListener('blur', saveAmount);
+    input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            input.blur(); // Вызывает blur, который сохраняет
+        }
+        if (e.key === 'Escape') {
+            displayDiv.innerHTML = `${parseFloat(currentAmount).toFixed(2)} ₽`; // Отмена
+        }
+    });
+}
 </script>
 {% endif %}

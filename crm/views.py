@@ -16,6 +16,7 @@ import pytesseract
 from PIL import Image
 from pdf2image import convert_from_path
 from django.http import HttpResponse
+from decimal import Decimal, InvalidOperation
 
 from django.shortcuts import render, get_object_or_404, redirect
 from django.http import JsonResponse, HttpResponse
@@ -31,6 +32,7 @@ from django.urls import reverse
 from django.utils import timezone
 from datetime import timedelta
 from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
 from django.contrib import messages as flash_messages
 
 # --- ИМПОРТЫ ИЗ ЯДРА CRM ---
@@ -4862,3 +4864,48 @@ def supplier_create(request):
             'name': supplier.name,
         })
     return JsonResponse({'error': 'Invalid request'}, status=400)
+
+# ============================================================
+#  ОПЦИЯ ЧТОБЫ В СДЕЛКЕ НАЖИМАЯ НА СУММУ МОЖНО БЫЛО БЫ МЕНЯТЬ ЦЕНУ
+# ============================================================
+
+@login_required
+@require_POST
+def update_deal_amount(request, deal_id):
+    try:
+        data = json.loads(request.body)
+        raw_amount = data.get('amount')
+        
+        if raw_amount is None:
+            return JsonResponse({'status': 'error', 'message': 'Сумма не передана'}, status=400)
+            
+        # 1. Очищаем строку от возможных пробелов и заменяем запятую на точку
+        clean_amount = str(raw_amount).replace(',', '.').strip()
+        
+        try:
+            # 2. Преобразуем в Decimal
+            new_amount = Decimal(clean_amount)
+        except (InvalidOperation, ValueError):
+            return JsonResponse({'status': 'error', 'message': 'Некорректный формат суммы'}, status=400)
+            
+        deal = Deal.objects.get(id=deal_id)
+        
+        # 3. Сохраняем
+        deal.amount = new_amount
+        deal.save()
+        
+        # 4. Возвращаем результат, явно приводя Decimal к float/str для JSON
+        return JsonResponse({
+            'status': 'success', 
+            'amount': float(deal.amount),
+            'margin': float(deal.margin),  # Убедитесь, что это свойство есть в модели
+            'margin_percent': float(deal.margin_percent) # И это тоже
+        })
+        
+    except Deal.DoesNotExist:
+        return JsonResponse({'status': 'error', 'message': 'Сделка не найдена'}, status=404)
+    except Exception as e:
+        # Если произошла другая ошибка, выведем её в консоль для отладки
+        import traceback
+        traceback.print_exc() 
+        return JsonResponse({'status': 'error', 'message': f'Ошибка сервера: {str(e)}'}, status=500)

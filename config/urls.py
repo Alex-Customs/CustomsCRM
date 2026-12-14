@@ -33,6 +33,7 @@ urlpatterns = [
     path('purchase/doc/<int:doc_id>/delete/', views.purchase_doc_delete, name='purchase_doc_delete'),
     path('suppliers/', views.supplier_list, name='supplier_list'),
     path('suppliers/create/', views.supplier_create, name='supplier_create'),
+    path('api/deal/<int:deal_id>/update-amount/', views.update_deal_amount, name='update_deal_amount'),
 
     # Компании
     path('company/create/', views.company_create, name='company_create'),

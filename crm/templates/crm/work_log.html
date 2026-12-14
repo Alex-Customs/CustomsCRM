@@ -290,7 +290,7 @@
                             onclick="togglePaymentFromLog({{ deal.id }})"
                             style="cursor: pointer; user-select: none;"
                             title="Нажмите, чтобы сменить статус">
-                            {% if deal.is_paid %}✅ Оплачено{% else %}❌ Не оплачено{% endif %}
+                            {% if deal.is_paid %}Оплачен{% else %}Не оплачен{% endif %}
                         </span>
                     </td>
                     <td>
@@ -335,10 +335,10 @@ function togglePaymentFromLog(dealId) {
             const el = document.getElementById(`payment-status-${dealId}`);
             if (data.is_paid) {
                 el.className = 'status-paid';
-                el.innerHTML = '✅ Оплачено';
+                el.innerHTML = 'Оплачен';
             } else {
                 el.className = 'status-unpaid';
-                el.innerHTML = '❌ Не оплачено';
+                el.innerHTML = 'Не оплачен';
             }
             // Опционально: перезагрузить страницу, чтобы обновить суммы вверху
             // location.reload();
