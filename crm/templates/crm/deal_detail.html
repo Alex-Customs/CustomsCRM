@@ -354,7 +354,9 @@
                         <div style="font-size: 14px; white-space: pre-wrap; color: var(--text-main); line-height: 1.6; word-break: break-word; max-height: 300px; overflow-y: auto;">{{ msg.clean_text }}</div>
                         
                             {% if msg.attachments %}
-                                <div class="attachments-container" data-attachments='{{ msg.attachments|escapejs }}' style="margin-top: 8px; font-size: 12px;"></div>
+                                <div class="attachments-container"
+                                    data-attachments="{{ msg.attachments }}"
+                                    style="margin-top: 8px; font-size: 12px;"></div>
                             {% endif %}
                     </div>
                 {% empty %}
@@ -899,25 +901,23 @@
 document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.attachments-container').forEach(container => {
         let raw = container.getAttribute('data-attachments');
-
-        // Fallback: если остался старый json_script
-        if (!raw) {
-            const scriptTag = container.querySelector('script[type="application/json"]');
-            if (scriptTag) raw = scriptTag.textContent;
-        }
         if (!raw) return;
 
-        let attachments = raw;
+        // Django мог экранировать кавычки в HTML-атрибуте — браузер уже вернул их как обычные ",
+        // но на всякий случай уберём пробелы
+        raw = raw.trim();
+
+        let attachments;
         try {
             attachments = JSON.parse(raw);
-        } catch(e) {
+        } catch (e) {
             console.error('Ошибка парсинга вложений:', e, raw);
             return;
         }
 
-        // На случай, если JSON.parse вернул строку (двойная сериализация)
+        // Если JSON.parse вернул строку (например, в старых записях двойная сериализация)
         if (typeof attachments === 'string') {
-            try { attachments = JSON.parse(attachments); } catch(e) {}
+            try { attachments = JSON.parse(attachments); } catch (e) {}
         }
 
         if (!Array.isArray(attachments)) return;
