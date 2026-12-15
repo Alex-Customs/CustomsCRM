@@ -70,6 +70,14 @@ def send_wazzup_message(channel, chat_id, text):
     if not channel.wazzup_channel_id:
         return {'success': False, 'error': 'Не задан ID канала Wazzup'}
 
+    # Определяем chatType по типу канала
+    chat_type_map = {
+        'whatsapp': 'whatsapp',
+        'telegram': 'telegram',
+        'avito': 'avito',
+    }
+    chat_type = chat_type_map.get(channel.channel_type, 'whatsapp')
+
     url = "https://api.wazzup24.com/v3/message"
     headers = {
         'Authorization': f'Bearer {channel.wazzup_api_key}',
@@ -78,6 +86,7 @@ def send_wazzup_message(channel, chat_id, text):
     payload = {
         'channelId': channel.wazzup_channel_id,
         'chatId': chat_id,
+        'chatType': chat_type,
         'text': text,
     }
 
