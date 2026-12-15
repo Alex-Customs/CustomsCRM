@@ -2413,14 +2413,6 @@ def telegram_webhook(request, channel_id):
         return JsonResponse({'ok': False}, status=405)
     channel = get_object_or_404(Channel, id=channel_id, channel_type='telegram')
     
-     # --- ВРЕМЕННОЕ ЛОГИРОВАНИЕ ---
-    try:
-        raw_body = request.body.decode('utf-8', errors='ignore')
-        print(f"[WAZZUP] RAW: {raw_body[:4000]}")
-    except Exception as e:
-        print(f"[WAZZUP] LOG ERROR: {e}")
-    # -----------------------------
-    
     try:
         update = json.loads(request.body)
     except (json.JSONDecodeError, TypeError):
@@ -2450,6 +2442,14 @@ def telegram_webhook(request, channel_id):
 def wazzup_webhook(request):
     if request.method != 'POST':
         return JsonResponse({'status': 'ok'})
+
+     # --- ВРЕМЕННОЕ ЛОГИРОВАНИЕ ---
+    try:
+        raw_body = request.body.decode('utf-8', errors='ignore')
+        print(f"[WAZZUP] RAW: {raw_body[:4000]}")
+    except Exception as e:
+        print(f"[WAZZUP] LOG ERROR: {e}")
+    # -----------------------------
 
     try:
         data = json.loads(request.body)
@@ -2554,7 +2554,7 @@ def send_message_view(request, channel_id):
         result = send_telegram_message(channel, recipient, text)
 
     # --- Wazzup (WhatsApp / Telegram / Avito) ---
-    elif channel.channel_type in ('telegram', 'whatsapp', 'avito'):
+    elif channel.channel_type in ('telegram', 'whatsapp', 'avito', 'max'):
         content_uri = None
 
         # Сохраняем файл ДО отправки, чтобы получить публичный URL
@@ -2632,6 +2632,8 @@ def send_wazzup_message(channel, chat_id, text, content_uri=None):
         'whatsapp': 'whatsapp',
         'telegram': 'telegram',
         'avito': 'avito',
+        'max': 'max',
+        'maxgroup': 'maxgroup',
     }
     chat_type = chat_type_map.get(channel.channel_type, 'whatsapp')
 

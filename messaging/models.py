@@ -11,6 +11,7 @@ class Channel(models.Model):
         ('whatsapp', 'WhatsApp'),
         ('email', 'Email'),
         ('avito', 'Avito'),
+        ('max', 'Max'),
     ]
     name = models.CharField("Название", max_length=100)
     channel_type = models.CharField("Тип канала", max_length=20, choices=CHANNEL_CHOICES)
