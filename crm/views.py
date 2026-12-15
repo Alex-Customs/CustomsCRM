@@ -1416,6 +1416,13 @@ def work_log(request):
     if not (request.user.is_superuser or request.user.is_staff):
         raise PermissionDenied
 
+    try:
+        with open('/home/crm/CustomsCRM/worklog_debug.log', 'a', encoding='utf-8') as f:
+            f.write(f"CALLED tab={request.GET.get('tab')} export={request.GET.get('export')} search_company={request.GET.get('search_company')!r}\n")
+    except Exception as e:
+        print("DEBUG LOG ERROR:", e)
+
+
     active_tab = request.GET.get('tab', 'summary')
 
     if active_tab == 'history':
