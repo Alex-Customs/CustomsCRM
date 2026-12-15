@@ -1431,18 +1431,25 @@ def work_log(request):
         if date_to: history_qs = history_qs.filter(changed_at__date__lte=date_to)
 
         if request.GET.get('export') == 'excel':
-            response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
-            response['Content-Disposition'] = 'attachment; filename="history_log.csv"'
-            writer = csv.writer(response, delimiter=';')
-            writer.writerow(['Дата', 'Индекс', 'Сделка', 'Пользователь', 'Поле', 'Было', 'Стало'])
-            for r in history_qs:
-                writer.writerow([
-                    r.changed_at.strftime('%d.%m.%Y %H:%M'),
-                    r.deal.index, r.deal.title,
-                    r.user.username if r.user else "Система",
-                    r.field_name, r.old_value or "—", r.new_value or "—",
-                ])
-            return response
+            try:
+                response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+                response['Content-Disposition'] = 'attachment; filename="history_log.csv"'
+                writer = csv.writer(response, delimiter=';')
+                writer.writerow(['Дата', 'Индекс', 'Сделка', 'Пользователь', 'Поле', 'Было', 'Стало'])
+                for r in history_qs:
+                    writer.writerow([
+                        r.changed_at.strftime('%d.%m.%Y %H:%M'),
+                        r.deal.index, r.deal.title,
+                        r.user.username if r.user else "Система",
+                        r.field_name, r.old_value or "—", r.new_value or "—",
+                    ])
+                return response
+            except Exception:
+                log_path = os.path.join(settings.BASE_DIR, 'worklog_export_error.log')
+                with open(log_path, 'a', encoding='utf-8') as f:
+                    f.write(f"\n=== {time.time()} ===\n")
+                    f.write(traceback.format_exc())
+                raise
 
         return render(request, 'crm/work_log.html', {
             'active_tab': 'history',
