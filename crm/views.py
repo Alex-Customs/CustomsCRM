@@ -2336,7 +2336,7 @@ def messages_inbox(request):
                 print(f"Ошибка загрузки почты для {channel.name}: {e}")
     # -------------------------------------
 
-    all_messages = Message.objects.select_related('channel').order_by('-created_at')
+    all_messages = Message.objects.select_related('channel', 'contact').order_by('-created_at')
     channel_type = request.GET.get('channel')
     if channel_type:
         all_messages = all_messages.filter(channel__channel_type=channel_type)
@@ -2344,10 +2344,12 @@ def messages_inbox(request):
     chats = {}
     for msg in all_messages:
         chat_key = msg.external_chat_id or (msg.sender if msg.direction == 'in' else msg.recipient)
-        if not chat_key: continue
+        if not chat_key:
+            continue
         key = f"{msg.channel_id}_{chat_key}"
         if key not in chats:
             chat_name = msg.sender if msg.direction == 'in' else msg.recipient
+            contact = msg.contact  # <-- ДОБАВИЛИ: берём контакт из сообщения
             chats[key] = {
                 'channel_id': msg.channel_id,
                 'chat_id': chat_key,
