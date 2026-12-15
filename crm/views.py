@@ -2351,8 +2351,8 @@ def messages_inbox(request):
             chats[key] = {
                 'channel_id': msg.channel_id,
                 'chat_id': chat_key,
-                'name': (msg.contact.full_name if msg.contact else None) or chat_name or "Без имени",
-                'avatar_url': msg.contact.avatar_url if msg.contact else None,
+                'name': (contact.full_name if contact and contact.full_name else chat_name) or "Без имени",
+                'avatar_url': contact.avatar_url if contact else None,
                 'channel_name': msg.channel.get_channel_type_display(),
                 'last_message': msg.text[:60] + ('...' if len(msg.text) > 60 else ''),
                 'timestamp': msg.created_at
@@ -2437,47 +2437,57 @@ def wazzup_webhook(request):
     if request.method != 'POST':
         return JsonResponse({'status': 'ok'})
 
-    # --- Логирование сырого тела ---
-    try:
-        raw_body = request.body.decode('utf-8', errors='ignore')
-        print(f"[WAZZUP] RAW: {raw_body[:4000]}")
-    except Exception as e:
-        print(f"[WAZZUP] LOG ERROR: {e}")
-    # --------------------------------
-    
     try:
         data = json.loads(request.body)
     except (json.JSONDecodeError, TypeError):
         return JsonResponse({'status': 'error', 'message': 'Invalid JSON'}, status=400)
 
     for m in data.get('messages', []):
+        # Пропускаем эхо исходящих и не-текстовые сообщения
+        if m.get('isEcho'):
+            continue
         if m.get('type') != 'text':
             continue
+
         wazzup_channel_id = m.get('channelId')
         chat_id = m.get('chatId')
+        chat_type = m.get('chatType', 'whatsapp')
         text = m.get('text', '')
-        sender_name = m.get('senderName') or ''
         message_id = m.get('messageId')
+
+        contact_data = m.get('contact') or {}
+        sender_name = contact_data.get('name') or m.get('senderName') or ''
+        phone = contact_data.get('phone') or ''
+        avatar_url = contact_data.get('avatarUri') or ''
+        username = contact_data.get('username') or ''
 
         channel = Channel.objects.filter(wazzup_channel_id=wazzup_channel_id).first()
         if not channel:
             continue
 
-        # Ищем или создаём контакт
+        # Ищем или создаём контакт по external_chat_id
         contact = ContactPerson.objects.filter(external_chat_id=chat_id).first()
         if not contact:
-            # если нет контакта — создаём (без компании, если не нашли)
             contact = ContactPerson.objects.create(
                 full_name=sender_name or chat_id,
-                phone=chat_id if chat_id and chat_id[0].isdigit() else None,
+                phone=phone or (chat_id if chat_id and chat_id[0].isdigit() else None),
                 external_chat_id=chat_id,
-                company=None,  # если нужно — привяжите к компании по телефону/email
+                avatar_url=avatar_url or None,
+                company=None,
             )
         else:
-            # обновляем имя, если пришло новое
+            changed = []
             if sender_name and contact.full_name != sender_name:
                 contact.full_name = sender_name
-                contact.save(update_fields=['full_name'])
+                changed.append('full_name')
+            if phone and contact.phone != phone:
+                contact.phone = phone
+                changed.append('phone')
+            if avatar_url and contact.avatar_url != avatar_url:
+                contact.avatar_url = avatar_url
+                changed.append('avatar_url')
+            if changed:
+                contact.save(update_fields=changed)
 
         Message.objects.create(
             channel=channel,
