@@ -2558,7 +2558,7 @@ def send_message_view(request, channel_id):
             content_uri = f"https://crm.e-10.ru{settings.MEDIA_URL}email_attachments/{safe_name}"
 
         # Подпись сотрудника в текст (для мессенджеров)
-        text_with_signature = f"{text}\n\n--\n{author_name}\nОтвет сформирован в сервисе Таможенная CRM" if text else ''
+        text_with_signature = f"{author_name}:\n{text}\n---\n Таможенная CRM" if text else ''
 
         # Wazzup: нельзя одновременно text и contentUri.
         # Если и текст, и файл — отправляем два сообщения.
