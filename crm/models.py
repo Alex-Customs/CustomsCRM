@@ -339,17 +339,14 @@ class Deal(models.Model):
     def save(self, *args, **kwargs):
         if not self.index:
             year = timezone.now().strftime('%y')
-            
-            # Ищем все сделки этого типа за этот год
+
             deals_this_year = Deal.objects.filter(
-                work_type=self.work_type, 
+                work_type=self.work_type,
                 created_at__year=timezone.now().year
             )
-            
-            # Находим максимальный номер
+
             max_num = 0
             for d in deals_this_year:
-                # Формат индекса: "26-DT-30" -> берем последнюю часть
                 parts = d.index.split('-')
                 if len(parts) >= 3:
                     try:
@@ -358,11 +355,14 @@ class Deal(models.Model):
                             max_num = num
                     except ValueError:
                         pass
-            
-            # Следующий номер = максимальный + 1
+
             next_num = max_num + 1
+            # Проверяем, что индекс свободен (на случай рассинхрона между work_type и index)
+            while Deal.objects.filter(index=f"{year}-{self.work_type}-{next_num}").exists():
+                next_num += 1
+
             self.index = f"{year}-{self.work_type}-{next_num}"
-            
+
         super().save(*args, **kwargs)
 
     def __str__(self):
