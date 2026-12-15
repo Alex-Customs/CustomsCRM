@@ -8,6 +8,7 @@ import base64
 import re
 import traceback
 import requests
+import time
 
 from docx import Document as DocxDocument
 from docx.oxml.ns import qn
@@ -1433,15 +1434,51 @@ def work_log(request):
         if request.GET.get('export') == 'excel':
             try:
                 response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
-                response['Content-Disposition'] = 'attachment; filename="history_log.csv"'
+                response['Content-Disposition'] = 'attachment; filename="deals_summary.csv"'
                 writer = csv.writer(response, delimiter=';')
-                writer.writerow(['Дата', 'Индекс', 'Сделка', 'Пользователь', 'Поле', 'Было', 'Стало'])
-                for r in history_qs:
+
+                writer.writerow([
+                    'Индекс', 'Название', 'Компания', 'ИНН',
+                    'Тип работы', 'Этап', 'Сумма (₽)',
+                    'Оплачено', 'Номер счёта', 'Дата оплаты', 'Ответственный',
+                    'Документ (ДТ/Серт.)',
+                    'Статус выпуска (код)',
+                    'Сумма обеспечения (₽)',
+                    'Срок предоставления док-в',
+                    'Закупка: Стоимость (₽)',
+                    'Маржа (₽)',
+                    'Закупка: Документ №',
+                    'Закупка: Дата док-та',
+                    'Закупка: Поставщик'
+                ])
+
+                for d in deals_qs:
+                    invoices_str = ", ".join([str(inv.invoice_number) for inv in d.invoices.all()]) if d.invoices.exists() else "—"
+                    purchases = d.purchases.all() if hasattr(d, 'purchases') else []
+                    purchase_cost = sum([p.amount for p in purchases]) if purchases else 0
+                    purchase_docs = ", ".join([str(p.doc_number) for p in purchases if p.doc_number]) if purchases else "—"
+                    purchase_dates = ", ".join([p.doc_date.strftime('%d.%m.%Y') for p in purchases if p.doc_date]) if purchases else "—"
+                    purchase_suppliers = ", ".join([p.supplier.name for p in purchases if p.supplier]) if purchases else "—"
+                    status_display = d.get_result_code_display() if d.result_code else "—"
+                    deadline_str = d.security_deadline.strftime('%d.%m.%Y') if d.security_deadline else "—"
+
                     writer.writerow([
-                        r.changed_at.strftime('%d.%m.%Y %H:%M'),
-                        r.deal.index, r.deal.title,
-                        r.user.username if r.user else "Система",
-                        r.field_name, r.old_value or "—", r.new_value or "—",
+                        d.index, d.title, d.company.name, d.company.inn or "—",
+                        d.get_work_type_display(), d.stage_ref.name if d.stage_ref else "—",
+                        str(d.amount).replace('.', ','),
+                        "Да" if d.is_paid else "Нет",
+                        invoices_str,
+                        d.payment_date.strftime('%d.%m.%Y') if d.payment_date else "—",
+                        d.responsible.get_full_name() if d.responsible and d.responsible.get_full_name() else (d.responsible.username if d.responsible else "—"),
+                        d.dt_number or "—",
+                        status_display,
+                        str(d.security_amount).replace('.', ',') if d.security_amount else "—",
+                        deadline_str,
+                        str(purchase_cost).replace('.', ','),
+                        str(d.margin).replace('.', ','),
+                        purchase_docs,
+                        purchase_dates,
+                        purchase_suppliers
                     ])
                 return response
             except Exception:
