@@ -240,6 +240,13 @@
         overflow: hidden;
         width: 100%;
     }
+    .att-thumb {
+    width: 100%;
+    height: 100%;
+    object-fit: contain; background: var(--bg-main);
+    border-radius: 4px;
+    display: block;
+    }
 </style>
 {% endblock %}
 
@@ -1002,7 +1009,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const icon = document.createElement('div');
             icon.className = 'att-icon';
-            icon.innerHTML = getAttachmentIconSvg(att.name);
+
+            const ext = (att.name.split('.').pop() || '').toLowerCase();
+            const imageExts = ['jpg','jpeg','png','gif','webp','bmp','svg'];
+
+            if (imageExts.includes(ext)) {
+                // миниатюра — сам файл
+                const img = document.createElement('img');
+                img.className = 'att-thumb';
+                img.src = att.url;
+                img.alt = att.name;
+                img.loading = 'lazy';
+                icon.appendChild(img);
+            } else {
+                icon.innerHTML = getAttachmentIconSvg(att.name);
+            }
 
             const name = document.createElement('div');
             name.className = 'att-name';
