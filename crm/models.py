@@ -183,14 +183,15 @@ class Broker(models.Model):
 
 
 class ContactPerson(models.Model):
-    company = models.ForeignKey(Company, related_name='contacts', on_delete=models.CASCADE, verbose_name="Компания")
+    company = models.ForeignKey(Company, related_name='contacts', on_delete=models.CASCADE,
+                            verbose_name="Компания", null=True, blank=True)
     full_name = models.CharField("ФИО", max_length=255)
     position = models.CharField("Должность", max_length=255, blank=True, null=True)
     phone = models.CharField("Телефон", max_length=20, blank=True, null=True)
     email = models.EmailField("Email", blank=True, null=True)
     notes = models.TextField("Пояснения", blank=True)
-    avatar_url = models.URLField("Аватар (URL)", blank=True, null=True)  # <-- добавили
-    external_chat_id = models.CharField("ID чата (внешний)", max_length=255, blank=True, null=True)  # <-- для связи с Wazzup
+    external_chat_id = models.CharField("ID чата (внешний)", max_length=255, blank=True, null=True)
+    avatar_url = models.URLField("Аватар (URL)", blank=True, null=True)
 
     class Meta:
         verbose_name = "Контактное лицо"

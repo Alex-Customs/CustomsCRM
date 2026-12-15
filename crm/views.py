@@ -6,6 +6,8 @@ import random
 import qrcode
 import base64
 import re
+import traceback
+
 from docx import Document as DocxDocument
 from docx.oxml.ns import qn
 from django.conf import settings
