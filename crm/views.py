@@ -2510,65 +2510,146 @@ def wazzup_webhook(request):
 def send_message_view(request, channel_id):
     if request.method != 'POST':
         return JsonResponse({'status': 'error', 'message': 'Только POST'}, status=405)
+
     channel = get_object_or_404(Channel, id=channel_id)
-    
-    # Получаем данные из FormData (а не JSON)
-    text = request.POST.get('text', '').strip()
-    recipient = request.POST.get('recipient', '').strip()
-    file = request.FILES.get('file') # <--- Получаем файл
+
+    text = (request.POST.get('text') or '').strip()
+    recipient = (request.POST.get('recipient') or '').strip()
+    file = request.FILES.get('file')
 
     if not text and not file:
         return JsonResponse({'status': 'error', 'message': 'Требуется текст или файл'}, status=400)
 
+    author_name = request.user.get_full_name() or request.user.username
+
+    # --- EMAIL ---
     if channel.channel_type == 'email':
-        author_name = request.user.get_full_name() or request.user.username
+        _, to_email = parseaddr(recipient)
+        if not to_email:
+            to_email = recipient
+
         signature = f"\n\n--\nС уважением,\n{author_name}\nОтвет сформирован в сервисе Таможенная CRM"
-        
-        # Отправляем письмо с вложением
         result = send_email_message(
-            channel, 
-            recipient, 
-            'Сообщение из CRM', 
+            channel,
+            to_email,
+            'Сообщение из CRM',
             text + signature,
-            attachment=file # <--- Передаем файл
+            attachment=file,
         )
+
+    # --- Telegram напрямую (без Wazzup) ---
     elif channel.channel_type == 'telegram' and not channel.wazzup_api_key:
         result = send_telegram_message(channel, recipient, text)
+
+    # --- Wazzup (WhatsApp / Telegram / Avito) ---
     elif channel.channel_type in ('telegram', 'whatsapp', 'avito'):
-        result = send_wazzup_message(channel, recipient, text)
+        content_uri = None
+
+        # Сохраняем файл ДО отправки, чтобы получить публичный URL
+        if file:
+            attach_dir = os.path.join(settings.MEDIA_ROOT, 'email_attachments')
+            os.makedirs(attach_dir, exist_ok=True)
+            safe_name = re.sub(r'[^\w\.-]', '_', file.name)
+            filepath = os.path.join(attach_dir, safe_name)
+            with open(filepath, 'wb+') as dest:
+                for chunk in file.chunks():
+                    dest.write(chunk)
+            content_uri = f"https://crm.e-10.ru{settings.MEDIA_URL}email_attachments/{safe_name}"
+
+        # Подпись сотрудника в текст (для мессенджеров)
+        text_with_signature = f"{text}\n\n--\n{author_name}" if text else ''
+
+        # Wazzup: нельзя одновременно text и contentUri.
+        # Если и текст, и файл — отправляем два сообщения.
+        if text_with_signature and content_uri:
+            r1 = send_wazzup_message(channel, recipient, text_with_signature)
+            r2 = send_wazzup_message(channel, recipient, '', content_uri=content_uri)
+            result = r2 if r2.get('success') else r1
+        else:
+            result = send_wazzup_message(
+                channel,
+                recipient,
+                text_with_signature,
+                content_uri=content_uri,
+            )
+
     else:
         return JsonResponse({'status': 'error', 'message': f'Канал {channel.channel_type} не поддерживается'}, status=400)
 
     if result.get('success'):
-        # --- СОХРАНЯЕМ ФАЙЛ (ЕСЛИ ЕСТЬ) ---
+        # --- СОХРАНЯЕМ ФАЙЛ (для email) ---
         attach_data = None
         if file:
-            import os
-            from django.conf import settings
-            
             attach_dir = os.path.join(settings.MEDIA_ROOT, 'email_attachments')
             os.makedirs(attach_dir, exist_ok=True)
-            
-            filename = file.name
-            filepath = os.path.join(attach_dir, filename)
-            with open(filepath, 'wb+') as destination:
+            safe_name = re.sub(r'[^\w\.-]', '_', file.name)
+            filepath = os.path.join(attach_dir, safe_name)
+            with open(filepath, 'wb+') as dest:
                 for chunk in file.chunks():
-                    destination.write(chunk)
-                    
-            url = f"{settings.MEDIA_URL}email_attachments/{filename}"
-            attach_data = json.dumps([{'name': filename, 'url': url}])
-        # -----------------------------------
+                    dest.write(chunk)
+            url = f"{settings.MEDIA_URL}email_attachments/{safe_name}"
+            attach_data = json.dumps([{'name': safe_name, 'url': url}])
 
         Message.objects.create(
-            channel=channel, direction='out',
-            sender='CRM', recipient=recipient,
-            external_chat_id=recipient, text=text,
+            channel=channel,
+            direction='out',
+            sender='CRM',
+            recipient=recipient,
+            external_chat_id=recipient,
+            text=text,
             external_id=result.get('message_id'),
             author=request.user,
-            attachments=attach_data, # <--- СОХРАНЯЕМ ССЫЛКУ
+            attachments=attach_data,
         )
         return JsonResponse({'status': 'success'})
-    return JsonResponse({'status': 'error', 'message': result.get('error', 'Ошибка отправки')}, status=500)
+
+    # Ошибку отдаём как 200, чтобы фронт показал alert
+    return JsonResponse(
+        {'status': 'error', 'message': result.get('error', 'Ошибка отправки')},
+        status=200,
+    )
+
+def send_wazzup_message(channel, chat_id, text, content_uri=None):
+    """Отправка сообщения через Wazzup24 (WhatsApp/Telegram/Avito)."""
+    if not channel.wazzup_api_key:
+        return {'success': False, 'error': 'Не задан API-ключ Wazzup'}
+    if not channel.wazzup_channel_id:
+        return {'success': False, 'error': 'Не задан ID канала Wazzup'}
+
+    chat_type_map = {
+        'whatsapp': 'whatsapp',
+        'telegram': 'telegram',
+        'avito': 'avito',
+    }
+    chat_type = chat_type_map.get(channel.channel_type, 'whatsapp')
+
+    url = "https://api.wazzup24.com/v3/message"
+    headers = {
+        'Authorization': f'Bearer {channel.wazzup_api_key}',
+        'Content-Type': 'application/json',
+    }
+
+    payload = {
+        'channelId': channel.wazzup_channel_id,
+        'chatId': chat_id,
+        'chatType': chat_type,
+    }
+
+    if content_uri and not text:
+        payload['contentUri'] = content_uri
+    elif text and not content_uri:
+        payload['text'] = text
+    else:
+        return {'success': False, 'error': 'Нужно указать либо text, либо contentUri'}
+
+    try:
+        resp = requests.post(url, json=payload, headers=headers, timeout=10)
+        data = resp.json()
+        if resp.status_code in (200, 201) and (data.get('messageId') or data.get('key')):
+            return {'success': True, 'message_id': data.get('messageId') or data.get('key')}
+        return {'success': False, 'error': data.get('error', data.get('message', 'Ошибка Wazzup'))}
+    except Exception as e:
+        return {'success': False, 'error': str(e)}
 
 
 @login_required
