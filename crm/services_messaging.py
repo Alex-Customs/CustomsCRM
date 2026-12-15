@@ -2,6 +2,8 @@ import requests
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+from messaging.models import Message
+from crm.models import Deal, ContactPerson
 
 def send_telegram_message(channel, chat_id, text):
     """Отправка сообщения в Telegram через бота."""
@@ -98,3 +100,36 @@ def send_wazzup_message(channel, chat_id, text):
         return {'success': False, 'error': data.get('error', data.get('message', 'Ошибка Wazzup'))}
     except Exception as e:
         return {'success': False, 'error': str(e)}
+
+#====================================
+# МОДУЛЬ ПРИВЯЗКИ СДЕЛКИ И СООБЩЕНИЙ
+#====================================
+
+def resolve_deal_for_message(channel, chat_id, contact=None):
+    """
+    Определяет сделку для нового сообщения из чата (channel + chat_id).
+    Возвращает Deal или None.
+    """
+    if not chat_id:
+        return None
+
+    # 1. Последнее сообщение этого чата, уже привязанное к сделке
+    last = (
+        Message.objects
+        .filter(channel=channel, external_chat_id=chat_id, deal__isnull=False)
+        .select_related('deal')
+        .order_by('-created_at')
+        .first()
+    )
+    if last and last.deal and last.deal.closing_status == 'open':
+        return last.deal
+
+    # 2. Если у компании/контакта ровно одна активная сделка
+    company = contact.company if contact else None
+    if company:
+        active = Deal.objects.filter(company=company, closing_status='open')
+        if active.count() == 1:
+            return active.first()
+
+    # 3. Ничего не нашли — оставляем в «Неразобранных»
+    return None

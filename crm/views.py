@@ -9,6 +9,8 @@ import re
 import traceback
 import requests
 import time
+import imaplib
+import email
 
 from docx import Document as DocxDocument
 from docx.oxml.ns import qn
@@ -22,6 +24,7 @@ from pdf2image import convert_from_path
 from django.http import HttpResponse
 from decimal import Decimal, InvalidOperation
 from email.utils import parseaddr
+from crm.services_messaging import resolve_deal_for_message
 
 from django.shortcuts import render, get_object_or_404, redirect
 from django.http import JsonResponse, HttpResponse
@@ -2428,12 +2431,18 @@ def telegram_webhook(request, channel_id):
     chat_id = str(msg.get('chat', {}).get('id'))
     external_id = str(msg.get('message_id'))
     contact = ContactPerson.objects.filter(phone__contains=chat_id).first()
+    
 
     Message.objects.create(
-        channel=channel, direction='in',
-        external_id=external_id, external_chat_id=chat_id,
-        sender=sender_name or chat_id, recipient='Бот', text=text,
-        contact=contact, company=contact.company if contact else None,
+        channel=channel,
+        direction='in',
+        external_id=external_id,
+        external_chat_id=chat_id,
+        sender=sender_name or chat_id,
+        recipient='Бот',
+        text=text,
+        contact=contact,
+        company=contact.company if contact else None,
     )
     return JsonResponse({'ok': True})
 
@@ -2474,6 +2483,7 @@ def wazzup_webhook(request):
         phone = contact_data.get('phone') or ''
         avatar_url = contact_data.get('avatarUri') or ''
         username = contact_data.get('username') or ''
+        deal = resolve_deal_for_message(channel, chat_id, contact)
 
         channel = Channel.objects.filter(wazzup_channel_id=wazzup_channel_id).first()
         if not channel:
@@ -2513,6 +2523,7 @@ def wazzup_webhook(request):
             text=text,
             contact=contact,
             company=contact.company if contact else None,
+            deal=deal,
         )
 
     return JsonResponse({'status': 'ok'})
@@ -2668,13 +2679,6 @@ def send_wazzup_message(channel, chat_id, text, content_uri=None):
 
 @login_required
 def fetch_emails(request, channel_id):
-    import imaplib
-    import email
-    from email.header import decode_header
-    import re
-    import os
-    from django.conf import settings
-
     channel = get_object_or_404(Channel, id=channel_id, channel_type='email')
     if not all([channel.imap_server, channel.email_login, channel.email_password]):
         return JsonResponse({'status': 'error', 'message': 'IMAP не настроен'}, status=400)
@@ -2753,14 +2757,19 @@ def fetch_emails(request, channel_id):
 
             # --- ЛОГИКА ПОИСКА КОМПАНИИ И СДЕЛКИ (ТЕПЕРЬ НА СВОЕМ МЕСТЕ) ---
             company = Company.objects.filter(email__icontains=sender).first()
-            if not company:
-                contact = ContactPerson.objects.filter(email__icontains=sender).first()
-                if contact:
-                    company = contact.company
-            
-            deal = None
-            if company:
-                deal = Deal.objects.filter(company=company).exclude(closing_status__in=['won', 'lost']).first()
+            contact = ContactPerson.objects.filter(email__icontains=sender).first()
+            if not company and contact:
+                company = contact.company
+
+            # Сначала — по чату (channel + external_chat_id = sender)
+            # (последняя open-сделка этого чата, иначе — единственная open-сделка компании)
+            deal = resolve_deal_for_message(channel, sender, contact)
+
+            # Fallback: если не нашли по чату — по компании (как было)
+            if not deal and company:
+                deal = Deal.objects.filter(
+                    company=company
+                ).exclude(closing_status__in=['won', 'lost']).first()
             
             Message.objects.create(
                 channel=channel, direction='in',
@@ -2768,6 +2777,7 @@ def fetch_emails(request, channel_id):
                 external_chat_id=sender,
                 text=f"Тема: {subject}\n\n{body.strip()}",
                 company=company,
+                contact=contact,
                 deal=deal,
                 attachments=json.dumps(attach_list) if attach_list else None,
             )
@@ -4848,6 +4858,13 @@ def assign_message_to_deal(request, message_id):
         deal = get_object_or_404(Deal, id=deal_id)
         message.deal = deal
         message.save(update_fields=['deal'])
+        
+        if message.external_chat_id:
+            Message.objects.filter(
+                channel=message.channel,
+                external_chat_id=message.external_chat_id,
+                deal__isnull=True,
+            ).update(deal=deal)
 
         DealHistory.objects.create(
             deal=deal, user=request.user,
