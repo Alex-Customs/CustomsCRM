@@ -2395,6 +2395,15 @@ def telegram_webhook(request, channel_id):
     if request.method != 'POST':
         return JsonResponse({'ok': False}, status=405)
     channel = get_object_or_404(Channel, id=channel_id, channel_type='telegram')
+    
+     # --- ВРЕМЕННОЕ ЛОГИРОВАНИЕ ---
+    try:
+        raw_body = request.body.decode('utf-8', errors='ignore')
+        print(f"[WAZZUP] RAW: {raw_body[:4000]}")
+    except Exception as e:
+        print(f"[WAZZUP] LOG ERROR: {e}")
+    # -----------------------------
+    
     try:
         update = json.loads(request.body)
     except (json.JSONDecodeError, TypeError):
