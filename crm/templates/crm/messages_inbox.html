@@ -301,7 +301,10 @@
                     <div style="flex: 1; min-width: 0;">
                         <div class="chat-name">
                             <span>{{ chat.name }}</span>
-                            <span class="chat-channel-badge">{{ chat.channel_name }}</span>
+                            <span class="chat-channel-badge"
+                                style="background: {% if chat.channel_type == 'whatsapp' %}#25D366{% elif chat.channel_type == 'telegram' %}#0088cc{% elif chat.channel_type == 'avito' %}#00AAFF{% elif chat.channel_type == 'max' %}#7B61FF{% elif chat.channel_type == 'email' %}#6c757d{% else %}var(--accent){% endif %};">
+                                {{ chat.channel_name }}
+                            </span>
                         </div>
                         <div class="chat-last-msg">{{ chat.last_message }}</div>
                     </div>

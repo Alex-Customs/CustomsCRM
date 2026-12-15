@@ -2362,11 +2362,12 @@ def messages_inbox(request):
             chat_name = msg.sender if msg.direction == 'in' else msg.recipient
             contact = msg.contact  # <-- ДОБАВИЛИ: берём контакт из сообщения
             chats[key] = {
-                'channel_id': msg.channel.get_channel_type_display(),
+                'channel_id': msg.channel_id,
                 'chat_id': chat_key,
                 'name': (contact.full_name if contact and contact.full_name else chat_name) or "Без имени",
                 'avatar_url': contact.avatar_url if contact else None,
                 'channel_name': msg.channel.get_channel_type_display(),
+                'channel_type': msg.channel.channel_type,
                 'last_message': msg.text[:60] + ('...' if len(msg.text) > 60 else ''),
                 'timestamp': msg.created_at
             }
