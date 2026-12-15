@@ -402,9 +402,9 @@
                         <div style="font-size: 14px; white-space: pre-wrap; color: var(--text-main); line-height: 1.6; word-break: break-word; max-height: 300px; overflow-y: auto;">{{ msg.clean_text }}</div>
                         
                             {% if msg.attachments %}
-                                <div class="attachments-container" data-msg-id="{{ msg.id }}" style="margin-top: 8px; font-size: 12px;">
-                                    {{ msg.attachments|json_script:msg.id }}
-                                </div>
+                                <div class="attachments-container"
+                                    data-attachments='{{ msg.attachments|safe }}'
+                                    style="margin-top: 8px; font-size: 12px;"></div>
                             {% endif %}
                     </div>
                 {% empty %}
