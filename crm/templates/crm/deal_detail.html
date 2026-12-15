@@ -402,9 +402,9 @@
                         <div style="font-size: 14px; white-space: pre-wrap; color: var(--text-main); line-height: 1.6; word-break: break-word; max-height: 300px; overflow-y: auto;">{{ msg.clean_text }}</div>
                         
                             {% if msg.attachments %}
-                                <div class="attachments-container"
-                                    data-attachments="{{ msg.attachments }}"
-                                    style="margin-top: 8px; font-size: 12px;"></div>
+                                <div class="attachments-container" data-msg-id="{{ msg.id }}" style="margin-top: 8px; font-size: 12px;">
+                                    {{ msg.attachments|json_script:msg.id }}
+                                </div>
                             {% endif %}
                     </div>
                 {% empty %}
@@ -970,12 +970,22 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.attachments-container').forEach(container => {
         let raw = container.getAttribute('data-attachments');
         if (!raw) return;
-        raw = raw.trim();
 
         let attachments;
-        try { attachments = JSON.parse(raw); } catch(e) { return; }
+        try {
+            attachments = JSON.parse(raw);
+        } catch (e) {
+            // Если пришло с &quot; — пробуем декодировать
+            try {
+                const decoded = raw.replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+                attachments = JSON.parse(decoded);
+            } catch (e2) {
+                console.error('Ошибка парсинга вложений:', e2);
+                return;
+            }
+        }
         if (typeof attachments === 'string') {
-            try { attachments = JSON.parse(attachments); } catch(e) {}
+            try { attachments = JSON.parse(attachments); } catch (e) {}
         }
         if (!Array.isArray(attachments)) return;
 
