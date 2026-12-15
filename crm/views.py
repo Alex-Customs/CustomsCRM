@@ -1544,8 +1544,8 @@ def work_log(request):
                     invoices_str = ", ".join([str(inv.invoice_number) for inv in d.invoices.all()]) if d.invoices.exists() else "—"
                     purchases = d.purchases.all() if hasattr(d, 'purchases') else []
                     purchase_cost = sum([p.amount for p in purchases]) if purchases else 0
-                    purchase_docs = ", ".join([str(p.doc_number) for p in purchases if p.doc_number]) if purchases else "—"
-                    purchase_dates = ", ".join([p.doc_date.strftime('%d.%m.%Y') for p in purchases if p.doc_date]) if purchases else "—"
+                    purchase_docs = ", ".join([str(p.invoice_number) for p in purchases if p.invoice_number]) if purchases else "—"
+                    purchase_dates = ", ".join([p.invoice_date.strftime('%d.%m.%Y') for p in purchases if p.invoice_date]) if purchases else "—"
                     purchase_suppliers = ", ".join([p.supplier.name for p in purchases if p.supplier]) if purchases else "—"
                     status_display = d.get_result_code_display() if d.result_code else "—"
                     deadline_str = d.security_deadline.strftime('%d.%m.%Y') if d.security_deadline else "—"
