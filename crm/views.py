@@ -2436,6 +2436,15 @@ def telegram_webhook(request, channel_id):
 def wazzup_webhook(request):
     if request.method != 'POST':
         return JsonResponse({'status': 'ok'})
+
+    # --- Логирование сырого тела ---
+    try:
+        raw_body = request.body.decode('utf-8', errors='ignore')
+        print(f"[WAZZUP] RAW: {raw_body[:4000]}")
+    except Exception as e:
+        print(f"[WAZZUP] LOG ERROR: {e}")
+    # --------------------------------
+    
     try:
         data = json.loads(request.body)
     except (json.JSONDecodeError, TypeError):
