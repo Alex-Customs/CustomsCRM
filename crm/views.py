@@ -2349,7 +2349,8 @@ def messages_inbox(request):
             chats[key] = {
                 'channel_id': msg.channel_id,
                 'chat_id': chat_key,
-                'name': chat_name or "Без имени",
+                'name': (msg.contact.full_name if msg.contact else None) or chat_name or "Без имени",
+                'avatar_url': msg.contact.avatar_url if msg.contact else None,
                 'channel_name': msg.channel.get_channel_type_display(),
                 'last_message': msg.text[:60] + ('...' if len(msg.text) > 60 else ''),
                 'timestamp': msg.created_at
@@ -2439,19 +2440,46 @@ def wazzup_webhook(request):
         return JsonResponse({'status': 'error', 'message': 'Invalid JSON'}, status=400)
 
     for m in data.get('messages', []):
-        if m.get('type') != 'text': continue
+        if m.get('type') != 'text':
+            continue
         wazzup_channel_id = m.get('channelId')
         chat_id = m.get('chatId')
         text = m.get('text', '')
-        sender = m.get('senderName') or chat_id
+        sender_name = m.get('senderName') or ''
+        message_id = m.get('messageId')
+
         channel = Channel.objects.filter(wazzup_channel_id=wazzup_channel_id).first()
-        if not channel: continue
+        if not channel:
+            continue
+
+        # Ищем или создаём контакт
+        contact = ContactPerson.objects.filter(external_chat_id=chat_id).first()
+        if not contact:
+            # если нет контакта — создаём (без компании, если не нашли)
+            contact = ContactPerson.objects.create(
+                full_name=sender_name or chat_id,
+                phone=chat_id if chat_id and chat_id[0].isdigit() else None,
+                external_chat_id=chat_id,
+                company=None,  # если нужно — привяжите к компании по телефону/email
+            )
+        else:
+            # обновляем имя, если пришло новое
+            if sender_name and contact.full_name != sender_name:
+                contact.full_name = sender_name
+                contact.save(update_fields=['full_name'])
+
         Message.objects.create(
-            channel=channel, direction='in',
-            sender=sender, recipient='CRM',
-            external_chat_id=chat_id, text=text,
-            external_id=m.get('messageId'),
+            channel=channel,
+            direction='in',
+            external_id=message_id,
+            external_chat_id=chat_id,
+            sender=sender_name or chat_id,
+            recipient='CRM',
+            text=text,
+            contact=contact,
+            company=contact.company if contact else None,
         )
+
     return JsonResponse({'status': 'ok'})
 
 

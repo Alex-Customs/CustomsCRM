@@ -189,6 +189,8 @@ class ContactPerson(models.Model):
     phone = models.CharField("Телефон", max_length=20, blank=True, null=True)
     email = models.EmailField("Email", blank=True, null=True)
     notes = models.TextField("Пояснения", blank=True)
+    avatar_url = models.URLField("Аватар (URL)", blank=True, null=True)  # <-- добавили
+    external_chat_id = models.CharField("ID чата (внешний)", max_length=255, blank=True, null=True)  # <-- для связи с Wazzup
 
     class Meta:
         verbose_name = "Контактное лицо"
