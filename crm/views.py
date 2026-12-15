@@ -7,6 +7,7 @@ import qrcode
 import base64
 import re
 import traceback
+import requests
 
 from docx import Document as DocxDocument
 from docx.oxml.ns import qn
