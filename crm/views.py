@@ -2483,7 +2483,6 @@ def wazzup_webhook(request):
             phone = contact_data.get('phone') or ''
             avatar_url = contact_data.get('avatarUri') or ''
             username = contact_data.get('username') or ''
-            deal = resolve_deal_for_message(channel, chat_id, contact)
 
             channel = Channel.objects.filter(wazzup_channel_id=wazzup_channel_id).first()
             if not channel:
