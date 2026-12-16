@@ -2363,7 +2363,25 @@ def messages_inbox(request):
         key = f"{msg.channel_id}_{chat_key}"
         if key not in chats:
             chat_name = msg.sender if msg.direction == 'in' else msg.recipient
-            contact = msg.contact  # <-- ДОБАВИЛИ: берём контакт из сообщения
+
+            # Берём contact у текущего (последнего) сообщения;
+            # если у него contact=None — ищем среди других сообщений этого чата
+            contact = msg.contact
+            if not contact:
+                alt = (
+                    Message.objects
+                    .filter(
+                        channel_id=msg.channel_id,
+                        external_chat_id=chat_key,
+                        contact__isnull=False,
+                    )
+                    .select_related('contact')
+                    .order_by('-created_at')
+                    .first()
+                )
+                if alt:
+                    contact = alt.contact
+
             chats[key] = {
                 'channel_id': msg.channel_id,
                 'chat_id': chat_key,
@@ -2372,7 +2390,7 @@ def messages_inbox(request):
                 'channel_name': msg.channel.get_channel_type_display(),
                 'channel_type': msg.channel.channel_type,
                 'last_message': msg.text[:60] + ('...' if len(msg.text) > 60 else ''),
-                'timestamp': msg.created_at
+                'timestamp': msg.created_at,
             }
 
     chat_list = list(chats.values())
@@ -5070,12 +5088,16 @@ def send_message_from_deal(request, deal_id):
         #     email.attach(f.name, f.read(), f.content_type)
         # email.send()
 
+    last_in = deal.messages.filter(direction='in').order_by('-created_at').first()
+    contact = last_in.contact if last_in else None
+
     # --- Сохраняем исходящее сообщение в CRM ---
     Message.objects.create(
         deal=deal,
         direction='out',
         text=text,
         author=request.user,
+        contact=contact,
         channel=channel,
         sender=request.user.get_full_name() or request.user.username,
         recipient=to_email or '—',
