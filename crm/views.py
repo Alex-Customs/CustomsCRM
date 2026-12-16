@@ -2513,6 +2513,8 @@ def wazzup_webhook(request):
                 if changed:
                     contact.save(update_fields=changed)
 
+            deal = resolve_deal_for_message(channel, chat_id, contact)
+
             Message.objects.create(
                 channel=channel,
                 direction='in',
