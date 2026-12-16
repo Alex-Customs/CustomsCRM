@@ -85,6 +85,8 @@ urlpatterns = [
     path('messages/<int:message_id>/create-deal/', views.create_deal_from_message, name='create_deal_from_message'),
     path('messages/<int:message_id>/delete/', views.delete_message, name='delete_message'),
     path('deal/<int:deal_id>/send-message/', views.send_message_from_deal, name='send_message_from_deal'),
+    path('messages/<int:message_id>/reject/', views.reject_message, name='reject_message'),
+    path('api/deals/search/', views.api_deals_search, name='api_deals_search'),
 
     # Зарплата
     path('my-salary/', views.my_salary, name='my_salary'),

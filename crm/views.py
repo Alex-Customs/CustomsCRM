@@ -593,7 +593,7 @@ def deals_view(request):
         unassigned_stage = PipelineStage.objects.filter(name__icontains="Неразобранное").first()
         
         # 2. Получаем сообщения без сделки
-        unassigned_messages = Message.objects.filter(deal__isnull=True, direction='in').select_related('channel').order_by('-created_at')[:20]
+        unassigned_messages = Message.objects.filter(deal__isnull=True, direction='in', is_rejected=False).select_related('channel').order_by('-created_at')[:20]
 
         # 3. Получаем этапы
         if show_archive:
@@ -4849,7 +4849,8 @@ def unassigned_messages(request):
     # Получаем все входящие сообщения, которые не привязаны к сделке
     messages_list = Message.objects.filter(
         deal__isnull=True, 
-        direction='in'
+        direction='in',
+        is_rejected=False
     ).select_related('channel', 'contact', 'company').order_by('-created_at')
     
     # Получаем все активные сделки для выпадающего списка
@@ -5107,6 +5108,35 @@ def send_message_from_deal(request, deal_id):
 
     flash_messages.success(request, 'Сообщение отправлено.')
     return redirect('deal_detail', deal_id=deal.id)
+
+# ============================================================
+#  ВМЕСТО УДАЛЕНИЯ НЕРАЗОБРАННЫХ СООБЩЕНИЙ МЫ ИХ БУДЕМ ОТКЛЮНЯТЬ
+# ============================================================
+
+@login_required
+@require_POST
+def reject_message(request, message_id):
+    message = get_object_or_404(Message, id=message_id)
+    message.is_rejected = True
+    message.save(update_fields=['is_rejected'])
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json':
+        return JsonResponse({'status': 'success'})
+    flash_messages.success(request, 'Сообщение отклонено (не удалено).')
+    return redirect(request.META.get('HTTP_REFERER', 'unassigned_messages'))
+
+@login_required
+def api_deals_search(request):
+    q = (request.GET.get('q') or '').strip()
+    qs = Deal.objects.select_related('company').all()
+    if q:
+        qs = qs.filter(
+            Q(index__icontains=q) | Q(title__icontains=q) | Q(company__name__icontains=q)
+        )
+    qs = qs.order_by('-created_at')[:10]
+    return JsonResponse({'results': [
+        {'id': d.id, 'index': d.index, 'title': d.title, 'company': d.company.name if d.company else ''}
+        for d in qs
+    ]})
 
 # ============================================================
 #  ЗАКУПКИ ПО СДЕЛКАМ

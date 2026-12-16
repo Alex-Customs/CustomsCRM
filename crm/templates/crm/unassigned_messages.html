@@ -24,6 +24,24 @@
             <div style="margin-top: 5px; font-weight: bold; font-size: 13px;">{{ msg.subject|default:"(без темы)" }}</div>
             <div style="margin-top: 5px; font-size: 13px; color: var(--text-muted);">{{ msg.text|truncatechars:150 }}</div>
             <div style="margin-top: 8px; font-size: 12px; color: var(--text-muted);">Канал: {{ msg.channel.name }}</div>
+
+            <!-- Кнопки действий (как в amoCRM) -->
+            <div style="margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap;">
+                <a href="{% url 'create_deal_from_message' msg.id %}" class="btn"
+                   style="background: var(--accent); color: #fff; font-size: 12px; padding: 4px 10px; text-decoration: none; border-radius: 4px;">
+                    ➕ Создать
+                </a>
+                <button type="button" class="btn"
+                        onclick="openAssignModal({{ msg.id }})"
+                        style="background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color); font-size: 12px; padding: 4px 10px; border-radius: 4px; cursor: pointer;">
+                    🔗 Привязать
+                </button>
+                <button type="button" class="btn"
+                        onclick="rejectMessage({{ msg.id }})"
+                        style="background: var(--warning); color: #fff; border: none; font-size: 12px; padding: 4px 10px; border-radius: 4px; cursor: pointer;">
+                    🚫 Отклонить
+                </button>
+            </div>
         </div>
         {% empty %}
         <p style="color: var(--text-muted); text-align: center; padding: 30px;">🎉 Все сообщения разобраны!</p>
@@ -51,6 +69,19 @@
         </div>
     </div>
 </div>
+
+<!-- Модалка "Привязать к сделке" (поиск) -->
+<div id="assign-deal-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 9999; justify-content: center; align-items: center;">
+    <div style="background: var(--bg-panel); padding: 20px; border-radius: 12px; width: 500px; max-width: 90%; border: 1px solid var(--border-color);">
+        <h3 style="margin-top: 0; color: var(--text-main);">🔗 Привязать сообщение к сделке</h3>
+        <input type="text" id="assign-deal-search" class="form-input" placeholder="Найти сделку (индекс, название, компания)..." oninput="searchDealsForAssign()" autocomplete="off">
+        <div id="assign-deal-results" style="margin-top: 10px; max-height: 300px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 6px;"></div>
+        <div style="margin-top: 15px; display: flex; justify-content: flex-end;">
+            <button type="button" onclick="closeAssignModal()" class="btn" style="background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color);">Закрыть</button>
+        </div>
+    </div>
+</div>
+
 
 <script>
 let draggedMessageId = null;
@@ -105,6 +136,82 @@ function onDealDrop(event, dealId) {
         }
     })
     .catch(() => showToast('Ошибка соединения', 'error'));
+}
+
+function rejectMessage(msgId) {
+    if (!confirm('Отклонить сообщение? Оно будет скрыто из «Неразобранных», но останется в базе.')) return;
+    fetch(`/messages/${msgId}/reject/`, {
+        method: 'POST',
+        headers: {'X-CSRFToken': '{{ csrf_token }}'},
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.status === 'success') {
+            showToast('Сообщение отклонено', 'success');
+            const card = document.querySelector(`.unread-message-card[data-message-id="${msgId}"]`);
+            if (card) card.remove();
+        } else {
+            showToast('Ошибка: ' + (data.message || 'неизвестно'), 'error');
+        }
+    })
+    .catch(() => showToast('Ошибка соединения', 'error'));
+}
+
+let assignMessageId = null;
+
+function openAssignModal(msgId) {
+    assignMessageId = msgId;
+    document.getElementById('assign-deal-modal').style.display = 'flex';
+    const input = document.getElementById('assign-deal-search');
+    input.value = '';
+    document.getElementById('assign-deal-results').innerHTML = '';
+    input.focus();
+}
+
+function closeAssignModal() {
+    document.getElementById('assign-deal-modal').style.display = 'none';
+    assignMessageId = null;
+}
+
+let assignSearchTimer = null;
+function searchDealsForAssign() {
+    const q = document.getElementById('assign-deal-search').value.trim();
+    const results = document.getElementById('assign-deal-results');
+    if (q.length < 2) { results.innerHTML = ''; return; }
+    clearTimeout(assignSearchTimer);
+    assignSearchTimer = setTimeout(() => {
+        fetch(`/api/deals/search/?q=${encodeURIComponent(q)}`)
+            .then(r => r.json())
+            .then(data => {
+                results.innerHTML = (data.results || []).map(d => `
+                    <div style="padding: 6px 8px; cursor: pointer; border-bottom: 1px solid var(--border-color);"
+                         onclick="assignDeal(${d.id})">
+                        <b style="color: var(--accent);">${d.index}</b> — ${d.title}
+                        <div style="font-size: 12px; color: var(--text-muted);">${d.company}</div>
+                    </div>
+                `).join('') || '<div style="padding:8px; color:var(--text-muted);">Ничего не найдено</div>';
+            });
+    }, 300);
+}
+
+function assignDeal(dealId) {
+    if (!assignMessageId) return;
+    fetch(`/messages/${assignMessageId}/assign/`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}'},
+        body: JSON.stringify({deal_id: dealId}),
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.status === 'success') {
+            showToast('Сообщение привязано к сделке', 'success');
+            const card = document.querySelector(`.unread-message-card[data-message-id="${assignMessageId}"]`);
+            if (card) card.remove();
+            closeAssignModal();
+        } else {
+            showToast('Ошибка: ' + (data.message || 'неизвестно'), 'error');
+        }
+    });
 }
 </script>
 {% endblock %}
