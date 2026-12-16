@@ -421,7 +421,19 @@
             <div style="margin-top: 15px; border-top: 1px solid var(--border-color); padding-top: 15px;">
                 <form method="POST" action="{% url 'send_message_from_deal' deal.id %}" enctype="multipart/form-data">
                     {% csrf_token %}
-                    <textarea name="text" class="form-input" rows="3" placeholder="Написать ответ клиенту..." required></textarea>
+                    <div style="display: flex; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; align-items: center;">
+                        <label style="font-size: 13px; color: var(--text-muted);">Канал:</label>
+                        <select name="channel_id" class="form-input" style="max-width: 220px;">
+                            <option value="">— авто (по последнему сообщению) —</option>
+                            {% for ch in channels %}
+                                <option value="{{ ch.id }}" {% if ch.channel_type == 'whatsapp' %}...{% endif %}>
+                                    {{ ch.name }} ({{ ch.get_channel_type_display }})
+                                </option>
+                            {% endfor %}
+                        </select>
+                        <input type="text" name="recipient" class="form-input" placeholder="Кому (chatId / телефон / email)" style="flex: 1;" value="{{ last_recipient|default:'' }}">
+                    </div>
+                    <textarea name="text" class="form-input" rows="3" placeholder="Написать сообщение..." required></textarea>
                     <div style="display: flex; gap: 10px; margin-top: 10px; align-items: center;">
                         <input type="file" name="attachments" multiple class="form-input" style="flex: 1;">
                         <button type="submit" class="btn" style="background: var(--accent); color: #fff;">📤 Отправить</button>

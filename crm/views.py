@@ -2451,82 +2451,91 @@ def telegram_webhook(request, channel_id):
 def wazzup_webhook(request):
     if request.method != 'POST':
         return JsonResponse({'status': 'ok'})
-
-     # --- ВРЕМЕННОЕ ЛОГИРОВАНИЕ ---
     try:
-        raw_body = request.body.decode('utf-8', errors='ignore')
-        print(f"[WAZZUP] RAW: {raw_body[:4000]}")
-    except Exception as e:
-        print(f"[WAZZUP] LOG ERROR: {e}")
-    # -----------------------------
+        # --- ВРЕМЕННОЕ ЛОГИРОВАНИЕ ---
+        try:
+            raw_body = request.body.decode('utf-8', errors='ignore')
+            print(f"[WAZZUP] RAW: {raw_body[:4000]}")
+        except Exception as e:
+            print(f"[WAZZUP] LOG ERROR: {e}")
+        # -----------------------------
 
-    try:
-        data = json.loads(request.body)
-    except (json.JSONDecodeError, TypeError):
-        return JsonResponse({'status': 'error', 'message': 'Invalid JSON'}, status=400)
+        try:
+            data = json.loads(request.body)
+        except (json.JSONDecodeError, TypeError):
+            return JsonResponse({'status': 'error', 'message': 'Invalid JSON'}, status=400)
 
-    for m in data.get('messages', []):
-        # Пропускаем эхо исходящих и не-текстовые сообщения
-        if m.get('isEcho'):
-            continue
-        if m.get('type') != 'text':
-            continue
+        for m in data.get('messages', []):
+            # Пропускаем эхо исходящих и не-текстовые сообщения
+            if m.get('isEcho'):
+                continue
+            if m.get('type') != 'text':
+                continue
 
-        wazzup_channel_id = m.get('channelId')
-        chat_id = m.get('chatId')
-        chat_type = m.get('chatType', 'whatsapp')
-        text = m.get('text', '')
-        message_id = m.get('messageId')
+            wazzup_channel_id = m.get('channelId')
+            chat_id = m.get('chatId')
+            chat_type = m.get('chatType', 'whatsapp')
+            text = m.get('text', '')
+            message_id = m.get('messageId')
 
-        contact_data = m.get('contact') or {}
-        sender_name = contact_data.get('name') or m.get('senderName') or ''
-        phone = contact_data.get('phone') or ''
-        avatar_url = contact_data.get('avatarUri') or ''
-        username = contact_data.get('username') or ''
-        deal = resolve_deal_for_message(channel, chat_id, contact)
+            contact_data = m.get('contact') or {}
+            sender_name = contact_data.get('name') or m.get('senderName') or ''
+            phone = contact_data.get('phone') or ''
+            avatar_url = contact_data.get('avatarUri') or ''
+            username = contact_data.get('username') or ''
+            deal = resolve_deal_for_message(channel, chat_id, contact)
 
-        channel = Channel.objects.filter(wazzup_channel_id=wazzup_channel_id).first()
-        if not channel:
-            continue
+            channel = Channel.objects.filter(wazzup_channel_id=wazzup_channel_id).first()
+            if not channel:
+                continue
 
-        # Ищем или создаём контакт по external_chat_id
-        contact = ContactPerson.objects.filter(external_chat_id=chat_id).first()
-        if not contact:
-            contact = ContactPerson.objects.create(
-                full_name=sender_name or chat_id,
-                phone=phone or (chat_id if chat_id and chat_id[0].isdigit() else None),
+            # Ищем или создаём контакт по external_chat_id
+            contact = ContactPerson.objects.filter(external_chat_id=chat_id).first()
+            if not contact:
+                contact = ContactPerson.objects.create(
+                    full_name=sender_name or chat_id,
+                    phone=phone or (chat_id if chat_id and chat_id[0].isdigit() else None),
+                    external_chat_id=chat_id,
+                    avatar_url=avatar_url or None,
+                    company=None,
+                )
+            else:
+                changed = []
+                if sender_name and contact.full_name != sender_name:
+                    contact.full_name = sender_name
+                    changed.append('full_name')
+                if phone and contact.phone != phone:
+                    contact.phone = phone
+                    changed.append('phone')
+                if avatar_url and contact.avatar_url != avatar_url:
+                    contact.avatar_url = avatar_url
+                    changed.append('avatar_url')
+                if changed:
+                    contact.save(update_fields=changed)
+
+            Message.objects.create(
+                channel=channel,
+                direction='in',
+                external_id=message_id,
                 external_chat_id=chat_id,
-                avatar_url=avatar_url or None,
-                company=None,
+                sender=sender_name or chat_id,
+                recipient='CRM',
+                text=text,
+                contact=contact,
+                company=contact.company if contact else None,
+                deal=deal,
             )
-        else:
-            changed = []
-            if sender_name and contact.full_name != sender_name:
-                contact.full_name = sender_name
-                changed.append('full_name')
-            if phone and contact.phone != phone:
-                contact.phone = phone
-                changed.append('phone')
-            if avatar_url and contact.avatar_url != avatar_url:
-                contact.avatar_url = avatar_url
-                changed.append('avatar_url')
-            if changed:
-                contact.save(update_fields=changed)
 
-        Message.objects.create(
-            channel=channel,
-            direction='in',
-            external_id=message_id,
-            external_chat_id=chat_id,
-            sender=sender_name or chat_id,
-            recipient='CRM',
-            text=text,
-            contact=contact,
-            company=contact.company if contact else None,
-            deal=deal,
-        )
+        return JsonResponse({'status': 'ok'})
 
-    return JsonResponse({'status': 'ok'})
+    except Exception:
+        import traceback, os, time
+        from django.conf import settings
+        log_path = os.path.join(settings.BASE_DIR, 'wazzup_webhook_error.log')
+        with open(log_path, 'a', encoding='utf-8') as f:
+            f.write(f"\n=== {time.time()} ===\n")
+            f.write(traceback.format_exc())
+        return JsonResponse({'status': 'error', 'message': 'internal error'}, status=500)
 
 
 @login_required
@@ -4964,10 +4973,37 @@ def send_message_from_deal(request, deal_id):
     deal = get_object_or_404(Deal, id=deal_id)
     text = (request.POST.get('text') or '').strip()
     files = request.FILES.getlist('attachments')
+    channel_id = request.POST.get('channel_id')
+    recipient = (request.POST.get('recipient') or '').strip()
 
-    if not text:
-        flash_messages.error(request, 'Введите текст сообщения.')
+    if not text and not files:
+        flash_messages.error(request, 'Введите текст или прикрепите файл.')
         return redirect('deal_detail', deal_id=deal.id)
+
+    # --- Выбор канала ---
+    if channel_id:
+        channel = Channel.objects.filter(id=channel_id, is_active=True).first()
+    else:
+        last_in = deal.messages.filter(direction='in').order_by('-created_at').first()
+        channel = last_in.channel if last_in and last_in.channel else Channel.objects.filter(channel_type='email', is_active=True).first()
+
+    if not channel:
+        flash_messages.error(request, 'Не найден канал для отправки.')
+        return redirect('deal_detail', deal_id=deal.id)
+
+    # --- Получатель ---
+    if not recipient:
+        last_in = deal.messages.filter(direction='in').order_by('-created_at').first()
+        if last_in:
+            recipient = last_in.external_chat_id or last_in.sender
+        elif deal.company and deal.company.email:
+            recipient = deal.company.email
+
+    if not recipient:
+        flash_messages.error(request, 'Не указан получатель (chatId / телефон / email).')
+        return redirect('deal_detail', deal_id=deal.id)
+
+    author_name = request.user.get_full_name() or request.user.username
 
     # Определяем канал и адрес получателя по последнему входящему сообщению
     last_in = deal.messages.filter(direction='in').order_by('-created_at').first()
