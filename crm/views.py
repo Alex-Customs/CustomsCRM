@@ -3305,12 +3305,17 @@ def checklist_start(request, section_code):
     if section_code not in ['sec1', 'sec2', 'sec3']:
         return redirect('dashboard')
         
-    first_question = QuestionBlock.objects.filter(section=section_code).order_by('order').first()
-    if not first_question:
+    block = QuestionBlock.objects.filter(section=section_code).first()
+    if not block:
         flash_messages.error(request, 'В этом разделе еще нет вопросов.')
         return redirect('dashboard')
 
-    request.session[f'checklist_{section_code}_current'] = first_question.id
+    first_q = ChecklistQuestion.objects.filter(block=block).order_by('order', 'id').first()
+    if not first_q:
+        flash_messages.error(request, 'В этом разделе еще нет вопросов.')
+        return redirect('dashboard')
+
+    request.session[f'checklist_{section_code}_current'] = first_q.ext_id or first_q.id
     return redirect('checklist_view', section_code=section_code)
 
 @login_required

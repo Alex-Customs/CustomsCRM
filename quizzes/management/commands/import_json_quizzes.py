@@ -3,6 +3,7 @@ from django.core.management.base import BaseCommand
 from django.conf import settings
 from quizzes.models import QuestionBlock, ChecklistQuestion, ChecklistAnswer
 
+
 class Command(BaseCommand):
     help = 'Импорт вопросов чек-листа из JSON в отдельные модели'
 
@@ -27,9 +28,21 @@ class Command(BaseCommand):
                 continue
 
             for idx, q in enumerate(data):
+                # image из JSON: 'images/что надо клиенту.png' -> 'quiz/что надо клиенту.png'
+                # (если файлы лежат в media/quiz/)
+                image_rel = q.get('image') or ''
+                if image_rel:
+                    image_rel = 'quiz/' + os.path.basename(image_rel)
+                else:
+                    image_rel = None
+
                 cq, _ = ChecklistQuestion.objects.update_or_create(
                     block=block, ext_id=q.get('id'),
-                    defaults={'text': q.get('text', ''), 'order': idx},
+                    defaults={
+                        'text': q.get('text', ''),
+                        'order': idx,
+                        'image': image_rel,
+                    },
                 )
                 # ответы
                 for j, ans in enumerate(q.get('answers', [])):
