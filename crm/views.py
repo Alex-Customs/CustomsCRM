@@ -5114,16 +5114,13 @@ def send_message_from_deal(request, deal_id):
 # ============================================================
 
 @login_required
-@require_POST
 def reject_message(request, message_id):
-    if request.method == 'POST':
-        message = get_object_or_404(Message, id=message_id)
-        message.is_rejected = True
-        message.save(update_fields=['is_rejected'])
-        if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json':
-            return JsonResponse({'status': 'success'})
-        flash_messages.success(request, 'Сообщение отклонено (не удалено).')
-        return redirect(request.META.get('HTTP_REFERER', 'unassigned_messages'))
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Только POST'}, status=405)
+    message = get_object_or_404(Message, id=message_id)
+    message.is_rejected = True
+    message.save(update_fields=['is_rejected'])
+    return JsonResponse({'status': 'success'})
 
 @login_required
 def api_deals_search(request):
