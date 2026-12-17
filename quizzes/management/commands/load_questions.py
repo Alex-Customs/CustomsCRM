@@ -19,7 +19,15 @@ class Command(BaseCommand):
                 with open(filepath, 'r', encoding='utf-8') as f:
                     data = json.load(f)
                     
-                    section = filename.replace('.json', '')
+                    section_map = {
+                        'section1.json': 'sec1',
+                        'section2.json': 'sec2',
+                        'section3.json': 'sec3',
+                        'section4.json': 'sec4',
+                    }
+                    section = section_map.get(filename)
+                    if not section:
+                        continue
                     
                     # Проверяем: если это список, берем первый элемент (или весь список, если нужно)
                     if isinstance(data, list):
