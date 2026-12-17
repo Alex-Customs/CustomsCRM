@@ -5,7 +5,7 @@
 <div class="panel" style="max-width: 800px; margin: 0 auto;">
     
     <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 10px;">
-        {{ block.get_section_display|default:block.title }}
+        {% if block %}{{ block.get_section_display|default:block.title }}{% else %}{{ section_code|upper }}{% endif %}
     </div>
 
     <h2 style="margin-top: 0; margin-bottom: 20px; line-height: 1.4;"><h2 style="margin-top: 0; margin-bottom: 20px; line-height: 1.4;">{{ question.title|default:question.text|truncatechars:80 }}</h2>

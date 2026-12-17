@@ -3398,7 +3398,8 @@ def checklist_view(request, section_code):
 
     return render(request, 'crm/checklist_view.html', {
         'question': question, 
-        'section_code': section_code
+        'section_code': section_code,
+        'block': block,
     })
 
 @login_required
