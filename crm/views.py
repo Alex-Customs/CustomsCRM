@@ -3363,31 +3363,38 @@ def checklist_view(request, section_code):
         selected_answer = question.answers.filter(label=answer_label).first()
 
         if selected_answer:
-            action_type = selected_answer.type
-            next_id = selected_answer.next_id
+                    action_type = selected_answer.type
+                    next_question = selected_answer.next_question   # FK
+                    next_id = selected_answer.next_id               # строка
 
-            if action_type == 'stop':
-                return render(request, 'crm/checklist_stop.html', {
-                    'question': question,
-                    'answer': selected_answer,
-                    'section_code': section_code,
-                })
+                    if action_type == 'stop':
+                        return render(request, 'crm/checklist_stop.html', {...})
 
-            if action_type == 'info' and selected_answer.message:
-                flash_messages.info(request, selected_answer.message)
+                    if action_type == 'info' and selected_answer.message:
+                        flash_messages.info(request, selected_answer.message)
 
-            if next_id == 'to_main':
-                return redirect('dashboard')
-            elif next_id and (next_id in questions_by_ext or next_id in questions_by_id):
-                request.session[f'checklist_{section_code}_current'] = next_id
-                return redirect('checklist_view', section_code=section_code)
-            elif next_id == 'to_section2':
-                return redirect('checklist_start', section_code='sec2')
-            elif next_id == 'goto_ref':
-                flash_messages.info(request, "Этот вопрос решается в Справочнике.")
-                return redirect('reference_list')
-            else:
-                return render(request, 'crm/checklist_finish.html', {'section_code': section_code})
+                    if next_question:
+                        request.session[f'checklist_{section_code}_current'] = next_question.ext_id or next_question.id
+                        return redirect('checklist_view', section_code=section_code)
+
+                    if next_id == 'to_main':
+                        return redirect('dashboard')
+                    elif next_id and (next_id in questions_by_ext or next_id in questions_by_id):
+                        request.session[f'checklist_{section_code}_current'] = next_id
+                        return redirect('checklist_view', section_code=section_code)
+                    elif next_id == 'to_section2':
+                        return redirect('checklist_start', section_code='sec2')
+                    elif next_id == 'to_section3':
+                        return redirect('checklist_start', section_code='sec3')
+                    elif next_id == 'to_section4':
+                        return redirect('checklist_start', section_code='sec4')
+                    elif next_id == 'goto_ref':
+                        flash_messages.info(request, "Этот вопрос решается в Справочнике.")
+                        return redirect('reference_list')
+                    elif next_id == 'retry':
+                        return redirect('checklist_view', section_code=section_code)
+                    else:
+                        return render(request, 'crm/checklist_finish.html', {'section_code': section_code})
 
     return render(request, 'crm/checklist_view.html', {
         'question': question, 

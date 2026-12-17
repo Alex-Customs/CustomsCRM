@@ -140,6 +140,8 @@ class ChecklistQuestion(models.Model):
         QuestionBlock, on_delete=models.CASCADE,
         related_name='checklist_questions', verbose_name="Раздел (блок)"
     )
+    title = models.CharField("Заголовок", max_length=255, blank=True, null=True)
+    description = models.TextField("Пояснение", blank=True, null=True)
     ext_id = models.CharField("ID из JSON", max_length=50, blank=True, null=True)  # 'q1', 'info3' и т.п.
     text = models.TextField("Текст вопроса")
     order = models.PositiveIntegerField("Порядок", default=0)
@@ -165,6 +167,10 @@ class ChecklistAnswer(models.Model):
     )
     label = models.CharField("Текст ответа", max_length=255)
     type = models.CharField("Тип действия", max_length=20, choices=ACTION_CHOICES, default='next')
+    next_question = models.ForeignKey(
+        ChecklistQuestion, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='previous_answers', verbose_name="Следующий вопрос (выбор из списка)"
+    )
     next_id = models.CharField("Следующий вопрос (ID из JSON)", max_length=50, blank=True, null=True)
     message = models.TextField("Сообщение (для info)", blank=True, null=True)
     order = models.PositiveIntegerField("Порядок", default=0)

@@ -40,17 +40,23 @@ class Command(BaseCommand):
                     block=block, ext_id=q.get('id'),
                     defaults={
                         'text': q.get('text', ''),
+                        'title': q.get('title', '') or '',
                         'order': idx,
                         'image': image_rel,
                     },
                 )
                 # ответы
                 for j, ans in enumerate(q.get('answers', [])):
+                    next_id_val = ans.get('next')
+                    next_q_obj = None
+                    if next_id_val and next_id_val not in ('to_main', 'to_section2', 'to_section3', 'to_section4', 'goto_ref', 'retry'):
+                        next_q_obj = ChecklistQuestion.objects.filter(block=block, ext_id=next_id_val).first()
                     ChecklistAnswer.objects.update_or_create(
                         question=cq, label=ans.get('label'),
                         defaults={
                             'type': ans.get('type', 'next'),
-                            'next_id': ans.get('next'),
+                            'next_question': next_q_obj,
+                            'next_id': next_id_val,
                             'message': ans.get('message'),
                             'order': j,
                         },
