@@ -3,6 +3,7 @@ from django.utils.html import format_html
 from .models import (
     QuestionBlock, AnswerOption, 
     QuizCategory, QuizQuestion, QuizOption, QuizResult,
+    ChecklistQuestion, ChecklistAnswer,
 )
 
 
@@ -54,6 +55,17 @@ class QuizQuestionAdmin(admin.ModelAdmin):
             return format_html('<img src="{}" style="height: 50px;" />', obj.image.url)
         return "—"
     image_preview.short_description = "Картинка"
+
+@admin.register(ChecklistQuestion)
+class ChecklistQuestionAdmin(admin.ModelAdmin):
+    list_display = ('id', 'block', 'ext_id', 'text', 'order', 'image', 'file')
+    list_filter = ('block',)
+    search_fields = ('text', 'ext_id')
+
+@admin.register(ChecklistAnswer)
+class ChecklistAnswerAdmin(admin.ModelAdmin):
+    list_display = ('id', 'question', 'label', 'type', 'next_id', 'order')
+    list_filter = ('type',)
 
 
 # ============================================================

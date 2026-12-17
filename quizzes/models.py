@@ -133,3 +133,43 @@ class QuizResult(models.Model):
         if self.total_questions:
             return int((self.score / self.total_questions) * 100)
         return 0
+
+class ChecklistQuestion(models.Model):
+    """Вопрос чек-листа (отдельная запись, правится в админке)."""
+    block = models.ForeignKey(
+        QuestionBlock, on_delete=models.CASCADE,
+        related_name='checklist_questions', verbose_name="Раздел (блок)"
+    )
+    ext_id = models.CharField("ID из JSON", max_length=50, blank=True, null=True)  # 'q1', 'info3' и т.п.
+    text = models.TextField("Текст вопроса")
+    order = models.PositiveIntegerField("Порядок", default=0)
+    image = models.ImageField("Картинка", upload_to='checklist_images/', blank=True, null=True)
+    file = models.FileField("Файл", upload_to='checklist_files/', blank=True, null=True)
+
+    class Meta:
+        ordering = ['order', 'id']
+        verbose_name = "Вопрос чек-листа (отдельный)"
+        verbose_name_plural = "Вопросы чек-листа (отдельные)"
+
+
+class ChecklistAnswer(models.Model):
+    """Вариант ответа к вопросу чек-листа."""
+    ACTION_CHOICES = [
+        ('next', 'Далее'),
+        ('stop', 'Стоп'),
+        ('info', 'Инфо'),
+    ]
+    question = models.ForeignKey(
+        ChecklistQuestion, on_delete=models.CASCADE,
+        related_name='answers', verbose_name="Вопрос"
+    )
+    label = models.CharField("Текст ответа", max_length=255)
+    type = models.CharField("Тип действия", max_length=20, choices=ACTION_CHOICES, default='next')
+    next_id = models.CharField("Следующий вопрос (ID из JSON)", max_length=50, blank=True, null=True)
+    message = models.TextField("Сообщение (для info)", blank=True, null=True)
+    order = models.PositiveIntegerField("Порядок", default=0)
+
+    class Meta:
+        ordering = ['order', 'id']
+        verbose_name = "Вариант ответа (чек-лист)"
+        verbose_name_plural = "Варианты ответа (чек-лист)"

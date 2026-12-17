@@ -1,40 +1,45 @@
-import json
-import os
+import json, os
 from django.core.management.base import BaseCommand
 from django.conf import settings
-from quizzes.models import QuestionBlock
+from quizzes.models import QuestionBlock, ChecklistQuestion, ChecklistAnswer
 
 class Command(BaseCommand):
-    help = 'Импорт вопросов из JSON в БД'
+    help = 'Импорт вопросов чек-листа из JSON в отдельные модели'
 
     def handle(self, *args, **kwargs):
-        # Маппинг: имя файла -> код раздела в модели
         files = {
             'section1.json': ('sec1', 'Раздел 1. Проверка запроса'),
             'section2.json': ('sec2', 'Раздел 2. Подготовка ДТ'),
             'section3.json': ('sec3', 'Раздел 3. Проверка ДТ'),
+            'section4.json': ('sec3', 'Раздел 4. Разное'),
         }
-
-        for filename, (section_code, title) in files.items():
-            # Формируем полный путь к файлу в корне проекта
-            filepath = os.path.join(settings.BASE_DIR, filename)
-            
-            if not os.path.exists(filepath):
-                self.stdout.write(self.style.ERROR(f'❌ Файл не найден: {filepath}'))
+        for filename, section in files.items():
+            path = os.path.join(settings.BASE_DIR, 'data', 'questions', filename)
+            if not os.path.exists(path):
+                self.stdout.write(self.style.ERROR(f'Нет файла: {path}'))
                 continue
-
-            with open(filepath, 'r', encoding='utf-8') as f:
+            with open(path, 'r', encoding='utf-8') as f:
                 data = json.load(f)
 
-            # Создаем или обновляем блок
-            block, created = QuestionBlock.objects.update_or_create(
-                section=section_code,
-                defaults={
-                    'title': title,
-                    'json_data': data,  # Сохраняем весь список вопросов
-                    'order': 0,
-                }
-            )
-            
-            action = "Создан" if created else "Обновлен"
-            self.stdout.write(self.style.SUCCESS(f'✅ {action} блок «{section_code}» ({len(data)} вопросов)'))
+            block = QuestionBlock.objects.filter(section=section).first()
+            if not block:
+                self.stdout.write(self.style.ERROR(f'Нет QuestionBlock для {section}'))
+                continue
+
+            for idx, q in enumerate(data):
+                cq, _ = ChecklistQuestion.objects.update_or_create(
+                    block=block, ext_id=q.get('id'),
+                    defaults={'text': q.get('text', ''), 'order': idx},
+                )
+                # ответы
+                for j, ans in enumerate(q.get('answers', [])):
+                    ChecklistAnswer.objects.update_or_create(
+                        question=cq, label=ans.get('label'),
+                        defaults={
+                            'type': ans.get('type', 'next'),
+                            'next_id': ans.get('next'),
+                            'message': ans.get('message'),
+                            'order': j,
+                        },
+                    )
+            self.stdout.write(self.style.SUCCESS(f'{filename}: {len(data)} вопросов импортировано'))

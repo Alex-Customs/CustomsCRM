@@ -3313,7 +3313,7 @@ def reference_detail(request, article_id):
 # ============================================================
 @login_required
 def checklist_start(request, section_code):
-    if section_code not in ['sec1', 'sec2']:
+    if section_code not in ['sec1', 'sec2', 'sec3']:
         return redirect('dashboard')
         
     first_question = QuestionBlock.objects.filter(section=section_code).order_by('order').first()
@@ -3329,6 +3329,7 @@ def checklist_view(request, section_code):
     db_section_map = {
         'sec1': 'sec1',
         'sec2': 'sec2',
+        'sec3': 'sec3',
     }
     if section_code not in db_section_map:
         return redirect('dashboard')
