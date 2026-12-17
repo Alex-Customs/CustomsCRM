@@ -20,10 +20,12 @@
         </div>
     </a>
 
-    <div class="panel" style="background: var(--bg-hover); border-color: var(--accent); opacity: 0.8;">
-        <h3 style="margin-top: 0; color: var(--accent);">🔍 Раздел 3. Проверка ДТ</h3>
-        <p style="color: var(--text-main); font-size: 14px;">Проверка заполненной декларации перед подачей. Запускается из карточки сделки.</p>
-    </div>
+    <a href="{% url 'deals' %}?view=list" style="text-decoration: none;" title="Выберите сделку → в карточке сделки нажмите «📝 Самопроверка ДТ»">
+        <div class="panel" style="background: var(--bg-hover); border-color: var(--accent); transition: transform 0.2s;" onmouseover="this.style.transform='translateY(-3px)'" onmouseout="this.style.transform='translateY(0)'">
+            <h3 style="margin-top: 0; color: var(--accent);">🔍 Раздел 3. Проверка ДТ</h3>
+            <p style="color: var(--text-main); font-size: 14px;">Проверка заполненной декларации перед подачей. <b>Откройте сделку → «📝 Самопроверка ДТ».</b></p>
+        </div>
+    </a>
 </div>
 
 <h3 style="color: var(--text-main); margin-bottom: 15px;">📖 Статьи</h3>
