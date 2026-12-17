@@ -3340,48 +3340,55 @@ def checklist_view(request, section_code):
     if not block:
         flash_messages.error(request, 'Данные для этого раздела не найдены в базе.')
         return redirect('dashboard')
-    questions_data = block.json_data
 
-    questions_dict = {q['id']: q for q in questions_data if 'id' in q}
+    # Вопросы из модели ChecklistQuestion (для этого блока)
+    questions = ChecklistQuestion.objects.filter(block=block).order_by('order', 'id')
+    if not questions.exists():
+        flash_messages.error(request, 'В этом разделе ещё нет вопросов.')
+        return redirect('dashboard')
+
+    # Словарь: ext_id -> вопрос (или id -> вопрос)
+    questions_by_ext = {q.ext_id: q for q in questions if q.ext_id}
+    questions_by_id = {q.id: q for q in questions}
+
     current_q_id = request.session.get(f'checklist_{section_code}_current')
-    
+
     if not current_q_id:
-        if questions_data:
-            current_q_id = questions_data[0]['id']
-            request.session[f'checklist_{section_code}_current'] = current_q_id
-        else:
-            return redirect('dashboard')
+        first_q = questions.first()
+        request.session[f'checklist_{section_code}_current'] = first_q.ext_id or first_q.id
+        current_q_id = first_q.ext_id or first_q.id
+
+    # Ищем вопрос: сначала по ext_id (строка 'q1'), потом по id (число)
+    question = questions_by_ext.get(str(current_q_id)) or questions_by_id.get(current_q_id)
+    if not question:
+        return redirect('dashboard')
 
     question = questions_dict.get(current_q_id)
     if not question:
         return redirect('dashboard')
 
     # Обработка POST (выбор ответа)
-    if request.method == 'POST':
+    iif request.method == 'POST':
         answer_label = request.POST.get('answer_label')
-        selected_answer = None
-        for ans in question.get('answers', []):
-            if ans.get('label') == answer_label:
-                selected_answer = ans
-                break
+        selected_answer = question.answers.filter(label=answer_label).first()
 
         if selected_answer:
-            action_type = selected_answer.get('type')
-            next_id = selected_answer.get('next')
+            action_type = selected_answer.type
+            next_id = selected_answer.next_id
 
             if action_type == 'stop':
                 return render(request, 'crm/checklist_stop.html', {
-                    'question': question, 
-                    'answer': selected_answer, 
-                    'section_code': section_code
+                    'question': question,
+                    'answer': selected_answer,
+                    'section_code': section_code,
                 })
-            
-            if action_type == 'info' and selected_answer.get('message'):
-                flash_messages.info(request, selected_answer['message'])
+
+            if action_type == 'info' and selected_answer.message:
+                flash_messages.info(request, selected_answer.message)
 
             if next_id == 'to_main':
                 return redirect('dashboard')
-            elif next_id in questions_dict:
+            elif next_id and (next_id in questions_by_ext or next_id in questions_by_id):
                 request.session[f'checklist_{section_code}_current'] = next_id
                 return redirect('checklist_view', section_code=section_code)
             elif next_id == 'to_section2':

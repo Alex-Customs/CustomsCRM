@@ -13,7 +13,7 @@ class Command(BaseCommand):
             'section3.json': ('sec3', 'Раздел 3. Проверка ДТ'),
             'section4.json': ('sec3', 'Раздел 4. Разное'),
         }
-        for filename, section in files.items():
+        for filename, (section, title) in files.items():
             path = os.path.join(settings.BASE_DIR, 'data', 'questions', filename)
             if not os.path.exists(path):
                 self.stdout.write(self.style.ERROR(f'Нет файла: {path}'))
