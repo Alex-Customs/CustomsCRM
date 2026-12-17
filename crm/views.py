@@ -54,9 +54,9 @@ from hr.models import Salary, CommissionRule, Position, EmployeePosition, Penalt
 
 # --- ИМПОРТЫ ИЗ QUIZZES ---
 from quizzes.models import (
-    QuestionBlock, AnswerOption, QuizCategory, 
+    QuestionBlock, ChecklistQuestion, ChecklistAnswer, 
+    AnswerOption, QuizCategory, 
     QuizQuestion, QuizOption, QuizResult,
-    ChecklistQuestion, ChecklistAnswer
 )
 
 # --- ИМПОРТЫ ИЗ REFERENCES ---
