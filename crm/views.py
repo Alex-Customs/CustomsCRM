@@ -3335,12 +3335,11 @@ def checklist_view(request, section_code):
         
     db_section = db_section_map[section_code]
     
-    try:
-        block = QuestionBlock.objects.get(section=db_section)
-        questions_data = block.json_data
-    except QuestionBlock.DoesNotExist:
+    block = QuestionBlock.objects.filter(section=db_section).first()
+    if not block:
         flash_messages.error(request, 'Данные для этого раздела не найдены в базе.')
         return redirect('dashboard')
+    questions_data = block.json_data
 
     questions_dict = {q['id']: q for q in questions_data if 'id' in q}
     current_q_id = request.session.get(f'checklist_{section_code}_current')
