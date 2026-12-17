@@ -2,6 +2,7 @@
 {% block title %}Неразобранные сообщения — Таможенная CRM{% endblock %}
 
 {% block content %}
+{% csrf_token %}
 <h1 style="margin-top: 0;">📬 Неразобранные сообщения</h1>
 <p style="color: var(--text-muted); margin-bottom: 20px;">Перетащите сообщение на сделку справа, чтобы привязать его. Или используйте выпадающий список в карточке сообщения.</p>
 

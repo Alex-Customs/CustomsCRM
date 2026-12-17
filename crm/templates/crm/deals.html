@@ -246,13 +246,24 @@
                                 </div>
                                 
                                 <!-- Кнопки -->
-                                <div style="display: flex; gap: 5px; justify-content: flex-end; margin-top: 10px;">
-                                    <a href="{% url 'create_deal_from_message' msg.id %}" class="btn" style="padding: 4px 8px; font-size: 11px; background: var(--accent); color: white; text-decoration: none;">➕ Создать</a>
-                                    
-                                    <form method="POST" action="{% url 'delete_message' msg.id %}" style="display: inline; margin: 0;" onsubmit="return confirm('Удалить это сообщение?');">
-                                        {% csrf_token %}
-                                        <button type="submit" class="btn" style="padding: 4px 8px; font-size: 11px; background: var(--danger); color: white; border: none; cursor: pointer;">Мусор 🗑️</button>
-                                    </form>
+                                <div style="display: flex; gap: 6px; margin-top: 6px; justify-content: flex-end;">
+                                    <a href="{% url 'create_deal_from_message' msg.id %}" 
+                                    title="Создать сделку из сообщения"
+                                    style="display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 4px; background: var(--accent); color: #fff; text-decoration: none; font-size: 13px;">
+                                        ➕
+                                    </a>
+                                    <button type="button" 
+                                            title="Привязать к существующей сделке"
+                                            onclick="openAssignModal({{ msg.id }})"
+                                            style="display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 4px; background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color); cursor: pointer; font-size: 13px;">
+                                        🔗
+                                    </button>
+                                    <button type="button" 
+                                            title="Отклонить сообщение (не удалять)"
+                                            onclick="rejectMessage({{ msg.id }})"
+                                            style="display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 4px; background: var(--warning); color: #fff; border: none; cursor: pointer; font-size: 13px;">
+                                        🚫
+                                    </button>
                                 </div>
                             </div>
                         {% empty %}
@@ -379,6 +390,17 @@
         </div>
     </div>
 </div>
+<!-- Модалка "Привязать к сделке" (поиск) -->
+<div id="assign-deal-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 9999; justify-content: center; align-items: center;">
+    <div style="background: var(--bg-panel); padding: 20px; border-radius: 12px; width: 500px; max-width: 90%; border: 1px solid var(--border-color);">
+        <h3 style="margin-top: 0; color: var(--text-main);">🔗 Привязать сообщение к сделке</h3>
+        <input type="text" id="assign-deal-search" class="form-input" placeholder="Найти сделку (индекс, название, компания)..." oninput="searchDealsForAssign()" autocomplete="off">
+        <div id="assign-deal-results" style="margin-top: 10px; max-height: 300px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 6px;"></div>
+        <div style="margin-top: 15px; display: flex; justify-content: flex-end;">
+            <button type="button" onclick="closeAssignModal()" class="btn" style="background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color);">Закрыть</button>
+        </div>
+    </div>
+</div>
 <script>
 function showStageHelp(title, text, imageUrl) {
     document.getElementById('stage-help-title').innerText = title;
@@ -397,6 +419,85 @@ function showStageHelp(title, text, imageUrl) {
 
 function closeStageHelp() {
     document.getElementById('stage-help-modal').style.display = 'none';
+}
+</script>
+<script>
+let assignMessageId = null;
+
+function openAssignModal(msgId) {
+    assignMessageId = msgId;
+    document.getElementById('assign-deal-modal').style.display = 'flex';
+    const input = document.getElementById('assign-deal-search');
+    input.value = '';
+    document.getElementById('assign-deal-results').innerHTML = '';
+    input.focus();
+}
+
+function closeAssignModal() {
+    document.getElementById('assign-deal-modal').style.display = 'none';
+    assignMessageId = null;
+}
+
+let assignSearchTimer = null;
+function searchDealsForAssign() {
+    const q = document.getElementById('assign-deal-search').value.trim();
+    const results = document.getElementById('assign-deal-results');
+    if (q.length < 2) { results.innerHTML = ''; return; }
+    clearTimeout(assignSearchTimer);
+    assignSearchTimer = setTimeout(() => {
+        fetch(`/api/deals/search/?q=${encodeURIComponent(q)}`)
+            .then(r => r.json())
+            .then(data => {
+                results.innerHTML = (data.results || []).map(d => `
+                    <div style="padding: 6px 8px; cursor: pointer; border-bottom: 1px solid var(--border-color);"
+                         onclick="assignDeal(${d.id})">
+                        <b style="color: var(--accent);">${d.index}</b> — ${d.title}
+                        <div style="font-size: 12px; color: var(--text-muted);">${d.company}</div>
+                    </div>
+                `).join('') || '<div style="padding:8px; color:var(--text-muted);">Ничего не найдено</div>';
+            });
+    }, 300);
+}
+
+function assignDeal(dealId) {
+    if (!assignMessageId) return;
+    fetch(`/messages/${assignMessageId}/assign/`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}'},
+        body: JSON.stringify({deal_id: dealId}),
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.status === 'success') {
+            showToast('Сообщение привязано к сделке', 'success');
+            const card = document.querySelector(`.kanban-card [onclick="rejectMessage(${assignMessageId})"]`);
+            // проще — перезагрузить страницу (или убрать карточку)
+            location.reload();
+        } else {
+            showToast('Ошибка: ' + (data.message || 'неизвестно'), 'error');
+        }
+    });
+}
+
+function rejectMessage(msgId) {
+    if (!confirm('Отклонить сообщение? Оно будет скрыто из «Неразобранных», но останется в базе.')) return;
+    fetch(`/messages/${msgId}/reject/`, {
+        method: 'POST',
+        headers: {'X-CSRFToken': '{{ csrf_token }}'},
+    })
+    .then(res => {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+    })
+    .then(data => {
+        if (data.status === 'success') {
+            showToast('Сообщение отклонено', 'success');
+            location.reload(); // проще перезагрузить канбан, чтобы обновить счётчик
+        } else {
+            showToast('Ошибка: ' + (data.message || 'неизвестно'), 'error');
+        }
+    })
+    .catch(err => showToast('Ошибка соединения: ' + err.message, 'error'));
 }
 </script>
 {% endblock %}
