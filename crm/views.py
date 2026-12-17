@@ -3352,10 +3352,6 @@ def checklist_view(request, section_code):
     if not question:
         return redirect('dashboard')
 
-    question = questions_dict.get(current_q_id)
-    if not question:
-        return redirect('dashboard')
-
     # Обработка POST (выбор ответа)
     if request.method == 'POST':
         answer_label = request.POST.get('answer_label')
@@ -4390,103 +4386,78 @@ def switch_checklist_type(request, deal_id, op_type):
 @login_required
 def declaration_check_start(request, deal_id):
     deal = get_object_or_404(Deal, id=deal_id)
-    
-    # Берем вопросы из раздела 3
-    try:
-        question_block = QuestionBlock.objects.get(section='section3')
-        questions_data = question_block.json_data
-        # Превращаем в словарь для быстрого поиска по ID
-        if isinstance(questions_data, list):
-            questions_dict = {q['id']: q for q in questions_data if 'id' in q}
-        else:
-            questions_dict = questions_data
-    except QuestionBlock.DoesNotExist:
+
+    # Вопросы самопроверки — из ChecklistQuestion (block__section='sec3')
+    questions = ChecklistQuestion.objects.filter(block__section='sec3').order_by('order', 'id')
+    if not questions.exists():
         flash_messages.error(request, 'Вопросы для проверки не найдены.')
         return redirect('deal_detail', deal_id=deal.id)
 
-    # Начинаем с первого вопроса (если в сессии нет текущего)
-    first_question_id = request.session.get(f'check_{deal.id}_current', 'info4') # 'info4' - ID первого вопроса из вашего примера
+    first_q = questions.first()
+    first_question_id = first_q.ext_id or first_q.id
+    request.session[f'check_{deal.id}_current'] = first_question_id
     return redirect('declaration_check_step', deal_id=deal.id, question_id=first_question_id)
 
 
 @login_required
 def declaration_check_step(request, deal_id, question_id):
     deal = get_object_or_404(Deal, id=deal_id)
-    
-    # Загружаем вопросы
-    question_block = QuestionBlock.objects.get(section='section3')
-    questions_data = question_block.json_data
-    if isinstance(questions_data, list):
-        questions_dict = {q['id']: q for q in questions_data if 'id' in q}
-    else:
-        questions_dict = questions_data
 
-    question = questions_dict.get(question_id)
+    # Вопросы из ChecklistQuestion (sec3)
+    questions = ChecklistQuestion.objects.filter(block__section='sec3').order_by('order', 'id')
+    questions_by_ext = {q.ext_id: q for q in questions if q.ext_id}
+    questions_by_id = {q.id: q for q in questions}
+
+    question = questions_by_ext.get(str(question_id)) or questions_by_id.get(question_id)
     if not question:
         flash_messages.error(request, f'Вопрос {question_id} не найден.')
         return redirect('deal_detail', deal_id=deal.id)
 
     if request.method == 'POST':
-        # Получаем выбранный ответ
         answer_label = request.POST.get('answer')
-        
-        # Находим этот вариант ответа в списке answers
-        selected_answer = None
-        for ans in question.get('answers', []):
-            if ans.get('label') == answer_label:
-                selected_answer = ans
-                break
 
+        selected_answer = question.answers.filter(label=answer_label).first()
         if not selected_answer:
             flash_messages.error(request, 'Выберите вариант ответа.')
             return redirect('declaration_check_step', deal_id=deal.id, question_id=question_id)
 
-        # Сохраняем результат в сессию (пока не завершим)
+        # Сохраняем результат в сессию
         results = request.session.get(f'check_{deal.id}_results', {})
-        results[question.get('title')] = answer_label
+        results[question.text] = answer_label
         request.session[f'check_{deal.id}_results'] = results
 
-        # Обрабатываем логику перехода
-        ans_type = selected_answer.get('type')
-        next_id = selected_answer.get('next')
+        ans_type = selected_answer.type
+        next_id = selected_answer.next_id
 
         if ans_type == 'stop':
-            # Останавливаемся! Показываем сообщение об ошибке и сохраняем отчет
             report = DeclarationCheckReport.objects.create(
                 deal=deal,
                 user=request.user,
                 data=results,
-                is_success=False
+                is_success=False,
             )
-            # Очищаем сессию
             if f'check_{deal.id}_results' in request.session:
                 del request.session[f'check_{deal.id}_results']
             if f'check_{deal.id}_current' in request.session:
                 del request.session[f'check_{deal.id}_current']
-            
-            # Показываем страницу с ошибкой
+
             return render(request, 'crm/declaration_check_error.html', {
                 'deal': deal,
                 'question': question,
-                'message': selected_answer.get('message', 'Проверка остановлена.'),
-                'report_id': report.id
+                'message': selected_answer.message or 'Проверка остановлена.',
+                'report_id': report.id,
             })
 
         elif next_id == 'retry':
-            # Возвращаемся на этот же вопрос (например, если нужно перепроверить)
             return redirect('declaration_check_step', deal_id=deal.id, question_id=question_id)
 
         elif next_id:
-            # Переходим к следующему вопросу
-            # Проверяем, есть ли еще вопросы. Если это был последний, 
-            # то в вашем JSON у него в next может быть null или пустая строка.
-            if next_id in questions_dict:
+            if next_id in questions_by_ext or next_id in questions_by_id:
                 return redirect('declaration_check_step', deal_id=deal.id, question_id=next_id)
             else:
-                # Если вопроса с таким ID нет, значит, это конец.
+                # Если вопроса с таким ID нет — конец (можно сохранить отчёт / показать финиш)
                 pass
 
-    # Если это GET-запрос, просто показываем вопрос
     return render(request, 'crm/declaration_check_step.html', {
         'deal': deal,
         'question': question,

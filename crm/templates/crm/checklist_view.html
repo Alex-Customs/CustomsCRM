@@ -1,5 +1,5 @@
 {% extends 'crm/base.html' %}
-{% block title %}Чек-лист — {{ question.title }}{% endblock %}
+{% block title %}Чек-лист — {{ question.text|truncatechars:40 }}{% endblock %}
 
 {% block content %}
 <div class="panel" style="max-width: 800px; margin: 0 auto;">
@@ -8,15 +8,21 @@
         РАЗДЕЛ {{ section_code|slice:"-1" }}. {{ section_code|upper }}
     </div>
 
-    <h2 style="margin-top: 0; margin-bottom: 20px; line-height: 1.4;">{{ question.title }}</h2>
+    <h2 style="margin-top: 0; margin-bottom: 20px; line-height: 1.4;">{{ question.text }}</h2>
 
     <!-- Блок вывода картинки -->
     {% if question.image %}
     <div style="margin-bottom: 20px; text-align: center;">
-        <!-- Формируем правильный путь: /media/images/картинка.png -->
-        <img src="{{ MEDIA_URL }}{{ question.image }}" alt="Картинка к вопросу" 
+        <img src="{{ question.image.url }}" alt="Картинка к вопросу" 
              style="max-width: 100%; border-radius: 8px; border: 1px solid var(--border-color); cursor: pointer;"
-             onclick="openMediaModal('{{ MEDIA_URL }}{{ question.image }}', 'image')">
+             onclick="openMediaModal('{{ question.image.url }}', 'image')">
+    </div>
+    {% endif %}
+
+    <!-- Файл (если есть) -->
+    {% if question.file %}
+    <div style="margin-bottom: 15px;">
+        <a href="{{ question.file.url }}" target="_blank" style="color: var(--accent);">📎 Скачать файл</a>
     </div>
     {% endif %}
 
@@ -31,7 +37,7 @@
     <form method="POST">
         {% csrf_token %}
         <div style="display: flex; flex-direction: column; gap: 10px;">
-            {% for answer in question.answers %}
+            {% for answer in question.answers.all %}
                 <button type="submit" name="answer_label" value="{{ answer.label }}" class="btn" 
                         style="background: var(--bg-main); border: 1px solid var(--border-color); color: var(--text-main); padding: 15px 20px; text-align: left; font-size: 16px; font-weight: normal; transition: all 0.2s;"
                         onmouseover="this.style.borderColor='var(--accent)'; this.style.background='var(--bg-hover)'"
