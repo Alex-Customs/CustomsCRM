@@ -11,7 +11,7 @@ class Command(BaseCommand):
             'section1.json': ('sec1', 'Раздел 1. Проверка запроса'),
             'section2.json': ('sec2', 'Раздел 2. Подготовка ДТ'),
             'section3.json': ('sec3', 'Раздел 3. Проверка ДТ'),
-            'section4.json': ('sec3', 'Раздел 4. Разное'),
+            'section4.json': ('sec4', 'Раздел 4. Разное'),
         }
         for filename, (section, title) in files.items():
             path = os.path.join(settings.BASE_DIR, 'data', 'questions', filename)

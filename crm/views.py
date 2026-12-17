@@ -1,16 +1,4 @@
-import csv
-import os
-import datetime
-import json
-import random
-import qrcode
-import base64
-import re
-import traceback
-import requests
-import time
-import imaplib
-import email
+import csv, os, datetime, json, random, qrcode, base64, re, traceback, requests, time, imaplib, email
 
 from docx import Document as DocxDocument
 from docx.oxml.ns import qn
@@ -67,7 +55,8 @@ from hr.models import Salary, CommissionRule, Position, EmployeePosition, Penalt
 # --- ИМПОРТЫ ИЗ QUIZZES ---
 from quizzes.models import (
     QuestionBlock, AnswerOption, QuizCategory, 
-    QuizQuestion, QuizOption, QuizResult
+    QuizQuestion, QuizOption, QuizResult,
+    ChecklistQuestion, ChecklistAnswer
 )
 
 # --- ИМПОРТЫ ИЗ REFERENCES ---
@@ -3368,7 +3357,7 @@ def checklist_view(request, section_code):
         return redirect('dashboard')
 
     # Обработка POST (выбор ответа)
-    iif request.method == 'POST':
+    if request.method == 'POST':
         answer_label = request.POST.get('answer_label')
         selected_answer = question.answers.filter(label=answer_label).first()
 
