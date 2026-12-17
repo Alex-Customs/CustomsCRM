@@ -2643,9 +2643,10 @@ def send_message_view(request, channel_id):
         )
         return JsonResponse({'status': 'success'})
 
-    # Ошибку отдаём как 200, чтобы фронт показал alert
+    err = result.get('error', 'Ошибка отправки')
+    err = wazzup_error_message(err)
     return JsonResponse(
-        {'status': 'error', 'message': result.get('error', 'Ошибка отправки')},
+        {'status': 'error', 'message': err},
         status=200,
     )
 
@@ -4980,12 +4981,16 @@ def send_message_from_deal(request, deal_id):
         flash_messages.error(request, 'Введите текст или прикрепите файл.')
         return redirect('deal_detail', deal_id=deal.id)
 
-    # --- Выбор канала ---
+    # --- last_in (один раз) ---
+    last_in = deal.messages.filter(direction='in').order_by('-created_at').first()
+
+    # --- Канал ---
     if channel_id:
         channel = Channel.objects.filter(id=channel_id, is_active=True).first()
+    elif last_in and last_in.channel:
+        channel = last_in.channel
     else:
-        last_in = deal.messages.filter(direction='in').order_by('-created_at').first()
-        channel = last_in.channel if last_in and last_in.channel else Channel.objects.filter(channel_type='email', is_active=True).first()
+        channel = Channel.objects.filter(channel_type='email', is_active=True).first()
 
     if not channel:
         flash_messages.error(request, 'Не найден канал для отправки.')
@@ -4993,7 +4998,6 @@ def send_message_from_deal(request, deal_id):
 
     # --- Получатель ---
     if not recipient:
-        last_in = deal.messages.filter(direction='in').order_by('-created_at').first()
         if last_in:
             recipient = last_in.external_chat_id or last_in.sender
         elif deal.company and deal.company.email:
@@ -5005,84 +5009,89 @@ def send_message_from_deal(request, deal_id):
 
     author_name = request.user.get_full_name() or request.user.username
 
-    # Определяем канал и адрес получателя по последнему входящему сообщению
-    last_in = deal.messages.filter(direction='in').order_by('-created_at').first()
-
-    if last_in and last_in.channel:
-        channel = last_in.channel
-    else:
-        channel = Channel.objects.filter(channel_type='email', is_active=True).first()
-
-    # Извлекаем чистый email из поля sender последнего входящего письма
-    to_email = None
-    if last_in and last_in.sender:
-        _, to_email = parseaddr(last_in.sender)
-    if not to_email and deal.company and deal.company.email:
-        to_email = deal.company.email
-
-    # --- Сохраняем вложения в MEDIA и формируем JSON-список ---
+    # --- Вложения (сохраняем в MEDIA) ---
     attach_list = []
     attach_dir = os.path.join(settings.MEDIA_ROOT, 'email_attachments')
     os.makedirs(attach_dir, exist_ok=True)
 
     for f in files:
-        # Очищаем имя файла от опасных символов
-        import re
         safe_name = re.sub(r'[^\w\.-]', '_', f.name)
         filepath = os.path.join(attach_dir, safe_name)
         with open(filepath, 'wb+') as dest:
             for chunk in f.chunks():
                 dest.write(chunk)
-        url = f"{settings.MEDIA_URL}email_attachments/{safe_name}"
-        attach_list.append({'name': f.name, 'url': url})
+        attach_list.append({'name': safe_name, 'url': f"{settings.MEDIA_URL}email_attachments/{safe_name}"})
 
-    # --- Отправка через SMTP (если канал email и есть адрес) ---
-    if channel and channel.channel_type == 'email' and to_email:
-        subject = f"Re: {last_in.subject if last_in and hasattr(last_in, 'subject') else deal.title}"
-        # Если у вас есть готовая функция send_email_message — используйте её:
+    # --- Отправка ---
+    result = None
+
+    # EMAIL
+    if channel.channel_type == 'email':
+        _, to_email = parseaddr(recipient)
+        if not to_email:
+            to_email = recipient
+        subject = f"Re: {deal.title}"
+        signature = f"\n\n--\nС уважением,\n{author_name}\nОтвет сформирован в сервисе Таможенная CRM"
+        result = send_email_message(
+            channel, to_email, subject, text + signature,
+            attachment=files[0] if files else None,
+        )
+
+    # Telegram напрямую (без Wazzup)
+    elif channel.channel_type == 'telegram' and not channel.wazzup_api_key:
+        result = send_telegram_message(channel, recipient, text)
+
+    # Wazzup (Telegram / WhatsApp / Avito / Max)
+    elif channel.channel_type in ('telegram', 'whatsapp', 'avito', 'max'):
+        content_uri = None
+        if attach_list:
+            url0 = attach_list[0]['url']
+            content_uri = url0 if url0.startswith('http') else f"https://crm.e-10.ru{url0}"
+
+        text_with_signature = f"{author_name}:\n{text}\n---\nТаможенная CRM" if text else ''
+
+        if text_with_signature and content_uri:
+            r1 = send_wazzup_message(channel, recipient, text_with_signature)
+            r2 = send_wazzup_message(channel, recipient, '', content_uri=content_uri)
+            if not r1.get('success') or not r2.get('success'):
+                result = {'success': False, 'error': f"Текст: {r1.get('error')}; Файл: {r2.get('error')}"}
+            else:
+                result = r2
+        else:
+            result = send_wazzup_message(channel, recipient, text_with_signature, content_uri=content_uri)
+
+    else:
+        flash_messages.error(request, f'Канал {channel.channel_type} не поддерживается.')
+        return redirect('deal_detail', deal_id=deal.id)
+
+    if not result or not result.get('success'):
+        err = result.get('error', 'Ошибка отправки') if result else 'Нет ответа'
+        # перевод кода Wazzup в понятный текст (если функция есть)
         try:
-            from messaging.views import send_email_message  # импорт там, где лежит функция
-            # send_email_message может принимать только один файл; если несколько — отправляем первый,
-            # или доработайте функцию под список.
-            result = send_email_message(
-                channel, to_email, subject, text,
-                attachment=files[0] if files else None
-            )
-            if not result.get('success'):
-                flash_messages.error(request, f"Ошибка отправки: {result.get('error', 'неизвестно')}")
-                return redirect('deal_detail', deal_id=deal.id)
-        except Exception as e:
-            flash_messages.error(request, f'Ошибка отправки письма: {e}')
-            return redirect('deal_detail', deal_id=deal.id)
+            err = wazzup_error_message(err)
+        except NameError:
+            pass
+        flash_messages.error(request, f"Ошибка отправки: {err}")
+        return redirect('deal_detail', deal_id=deal.id)
 
-        # Если send_email_message не поддерживает несколько вложений — можно
-        # отправлять напрямую через EmailMessage, но с настройками SMTP Яндекса.
-        # Пример ниже (раскомментируйте, если решите не использовать send_email_message):
-        #
-        # email = EmailMessage(
-        #     subject=subject,
-        #     body=text,
-        #     from_email=channel.email_login,
-        #     to=[to_email],
-        # )
-        # for f in files:
-        #     email.attach(f.name, f.read(), f.content_type)
-        # email.send()
+    # --- Сохраняем исходящее сообщение ---
+    external_chat_id = None
+    if channel.channel_type == 'email':
+        _, external_chat_id = parseaddr(recipient)
+    else:
+        external_chat_id = recipient
 
-    last_in = deal.messages.filter(direction='in').order_by('-created_at').first()
-    contact = last_in.contact if last_in else None
-
-    # --- Сохраняем исходящее сообщение в CRM ---
     Message.objects.create(
         deal=deal,
         direction='out',
         text=text,
         author=request.user,
-        contact=contact,
+        contact=last_in.contact if last_in else None,
         channel=channel,
-        sender=request.user.get_full_name() or request.user.username,
-        recipient=to_email or '—',
-        external_chat_id=to_email,
+        sender=author_name,
+        recipient=recipient or '—',
+        external_chat_id=external_chat_id,
+        external_id=result.get('message_id'),
         attachments=json.dumps(attach_list, ensure_ascii=False) if attach_list else None,
     )
 

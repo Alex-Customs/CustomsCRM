@@ -5,6 +5,27 @@ from email.mime.multipart import MIMEMultipart
 from messaging.models import Message
 from crm.models import Deal, ContactPerson
 
+WAZZUP_ERROR_MESSAGES = {
+    'CHANNEL_MAX_PHONE_NOT_OCCUPIED': 'Канал Max не на связи: телефон не занят / приложение Max не запущено / сессия слетела. Проверьте телефон и канал Max в Wazzup.',
+    'WRONG_TRANSPORT': 'Неверный тип канала (chatType не совпадает с каналом). Проверьте, что сообщение отправляется в тот же канал, откуда пришло.',
+    'INVALID_MESSAGE_DATA': 'Неверные данные сообщения (chatId / chatType / текст). Проверьте получателя и тип чата.',
+    'CHANNEL_NOT_ACTIVE': 'Канал не активен. Проверьте канал в Wazzup.',
+    'CHANNEL_DISABLED': 'Канал отключён. Проверьте канал в Wazzup.',
+    'PHONE_UNAVAILABLE': 'Телефон недоступен (не в сети / выключен).',
+    'QR_IDLE': 'Требуется отсканировать QR-код канала в Wazzup.',
+    'UNAUTHORIZED': 'Канал не авторизован. Переподключите канал в Wazzup.',
+    'NOT_ENOUGH_MONEY': 'Канал не оплачен (недостаточно средств Wazzup).',
+    'OPEN_ELSEWHERE': 'Канал авторизован в другом аккаунте Wazzup.',
+}
+
+
+def wazzup_error_message(code):
+    """Переводит код ошибки Wazzup в понятный текст."""
+    if not code:
+        return 'Ошибка отправки'
+    return WAZZUP_ERROR_MESSAGES.get(code, code)
+
+
 def send_telegram_message(channel, chat_id, text):
     """Отправка сообщения в Telegram через бота."""
     if not channel.bot_token:
