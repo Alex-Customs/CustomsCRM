@@ -6,7 +6,7 @@
     <div>
         <h1 style="margin: 0;">📋 {% if show_all %}Все задачи фирмы{% else %}Мои задачи{% endif %} <span style="font-size: 16px; color: var(--text-muted); font-weight: normal;">({{ total_count }})</span></h1>
     </div>
-    
+        
     <div style="display: flex; gap: 15px; align-items: center;">
         <!-- Фильтры для руководителя -->
         {% if is_manager %}
@@ -36,6 +36,46 @@
             <a href="?show_all=1&all_time=1" class="btn" style="background: var(--bg-hover); color: var(--text-main); text-decoration: none; padding: 8px 15px; border-radius: 6px; border: 1px solid var(--border-color);">📅 Все задачи (включая будущие)</a>
         </div>
     </div>
+</div>
+
+<!-- Вкладки: Все / Рабочие / Личные / Сегодня / Просроченные -->
+<div style="display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; align-items: center;">
+    <a href="?tab=all&view={{ view_type }}{% if show_all %}&show_all=1{% endif %}"
+       class="btn" style="text-decoration: none; padding: 6px 14px; border-radius: 6px; font-weight: bold;
+       background: {% if tab == 'all' or not tab %}var(--accent){% else %}var(--bg-hover){% endif %};
+       color: {% if tab == 'all' or not tab %}#fff{% else %}var(--text-main){% endif %};">
+        Все
+    </a>
+    <a href="?tab=work&view={{ view_type }}{% if show_all %}&show_all=1{% endif %}"
+       class="btn" style="text-decoration: none; padding: 6px 14px; border-radius: 6px; font-weight: bold;
+       background: {% if tab == 'work' %}var(--accent){% else %}var(--bg-hover){% endif %};
+       color: {% if tab == 'work' %}#fff{% else %}var(--text-main){% endif %};">
+        💼 Рабочие
+    </a>
+    <a href="?tab=personal&view={{ view_type }}{% if show_all %}&show_all=1{% endif %}"
+       class="btn" style="text-decoration: none; padding: 6px 14px; border-radius: 6px; font-weight: bold;
+       background: {% if tab == 'personal' %}var(--accent){% else %}var(--bg-hover){% endif %};
+       color: {% if tab == 'personal' %}#fff{% else %}var(--text-main){% endif %};">
+        🏠 Личные
+    </a>
+    <a href="?tab=today&view={{ view_type }}{% if show_all %}&show_all=1{% endif %}"
+       class="btn" style="text-decoration: none; padding: 6px 14px; border-radius: 6px; font-weight: bold;
+       background: {% if tab == 'today' %}var(--accent){% else %}var(--bg-hover){% endif %};
+       color: {% if tab == 'today' %}#fff{% else %}var(--text-main){% endif %};">
+        📅 Сегодня
+    </a>
+    <a href="?tab=overdue&view={{ view_type }}{% if show_all %}&show_all=1{% endif %}"
+       class="btn" style="text-decoration: none; padding: 6px 14px; border-radius: 6px; font-weight: bold;
+       background: {% if tab == 'overdue' %}var(--accent){% else %}var(--bg-hover){% endif %};
+       color: {% if tab == 'overdue' %}#fff{% else %}var(--text-main){% endif %};">
+        ⏰ Просроченные
+    </a>
+
+    <!-- Кнопка + Новая задача -->
+    <button type="button" onclick="document.getElementById('add-task-modal').style.display='flex'"
+            class="btn" style="margin-left: auto; background: var(--accent); color: #fff; padding: 6px 14px; border-radius: 6px; font-weight: bold; border: none; cursor: pointer;">
+        ➕ Новая задача
+    </button>
 </div>
 
 {% if view_type == 'kanban' %}
@@ -112,6 +152,45 @@
             <button onclick="closePostponeModal()" class="btn btn-secondary" style="padding: 8px 15px; background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer;">Отмена</button>
             <button onclick="confirmPostpone()" class="btn" style="padding: 8px 15px; background: var(--accent); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">Перенести</button>
         </div>
+    </div>
+</div>
+
+<!-- Модалка "Новая задача" -->
+<div id="add-task-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 9999; justify-content: center; align-items: center;">
+    <div style="background: var(--bg-panel); padding: 25px; border-radius: 10px; width: 450px; max-width: 95%; border: 1px solid var(--border-color); box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
+        <h3 style="margin-top: 0; color: var(--text-main);">➕ Новая задача</h3>
+
+        <form method="POST">
+            {% csrf_token %}
+            <input type="hidden" name="add_personal_task" value="1">
+
+            <div class="form-group" style="margin-bottom: 12px;">
+                <label style="color: var(--text-muted); font-size: 13px;">Что сделать</label>
+                {{ form.description }}
+            </div>
+            <div class="form-group" style="margin-bottom: 12px;">
+                <label style="color: var(--text-muted); font-size: 13px;">Дедлайн</label>
+                {{ form.due_date }}
+            </div>
+            <div class="form-group" style="margin-bottom: 12px;">
+                <label style="color: var(--text-muted); font-size: 13px;">Тип</label>
+                {{ form.task_type }}
+            </div>
+            <div class="form-group" style="margin-bottom: 12px;">
+                <label style="color: var(--text-muted); font-size: 13px;">Исполнитель</label>
+                {{ form.assigned_to }}
+            </div>
+            <div class="form-group" style="margin-bottom: 12px;">
+                <label style="color: var(--text-muted); font-size: 13px;">Сделка (необязательно)</label>
+                {{ form.deal }}
+            </div>
+
+            <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 15px;">
+                <button type="button" onclick="document.getElementById('add-task-modal').style.display='none'"
+                        class="btn" style="background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color);">Отмена</button>
+                <button type="submit" class="btn" style="background: var(--accent); color: #fff;">Создать</button>
+            </div>
+        </form>
     </div>
 </div>
 

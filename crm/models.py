@@ -370,10 +370,14 @@ class Deal(models.Model):
 
 
 class Task(models.Model):
-    deal = models.ForeignKey(Deal, related_name='tasks', on_delete=models.CASCADE, verbose_name="Сделка")
+    deal = models.ForeignKey(Deal, on_delete=models.CASCADE, related_name='tasks', null=True, blank=True, verbose_name="Сделка")
     description = models.CharField("Что сделать", max_length=255)
     due_date = models.DateTimeField("Дедлайн")
     is_completed = models.BooleanField("Выполнено", default=False)
+    is_personal = models.BooleanField("Личная задача", default=False)
+    # или:
+    CATEGORY_CHOICES = [('work', 'Рабочая'), ('personal', 'Личная')]
+    category = models.CharField("Категория", max_length=10, choices=CATEGORY_CHOICES, default='work')
 
     # Типы задач
     TASK_TYPES = (

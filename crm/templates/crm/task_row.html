@@ -5,21 +5,25 @@
             <div style="font-weight: bold; color: var(--text-main);">
                 {% if task.task_type == 'call' %}📞{% elif task.task_type == 'meeting' %}🤝{% elif task.task_type == 'email' %}✉️{% elif task.task_type == 'doc' %}📄{% else %}📌{% endif %}
                 {{ task.description }}
+                {% if task.is_personal %}
+                    <span style="font-size: 11px; background: var(--bg-hover); color: var(--text-muted); padding: 1px 6px; border-radius: 4px; margin-left: 6px;">Личное</span>
+                {% endif %}
             </div>
             
             <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">
                 До: {{ task.due_date|date:"d.m.Y H:i" }}
+
                 {% if task.deal %}
                     | <a href="{% url 'deal_detail' task.deal.id %}" style="color: var(--accent); text-decoration: none;">{{ task.deal.index }}</a>
+                {% else %}
+                    | <span style="color: var(--text-muted);">Личное / Без сделки</span>
                 {% endif %}
-                
+
                 <button onclick="postponeTask({{ task.id }})" style="background: none; border: 1px solid var(--border-color); color: var(--text-muted); padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12px;" title="Перенести задачу">📅 Перенести</button>
-                
-                <!-- ДОБАВИТЬ ЭТОТ БЛОК -->
+
                 {% if task.assigned_to %}
                     | 👤 {{ task.assigned_to.get_full_name|default:task.assigned_to.username }}
                 {% endif %}
-                <!-- КОНЕЦ БЛОКА -->
 
                 {% if task.assigned_by %}
                     | Поставил: {{ task.assigned_by.get_full_name|default:task.assigned_by.username }}

@@ -2,21 +2,26 @@
     <div style="font-weight: bold; color: var(--text-main); font-size: 13px; margin-bottom: 5px;">
         {% if task.task_type == 'call' %}📞{% elif task.task_type == 'meeting' %}🤝{% elif task.task_type == 'email' %}✉️{% elif task.task_type == 'doc' %}📄{% else %}📌{% endif %}
         {{ task.description|truncatechars:60 }}
+        {% if task.is_personal %}
+            <span style="font-size: 10px; background: var(--bg-hover); color: var(--text-muted); padding: 1px 5px; border-radius: 3px; margin-left: 4px;">Личное</span>
+        {% endif %}
     </div>
+
     <div style="font-size: 11px; color: var(--text-muted);">
         {{ task.due_date|date:"d.m H:i" }}
     </div>
+
     {% if task.deal %}
         <div style="margin-top: 5px;">
             <a href="{% url 'deal_detail' task.deal.id %}" style="color: var(--accent); text-decoration: none; font-size: 12px; font-weight: bold;">{{ task.deal.index }}</a>
         </div>
+    {% else %}
+        <div style="margin-top: 5px; font-size: 11px; color: var(--text-muted);">Личное / Без сделки</div>
     {% endif %}
 
-    <!-- ДОБАВИТЬ ЭТОТ БЛОК -->
     {% if task.assigned_to %}
         <div style="font-size: 11px; color: var(--text-muted); margin-top: 5px;">
             👤 {{ task.assigned_to.get_full_name|default:task.assigned_to.username }}
         </div>
     {% endif %}
-    <!-- КОНЕЦ БЛОКА -->
 </div>

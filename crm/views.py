@@ -14,6 +14,7 @@ from decimal import Decimal, InvalidOperation
 from email.utils import parseaddr
 from crm.services_messaging import resolve_deal_for_message
 
+
 from django.shortcuts import render, get_object_or_404, redirect
 from django.http import JsonResponse, HttpResponse
 from django.db.models import Count, Sum, Q, F, ExpressionWrapper, FloatField, DecimalField
@@ -1206,8 +1207,11 @@ def toggle_task(request):
     except Task.DoesNotExist:
         return JsonResponse({'status': 'error', 'message': 'Задача не найдена'}, status=404)
 
-    if not request.user.is_superuser and task.deal.responsible != request.user and task.assigned_to != request.user:
-        return JsonResponse({'status': 'error', 'message': 'Нет прав'}, status=403)
+    if not request.user.is_superuser:
+        if task.deal and task.deal.responsible != request.user and task.assigned_to != request.user:
+            return JsonResponse({'status': 'error', 'message': 'Нет прав'}, status=403)
+        if not task.deal and task.assigned_to != request.user:
+            return JsonResponse({'status': 'error', 'message': 'Нет прав'}, status=403)
 
     task.is_completed = not task.is_completed
     if task.is_completed and task_result:
@@ -4542,10 +4546,6 @@ def check_reports_log(request):
 
 @login_required
 def my_tasks(request):
-    from django.utils import timezone
-    import datetime
-    from django.contrib.auth.models import User
-    
     today = timezone.now().date()
     tomorrow = today + datetime.timedelta(days=1)
     next_week = today + datetime.timedelta(days=7)
@@ -4559,6 +4559,33 @@ def my_tasks(request):
         tasks_qs = Task.objects.filter(is_completed=False).select_related('deal', 'assigned_to', 'assigned_by')
     else:
         tasks_qs = Task.objects.filter(assigned_to=request.user, is_completed=False).select_related('deal', 'assigned_by')
+
+    # --- Фильтр по вкладке ---
+    tab = request.GET.get('tab', 'all')
+    if tab == 'personal':
+        tasks_qs = tasks_qs.filter(is_personal=True)
+    elif tab == 'work':
+        tasks_qs = tasks_qs.filter(is_personal=False)
+    elif tab == 'today':
+        tasks_qs = tasks_qs.filter(due_date__date=today)
+    elif tab == 'overdue':
+        tasks_qs = tasks_qs.filter(due_date__date__lt=today)
+
+    # --- Форма «+ Новая задача» ---
+    if request.method == 'POST' and 'add_personal_task' in request.POST:
+        form = TaskForm(request.POST)
+        if form.is_valid():
+            task = form.save(commit=False)
+            task.assigned_by = request.user
+            if not task.assigned_to:
+                task.assigned_to = request.user
+            task.deal = form.cleaned_data.get('deal')  # None → личная
+            task.is_personal = task.deal is None
+            task.save()
+            flash_messages.success(request, 'Задача создана.')
+            return redirect('my_tasks')
+    else:
+        form = TaskForm(initial={'assigned_to': request.user.id})
 
     # Фильтр по сотруднику (для руководителя)
     assigned_to_id = request.GET.get('assigned_to')
@@ -4597,6 +4624,8 @@ def my_tasks(request):
         'show_all': show_all,
         'employees': User.objects.filter(is_active=True).order_by('first_name') if is_manager else None,
         'selected_employee': assigned_to_id,
+        'form': form,
+        'tab': tab,
     })
 
 @login_required

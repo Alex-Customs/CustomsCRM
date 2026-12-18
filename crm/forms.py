@@ -22,10 +22,17 @@ class TaskForm(forms.ModelForm):
         label="Исполнитель",
         widget=forms.Select(attrs={'class': 'form-input'})
     )
+    deal = forms.ModelChoiceField(
+        queryset=Deal.objects.all(),
+        required=False,
+        label="Сделка (необязательно)",
+        widget=forms.Select(attrs={'class': 'form-input'}),
+        empty_label="— Без сделки (личная) —"
+    )
 
     class Meta:
         model = Task
-        fields = ['description', 'due_date', 'task_type', 'assigned_to']
+        fields = ['description', 'due_date', 'task_type', 'assigned_to', 'deal', 'is_personal']
         widgets = {
             'description': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Что нужно сделать?'}),
             'due_date': forms.DateTimeInput(attrs={'class': 'form-input', 'type': 'datetime-local'}),
