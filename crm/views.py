@@ -69,7 +69,7 @@ from messaging.models import Channel, Message
 
 # --- ИМПОРТЫ ФОРМ ---
 from .forms import (
-    TaskForm, DocumentForm, CalculationForm,
+    TaskForm, TaskEditForm, DocumentForm, CalculationForm,
     DealForm, DealEditForm, ContactForm, CompanyForm,
     BrokerContractForm, BrokerInvoiceForm, ClosingDocumentForm,
     CloseDealForm
