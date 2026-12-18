@@ -375,9 +375,8 @@ class Task(models.Model):
     due_date = models.DateTimeField("Дедлайн")
     is_completed = models.BooleanField("Выполнено", default=False)
     is_personal = models.BooleanField("Личная задача", default=False)
-    # или:
-    CATEGORY_CHOICES = [('work', 'Рабочая'), ('personal', 'Личная')]
-    category = models.CharField("Категория", max_length=10, choices=CATEGORY_CHOICES, default='work')
+    file = models.FileField("Файл", upload_to='task_files/', blank=True, null=True)
+    image = models.ImageField("Картинка", upload_to='task_images/', blank=True, null=True)
 
     # Типы задач
     TASK_TYPES = (
@@ -393,8 +392,15 @@ class Task(models.Model):
     # Кто выполняет и кто поставил (только по одному разу!)
     assigned_to = models.ForeignKey(User, on_delete=models.CASCADE, related_name='tasks_assigned', verbose_name="Исполнитель")
     assigned_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='tasks_created', verbose_name="Постановщик")
-    
     created_at = models.DateTimeField("Дата создания", auto_now_add=True)
+    RECURRENCE_CHOICES = [
+        ('none', 'Не повторяется'),
+        ('daily', 'Ежедневно'),
+        ('weekly', 'Еженедельно'),
+        ('monthly', 'Ежемесячно'),
+    ]
+    recurrence = models.CharField("Повторение", max_length=10, choices=RECURRENCE_CHOICES, default='none')
+
 
     class Meta:
         verbose_name = "Задача"

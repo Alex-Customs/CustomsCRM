@@ -32,7 +32,7 @@ class TaskForm(forms.ModelForm):
 
     class Meta:
         model = Task
-        fields = ['description', 'due_date', 'task_type', 'assigned_to', 'deal', 'is_personal']
+        fields = ['description', 'due_date', 'task_type', 'assigned_to', 'deal', 'recurrence', 'file', 'image']
         widgets = {
             'description': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Что нужно сделать?'}),
             'due_date': forms.DateTimeInput(attrs={'class': 'form-input', 'type': 'datetime-local'}),
@@ -43,6 +43,32 @@ class TaskForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if 'assigned_to' in self.fields:
             self.fields['assigned_to'].empty_label = "— Выберите сотрудника —"
+        if 'recurrence' in self.fields:
+            self.fields['recurrence'].required = False
+
+class TaskEditForm(forms.ModelForm):
+    class Meta:
+        model = Task
+        fields = ['description', 'due_date', 'task_type', 'assigned_to',
+                  'deal', 'is_personal', 'is_completed', 'result',
+                  'file', 'image', 'recurrence',]
+        widgets = {
+            'description': forms.TextInput(attrs={'class': 'form-input'}),
+            'due_date': forms.DateTimeInput(attrs={'class': 'form-input', 'type': 'datetime-local'}),
+            'task_type': forms.Select(attrs={'class': 'form-input'}),
+            'assigned_to': forms.Select(attrs={'class': 'form-input'}),
+            'deal': forms.Select(attrs={'class': 'form-input'}),
+            'result': forms.Textarea(attrs={'class': 'form-input', 'rows': 3}),
+            'file': forms.FileInput(attrs={'class': 'form-input'}),
+            'image': forms.FileInput(attrs={'class': 'form-input'}),
+            'recurrence': forms.Select(attrs={'class': 'form-input'}),
+        }
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['deal'].required = False
+        self.fields['is_personal'].required = False
+        self.fields['is_completed'].required = False
+        self.fields['result'].required = False
 
 class DocumentForm(forms.ModelForm):
     DOC_TYPES = (

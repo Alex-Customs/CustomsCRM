@@ -114,6 +114,7 @@ urlpatterns = [
     # Задачи
     path('my-tasks/', views.my_tasks, name='my_tasks'),
     path('task/<int:task_id>/postpone/', views.task_postpone, name='task_postpone'),
+    path('task/<int:task_id>/edit/', views.task_edit, name='task_edit'),
 
     # Кадры (HR)
     path('hr/', views.hr_management, name='hr_management'),

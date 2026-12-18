@@ -1,0 +1,34 @@
+{% extends 'crm/base.html' %}
+{% block title %}Задача — {{ task.description|truncatechars:40 }}{% endblock %}
+{% block content %}
+<div class="panel" style="max-width: 700px; margin: 0 auto;">
+    <h2>✏️ Задача</h2>
+    <form method="POST" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="form-group">{{ form.description }}</div>
+        <div class="form-group">{{ form.due_date }}</div>
+        <div class="form-group">{{ form.task_type }}</div>
+        <div class="form-group">{{ form.assigned_to }}</div>
+        <div class="form-group">{{ form.deal }}</div>
+        <div class="form-group">{{ form.is_personal }} Личная</div>
+        <div class="form-group">{{ form.is_completed }} Выполнена</div>
+        <div class="form-group">{{ form.result }}</div>
+        <div class="form-group">
+            <label style="color: var(--text-muted); font-size: 13px;">Повторение</label>
+            {{ form.recurrence }}
+        </div>
+        <div class="form-group">
+            <label style="color: var(--text-muted); font-size: 13px;">Файл</label>
+            {{ form.file }}
+            {% if task.file %}<a href="{{ task.file.url }}" target="_blank" style="display: block; margin-top: 5px;">📎 {{ task.file.name|slice:"10:" }}</a>{% endif %}
+        </div>
+        <div class="form-group">
+            <label style="color: var(--text-muted); font-size: 13px;">Картинка</label>
+            {{ form.image }}
+            {% if task.image %}<img src="{{ task.image.url }}" style="max-width: 200px; border-radius: 6px; margin-top: 5px; display: block;">{% endif %}
+        </div>
+        <button type="submit" class="btn">Сохранить</button>
+        <a href="{% url 'my_tasks' %}" class="btn">Назад</a>
+    </form>
+</div>
+{% endblock %}

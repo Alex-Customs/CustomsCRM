@@ -21,6 +21,13 @@
 
                 <button onclick="postponeTask({{ task.id }})" style="background: none; border: 1px solid var(--border-color); color: var(--text-muted); padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12px;" title="Перенести задачу">📅 Перенести</button>
 
+                {% if task.file %}<a href="{{ task.file.url }}" target="_blank">📎 Файл</a>{% endif %}
+                {% if task.image %}<img src="{{ task.image.url }}" style="max-width: 100%; max-height: 150px; border-radius: 4px;">{% endif %}
+                
+                {% if task.recurrence and task.recurrence != 'none' %}
+                    <span style="font-size: 11px; color: var(--text-muted);">🔁 {{ task.get_recurrence_display }}</span>
+                {% endif %}
+
                 {% if task.assigned_to %}
                     | 👤 {{ task.assigned_to.get_full_name|default:task.assigned_to.username }}
                 {% endif %}

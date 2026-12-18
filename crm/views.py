@@ -13,7 +13,7 @@ from django.http import HttpResponse
 from decimal import Decimal, InvalidOperation
 from email.utils import parseaddr
 from crm.services_messaging import resolve_deal_for_message
-
+from dateutil.relativedelta import relativedelta
 
 from django.shortcuts import render, get_object_or_404, redirect
 from django.http import JsonResponse, HttpResponse
@@ -1197,7 +1197,7 @@ def toggle_task(request):
         return JsonResponse({'status': 'error', 'message': 'Некорректный JSON'}, status=400)
 
     task_id = data.get('task_id')
-    task_result = data.get('result', '') # Получаем результат из JS
+    task_result = data.get('result', '')  # результат из JS
 
     if not task_id:
         return JsonResponse({'status': 'error', 'message': 'task_id обязателен'}, status=400)
@@ -1207,19 +1207,46 @@ def toggle_task(request):
     except Task.DoesNotExist:
         return JsonResponse({'status': 'error', 'message': 'Задача не найдена'}, status=404)
 
+    # --- Права: суперпользователь / ответственный по сделке / исполнитель / постановщик ---
     if not request.user.is_superuser:
-        if task.deal and task.deal.responsible != request.user and task.assigned_to != request.user:
-            return JsonResponse({'status': 'error', 'message': 'Нет прав'}, status=403)
-        if not task.deal and task.assigned_to != request.user:
-            return JsonResponse({'status': 'error', 'message': 'Нет прав'}, status=403)
+        if task.deal:
+            if task.deal.responsible != request.user and task.assigned_to != request.user and task.assigned_by != request.user:
+                return JsonResponse({'status': 'error', 'message': 'Нет прав'}, status=403)
+        else:
+            # личная задача (deal=None) — исполнитель или постановщик
+            if task.assigned_to != request.user and task.assigned_by != request.user:
+                return JsonResponse({'status': 'error', 'message': 'Нет прав'}, status=403)
 
+    # --- Переключаем выполнение ---
     task.is_completed = not task.is_completed
     if task.is_completed and task_result:
         task.result = task_result
     elif not task.is_completed:
-        task.result = None # Если снимаем галочку, очищаем результат
-        
+        task.result = None
+
     task.save(update_fields=['is_completed', 'result'])
+
+    # --- Повторяющаяся задача: при выполнении создаём следующую ---
+    if task.is_completed and task.recurrence and task.recurrence != 'none':
+        delta_map = {
+            'daily': relativedelta(days=1),
+            'weekly': relativedelta(weeks=1),
+            'monthly': relativedelta(months=1),
+        }
+        delta = delta_map.get(task.recurrence)
+        if delta:
+            Task.objects.create(
+                description=task.description,
+                due_date=task.due_date + delta,
+                task_type=task.task_type,
+                assigned_to=task.assigned_to,
+                assigned_by=task.assigned_by,
+                deal=task.deal,
+                is_personal=task.is_personal,
+                recurrence=task.recurrence,
+            )
+
+    # --- Всегда возвращаем ответ (и для повторяющихся, и для обычных) ---
     return JsonResponse({'status': 'success', 'is_completed': task.is_completed})
 
 
@@ -1231,10 +1258,10 @@ def toggle_checklist_item(request):
         data = json.loads(request.body)
         item_id = data.get('item_id')
         item = DocumentChecklistItem.objects.get(id=item_id)
-        
+
         if not request.user.is_superuser and item.deal.responsible != request.user:
             return JsonResponse({'status': 'error', 'message': 'Нет прав'}, status=403)
-            
+
         item.is_received = not item.is_received
         item.save(update_fields=['is_received'])
         
@@ -4656,6 +4683,27 @@ def task_postpone(request, task_id):
                 flash_messages.error(request, 'Неверный формат даты.')
         
     return redirect(request.META.get('HTTP_REFERER', 'my_tasks'))
+
+@login_required
+def task_edit(request, task_id):
+    task = get_object_or_404(Task, id=task_id)
+    # права: исполнитель, постановщик, суперпользователь, ответственный по сделке
+    if not (request.user.is_superuser or request.user.is_staff
+            or task.assigned_to == request.user
+            or (task.assigned_by and task.assigned_by == request.user)
+            or (task.deal and task.deal.responsible == request.user)):
+        raise PermissionDenied
+
+    if request.method == 'POST':
+        form = TaskEditForm(request.POST, request.FILES, instance=task)
+        if form.is_valid():
+            form.save()
+            flash_messages.success(request, 'Задача сохранена.')
+            return redirect(request.META.get('HTTP_REFERER', 'my_tasks'))
+    else:
+        form = TaskEditForm(instance=task)
+
+    return render(request, 'crm/task_edit.html', {'task': task, 'form': form})
 
 # ============================================================
 #  ФУНКЦИЯ СОХРАНЕНИЯ ДАННЫХ ДОКУМЕНТА (НАЗВАНИЕ, НОМЕР, ДАТА И СТАТУС) + ДОБАВИТЬ ДОКУМЕНТ И ВЫЛИТЬ В ЭКСЕЛЬ + ЗАЛИТЬ В ЦРМ
