@@ -4611,7 +4611,12 @@ def my_tasks(request):
         tomorrow_tasks = tasks_qs.filter(due_date__date=tomorrow)
         week_tasks = tasks_qs.filter(due_date__date__gt=tomorrow, due_date__date__lte=next_week)
 
-    view_type = request.GET.get('view', 'list')
+    # Закрепление вида (Список/Канбан) — в сессии
+    view_type = request.GET.get('view')
+    if view_type not in ('list', 'kanban'):
+        view_type = request.session.get('my_tasks_view', 'list')
+    else:
+        request.session['my_tasks_view'] = view_type
 
     return render(request, 'crm/my_tasks.html', {
         'overdue': overdue,
