@@ -79,6 +79,12 @@ class TaskEditForm(forms.ModelForm):
         self.fields['result'].required = False
         if 'recurrence' in self.fields:
             self.fields['recurrence'].required = False
+        if 'project' in self.fields:
+            self.fields['project'].empty_label = "— Без проекта —"
+        if 'parent' in self.fields:
+            self.fields['parent'].empty_label = "— Без родительской задачи —"
+        if 'assigned_to' in self.fields and hasattr(self.fields['assigned_to'], 'empty_label'):
+            self.fields['assigned_to'].empty_label = "— Выберите сотрудника —"
 
 class DocumentForm(forms.ModelForm):
     DOC_TYPES = (
