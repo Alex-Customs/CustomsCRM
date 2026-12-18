@@ -79,6 +79,24 @@
             {% endif %}
         </div>
 
+        <div class="form-group">
+            <label>Проект</label>
+            {{ form.project }}
+        </div>
+        <div class="form-group">
+            <label>Родительская задача (если подзадача)</label>
+            {{ form.parent }}
+        </div>
+
+        {% if task.subtasks.all %}
+            <h3>Подзадачи</h3>
+            <ul>
+                {% for sub in task.subtasks.all %}
+                    <li><a href="{% url 'task_edit' sub.id %}">{{ sub.description }}</a> ({{ sub.is_completed|yesno:"✅,⏳" }})</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+
         <div style="display: flex; gap: 10px; margin-top: 25px;">
             <button type="submit" class="btn" style="background: var(--accent); color: #fff;">💾 Сохранить</button>
             <a href="{% url 'my_tasks' %}" class="btn" style="background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color);">← Назад</a>

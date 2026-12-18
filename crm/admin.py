@@ -5,6 +5,7 @@ from django.utils.html import format_html
 from .models import (
     Company, Broker, ContactPerson, Deal, Task, Document,
     CalculationHistory, DealHistory, PipelineStage,
+    TaskType, Project, TaskChecklistItem,
     DocumentChecklistItem, StageTaskTemplate,
     BrokerContract, BrokerInvoice, ClosingDocument,
     Service, CompanyService, Supplier, DealPurchase, PurchaseDocument
@@ -133,6 +134,18 @@ class TaskAdmin(admin.ModelAdmin):
     search_fields = ('description', 'deal__index', 'deal__title')
     list_filter = ('is_completed', 'assigned_to')
     date_hierarchy = 'due_date'
+
+@admin.register(TaskType)
+class TaskTypeAdmin(admin.ModelAdmin):
+    list_display = ('code', 'name', 'icon', 'color', 'is_active', 'order')
+
+@admin.register(Project)
+class ProjectAdmin(admin.ModelAdmin):
+    list_display = ('name', 'owner', 'color', 'is_active', 'order')
+
+@admin.register(TaskChecklistItem)
+class TaskChecklistItemAdmin(admin.ModelAdmin):
+    list_display = ('task', 'text', 'is_done', 'order')
 
 
 # ============================================================

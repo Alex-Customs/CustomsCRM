@@ -370,15 +370,6 @@ class Deal(models.Model):
 
 
 class Task(models.Model):
-    deal = models.ForeignKey(Deal, on_delete=models.CASCADE, related_name='tasks', null=True, blank=True, verbose_name="Сделка")
-    description = models.CharField("Что сделать", max_length=255)
-    due_date = models.DateTimeField("Дедлайн")
-    is_completed = models.BooleanField("Выполнено", default=False)
-    is_personal = models.BooleanField("Личная задача", default=False)
-    file = models.FileField("Файл", upload_to='task_files/', blank=True, null=True)
-    image = models.ImageField("Картинка", upload_to='task_images/', blank=True, null=True)
-
-    # Типы задач
     TASK_TYPES = (
         ('call', 'Звонок'),
         ('meeting', 'Встреча'),
@@ -386,8 +377,18 @@ class Task(models.Model):
         ('doc', 'Документ'),
         ('other', 'Другое'),
     )
+
+    deal = models.ForeignKey(Deal, on_delete=models.CASCADE, related_name='tasks', null=True, blank=True, verbose_name="Сделка")
+    description = models.CharField("Что сделать", max_length=255)
+    due_date = models.DateTimeField("Дедлайн")
+    is_completed = models.BooleanField("Выполнено", default=False)
+    is_personal = models.BooleanField("Личная задача", default=False)
+    file = models.FileField("Файл", upload_to='task_files/', blank=True, null=True)
+    image = models.ImageField("Картинка", upload_to='task_images/', blank=True, null=True)
+    project = models.ForeignKey('Project', on_delete=models.SET_NULL, null=True, blank=True, related_name='tasks', verbose_name="Проект")
     task_type = models.CharField("Тип задачи", max_length=20, choices=TASK_TYPES, default='other')
     result = models.TextField("Результат / Комментарий", blank=True, null=True)
+    parent = models.ForeignKey('self', on_delete=models.CASCADE, null=True, blank=True, related_name='subtasks', verbose_name="Родительская задача")
     
     # Кто выполняет и кто поставил (только по одному разу!)
     assigned_to = models.ForeignKey(User, on_delete=models.CASCADE, related_name='tasks_assigned', verbose_name="Исполнитель")
@@ -413,6 +414,30 @@ class Task(models.Model):
 
 def upload_to(instance, filename):
     return f'deals/{instance.deal.index}/{filename}'
+
+class TaskType(models.Model):
+    code = models.CharField("Код", max_length=20, unique=True)
+    name = models.CharField("Название", max_length=100)
+    icon = models.CharField("Иконка", max_length=10, default='📌')
+    color = models.CharField("Цвет", max_length=7, default='#4CAF50')
+    is_active = models.BooleanField(default=True)
+    order = models.PositiveIntegerField(default=0)
+
+class TaskChecklistItem(models.Model):
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name='checklist_items')
+    text = models.CharField("Пункт", max_length=255)
+    is_done = models.BooleanField("Выполнено", default=False)
+    order = models.PositiveIntegerField(default=0)
+
+class Project(models.Model):
+    # Это для проектов к задачам
+    name = models.CharField("Название", max_length=255)
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='projects')
+    color = models.CharField("Цвет", max_length=7, default='#4CAF50')
+    is_active = models.BooleanField(default=True)
+    order = models.PositiveIntegerField(default=0)
+    class Meta:
+        ordering = ['order', 'name']
 
 class Document(models.Model):
     deal = models.ForeignKey(Deal, related_name='documents', on_delete=models.CASCADE, verbose_name="Сделка")

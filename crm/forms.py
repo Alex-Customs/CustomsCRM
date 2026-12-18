@@ -32,7 +32,9 @@ class TaskForm(forms.ModelForm):
 
     class Meta:
         model = Task
-        fields = ['description', 'due_date', 'task_type', 'assigned_to', 'deal', 'recurrence', 'file', 'image']
+        fields = ['description', 'due_date', 'task_type', 'assigned_to',
+                  'deal', 'project', 'parent', 'is_personal', 'is_completed',
+                  'result', 'file', 'image', 'recurrence']
         widgets = {
             'description': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Что нужно сделать?'}),
             'due_date': forms.DateTimeInput(attrs={'class': 'form-input', 'type': 'datetime-local'}),
@@ -56,8 +58,8 @@ class TaskEditForm(forms.ModelForm):
     class Meta:
         model = Task
         fields = ['description', 'due_date', 'task_type', 'assigned_to',
-                  'deal', 'is_personal', 'is_completed', 'result',
-                  'file', 'image', 'recurrence',]
+                  'deal', 'project', 'parent', 'is_personal', 'is_completed',
+                  'result', 'file', 'image', 'recurrence']
         widgets = {
             'description': forms.TextInput(attrs={'class': 'form-input'}),
             'due_date': forms.DateTimeInput(attrs={'class': 'form-input', 'type': 'datetime-local'}),
