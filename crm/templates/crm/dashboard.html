@@ -147,11 +147,17 @@
             <div class="task-item">
                 <div style="flex-grow: 1;">
                     <div class="task-title">{{ task.description }}</div>
-                    <div class="task-deal">{{ task.deal.title }} ({{ task.deal.index }})</div>
+                    {% if task.deal %}
+                        <div class="task-deal">{{ task.deal.title }} ({{ task.deal.index }})</div>
+                    {% endif %}
                 </div>
                 <div style="text-align: right;">
                     <div class="task-date">{{ task.due_date|date:"d.m H:i" }}</div>
-                    <a href="{% url 'deal_detail' task.deal.id %}" class="task-link">В сделку →</a>
+                    {% if task.deal %}
+                        <a href="{% url 'deal_detail' task.deal.id %}" class="task-link">В сделку →</a>
+                    {% else %}
+                        <span style="color: var(--text-muted); font-size: 12px;">Личное / Без сделки</span>
+                    {% endif %}
                 </div>
             </div>
         {% empty %}
