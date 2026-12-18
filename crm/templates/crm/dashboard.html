@@ -144,22 +144,24 @@
     <div class="block-panel">
         <h3>Мои задачи</h3>
         {% for task in user_tasks %}
-            <div class="task-item">
-                <div style="flex-grow: 1;">
-                    <div class="task-title">{{ task.description }}</div>
-                    {% if task.deal %}
-                        <div class="task-deal">{{ task.deal.title }} ({{ task.deal.index }})</div>
-                    {% endif %}
+        <div class="task-item">
+            <div style="flex-grow: 1;">
+                <div class="task-title">
+                    <a href="{% url 'task_edit' task.id %}" style="color: var(--text-main); text-decoration: none;">{{ task.description }}</a>
                 </div>
-                <div style="text-align: right;">
-                    <div class="task-date">{{ task.due_date|date:"d.m H:i" }}</div>
-                    {% if task.deal %}
-                        <a href="{% url 'deal_detail' task.deal.id %}" class="task-link">В сделку →</a>
-                    {% else %}
-                        <span style="color: var(--text-muted); font-size: 12px;">Личное / Без сделки</span>
-                    {% endif %}
-                </div>
+                {% if task.deal %}
+                    <div class="task-deal">{{ task.deal.title }} ({{ task.deal.index }})</div>
+                {% endif %}
             </div>
+            <div style="text-align: right;">
+                <div class="task-date">{{ task.due_date|date:"d.m H:i" }}</div>
+                {% if task.deal %}
+                    <a href="{% url 'deal_detail' task.deal.id %}" class="task-link">В сделку →</a>
+                {% else %}
+                    <span style="color: var(--text-muted); font-size: 12px;">Личное / Без сделки</span>
+                {% endif %}
+            </div>
+        </div>
         {% empty %}
             <div style="color: var(--text-muted); text-align: center; padding: 20px 0;">Нет активных задач 🎉</div>
         {% endfor %}
