@@ -1,34 +1,88 @@
 {% extends 'crm/base.html' %}
 {% block title %}Задача — {{ task.description|truncatechars:40 }}{% endblock %}
+
 {% block content %}
 <div class="panel" style="max-width: 700px; margin: 0 auto;">
-    <h2>✏️ Задача</h2>
+    <h2 style="margin-top: 0;">✏️ Задача</h2>
+
     <form method="POST" enctype="multipart/form-data">
         {% csrf_token %}
-        <div class="form-group">{{ form.description }}</div>
-        <div class="form-group">{{ form.due_date }}</div>
-        <div class="form-group">{{ form.task_type }}</div>
-        <div class="form-group">{{ form.assigned_to }}</div>
-        <div class="form-group">{{ form.deal }}</div>
-        <div class="form-group">{{ form.is_personal }} Личная</div>
-        <div class="form-group">{{ form.is_completed }} Выполнена</div>
-        <div class="form-group">{{ form.result }}</div>
-        <div class="form-group">
-            <label style="color: var(--text-muted); font-size: 13px;">Повторение</label>
+
+        <h3 style="font-size: 14px; color: var(--text-muted); text-transform: uppercase; border-bottom: 1px solid var(--border-color); padding-bottom: 8px; margin-bottom: 15px;">Основное</h3>
+
+        <div class="form-group" style="margin-bottom: 15px;">
+            <label style="display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 4px;">{{ form.description.label }}</label>
+            {{ form.description }}
+        </div>
+
+        <div class="form-group" style="margin-bottom: 15px;">
+            <label style="display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 4px;">{{ form.due_date.label }}</label>
+            {{ form.due_date }}
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px;">
+            <div class="form-group">
+                <label style="display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 4px;">{{ form.task_type.label }}</label>
+                {{ form.task_type }}
+            </div>
+            <div class="form-group">
+                <label style="display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 4px;">{{ form.assigned_to.label }}</label>
+                {{ form.assigned_to }}
+            </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 15px;">
+            <label style="display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 4px;">{{ form.deal.label }}</label>
+            {{ form.deal }}
+        </div>
+
+        <h3 style="font-size: 14px; color: var(--text-muted); text-transform: uppercase; border-bottom: 1px solid var(--border-color); padding-bottom: 8px; margin: 25px 0 15px;">Статус</h3>
+
+        <div style="display: flex; gap: 20px; margin-bottom: 15px; align-items: center;">
+            <label style="display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--text-main); cursor: pointer;">
+                {{ form.is_personal }} Личная задача
+            </label>
+            <label style="display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--text-main); cursor: pointer;">
+                {{ form.is_completed }} Выполнена
+            </label>
+        </div>
+
+        <h3 style="font-size: 14px; color: var(--text-muted); text-transform: uppercase; border-bottom: 1px solid var(--border-color); padding-bottom: 8px; margin: 25px 0 15px;">Результат</h3>
+
+        <div class="form-group" style="margin-bottom: 15px;">
+            <label style="display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 4px;">{{ form.result.label }}</label>
+            {{ form.result }}
+        </div>
+
+        <h3 style="font-size: 14px; color: var(--text-muted); text-transform: uppercase; border-bottom: 1px solid var(--border-color); padding-bottom: 8px; margin: 25px 0 15px;">Повторение</h3>
+
+        <div class="form-group" style="margin-bottom: 15px;">
+            <label style="display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 4px;">{{ form.recurrence.label }}</label>
             {{ form.recurrence }}
         </div>
-        <div class="form-group">
-            <label style="color: var(--text-muted); font-size: 13px;">Файл</label>
+
+        <h3 style="font-size: 14px; color: var(--text-muted); text-transform: uppercase; border-bottom: 1px solid var(--border-color); padding-bottom: 8px; margin: 25px 0 15px;">Вложения</h3>
+
+        <div class="form-group" style="margin-bottom: 15px;">
+            <label style="display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 4px;">{{ form.file.label }}</label>
             {{ form.file }}
-            {% if task.file %}<a href="{{ task.file.url }}" target="_blank" style="display: block; margin-top: 5px;">📎 {{ task.file.name|slice:"10:" }}</a>{% endif %}
+            {% if task.file %}
+                <a href="{{ task.file.url }}" target="_blank" style="display: inline-block; margin-top: 5px; color: var(--accent);">📎 {{ task.file.name|slice:"10:" }}</a>
+            {% endif %}
         </div>
-        <div class="form-group">
-            <label style="color: var(--text-muted); font-size: 13px;">Картинка</label>
+
+        <div class="form-group" style="margin-bottom: 15px;">
+            <label style="display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 4px;">{{ form.image.label }}</label>
             {{ form.image }}
-            {% if task.image %}<img src="{{ task.image.url }}" style="max-width: 200px; border-radius: 6px; margin-top: 5px; display: block;">{% endif %}
+            {% if task.image %}
+                <img src="{{ task.image.url }}" style="max-width: 200px; border-radius: 6px; margin-top: 5px; display: block;">
+            {% endif %}
         </div>
-        <button type="submit" class="btn">Сохранить</button>
-        <a href="{% url 'my_tasks' %}" class="btn">Назад</a>
+
+        <div style="display: flex; gap: 10px; margin-top: 25px;">
+            <button type="submit" class="btn" style="background: var(--accent); color: #fff;">💾 Сохранить</button>
+            <a href="{% url 'my_tasks' %}" class="btn" style="background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color);">← Назад</a>
+        </div>
     </form>
 </div>
 {% endblock %}

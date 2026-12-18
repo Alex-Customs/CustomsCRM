@@ -47,6 +47,12 @@ class TaskForm(forms.ModelForm):
             self.fields['recurrence'].required = False
 
 class TaskEditForm(forms.ModelForm):
+    assigned_to = UserChoiceField(
+        queryset=User.objects.filter(is_active=True),
+        label="Исполнитель",
+        widget=forms.Select(attrs={'class': 'form-input'})
+    )
+
     class Meta:
         model = Task
         fields = ['description', 'due_date', 'task_type', 'assigned_to',
@@ -69,6 +75,8 @@ class TaskEditForm(forms.ModelForm):
         self.fields['is_personal'].required = False
         self.fields['is_completed'].required = False
         self.fields['result'].required = False
+        if 'recurrence' in self.fields:
+            self.fields['recurrence'].required = False
 
 class DocumentForm(forms.ModelForm):
     DOC_TYPES = (
