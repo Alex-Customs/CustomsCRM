@@ -38,7 +38,8 @@ from .models import (
     Broker, ContactPerson, 
     PipelineStage, DocumentChecklistItem, StageTaskTemplate,
     Document, BrokerContract, BrokerInvoice, ClosingDocument,
-    DeclarationCheckReport, Supplier, DealPurchase, PurchaseDocument
+    DeclarationCheckReport, Supplier, DealPurchase, PurchaseDocument,
+    Project,
 )
 
 # --- ИМПОРТЫ ИЗ CORE ---
@@ -543,6 +544,7 @@ def dashboard(request):
         'period': period,
         'start_date': start_date.strftime('%Y-%m-%d'),
         'end_date': end_date.strftime('%Y-%m-%d'),
+        'user_projects': user_projects,
     })
 
 
@@ -1285,6 +1287,68 @@ def toggle_checklist_item(request):
         return JsonResponse({'status': 'error', 'message': 'Не найдено'}, status=404)
     except Exception as e:
         return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
+
+@login_required
+def projects_list(request):
+    projects = Project.objects.filter(owner=request.user).order_by('order', 'name')
+    return render(request, 'crm/projects_list.html', {'projects': projects})
+
+
+@login_required
+def project_detail(request, project_id):
+    project = get_object_or_404(Project, id=project_id)
+    if not (request.user.is_superuser or project.owner == request.user):
+        raise PermissionDenied
+
+    tasks = Task.objects.filter(project=project).select_related('assigned_to', 'deal').order_by('-due_date')
+    todo_tasks = tasks.filter(is_completed=False)
+    done_tasks = tasks.filter(is_completed=True)
+
+    if request.method == 'POST' and 'add_note' in request.POST:
+        text = (request.POST.get('text') or '').strip()
+        if text:
+            ProjectNote.objects.create(project=project, author=request.user, text=text)
+        return redirect('project_detail', project_id=project.id)
+
+    return render(request, 'crm/project_detail.html', {
+        'project': project,
+        'tasks': tasks,
+        'todo_tasks': todo_tasks,
+        'done_tasks': done_tasks,
+        'progress': project.progress,
+    })
+
+
+@login_required
+def project_create(request):
+    if request.method == 'POST':
+        form = ProjectForm(request.POST)
+        if form.is_valid():
+            project = form.save(commit=False)
+            project.owner = request.user
+            project.save()
+            flash_messages.success(request, 'Проект создан.')
+            return redirect('project_detail', project_id=project.id)
+    else:
+        form = ProjectForm()
+    return render(request, 'crm/project_form.html', {'form': form, 'title': 'Новый проект'})
+
+
+@login_required
+def project_edit(request, project_id):
+    project = get_object_or_404(Project, id=project_id)
+    if not (request.user.is_superuser or project.owner == request.user):
+        raise PermissionDenied
+
+    if request.method == 'POST':
+        form = ProjectForm(request.POST, instance=project)
+        if form.is_valid():
+            form.save()
+            flash_messages.success(request, 'Проект сохранён.')
+            return redirect('project_detail', project_id=project.id)
+    else:
+        form = ProjectForm(instance=project)
+    return render(request, 'crm/project_form.html', {'form': form, 'title': 'Редактировать проект'})
 
 
 # ============================================================
@@ -4597,6 +4661,9 @@ def my_tasks(request):
         tasks_qs = tasks_qs.filter(due_date__date=today)
     elif tab == 'overdue':
         tasks_qs = tasks_qs.filter(due_date__date__lt=today)
+    project_id = request.GET.get('project')
+    if project_id:
+        tasks_qs = tasks_qs.filter(project_id=project_id)
 
     # --- Форма «+ Новая задача» ---
     if request.method == 'POST' and 'add_personal_task' in request.POST:

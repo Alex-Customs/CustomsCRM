@@ -430,14 +430,60 @@ class TaskChecklistItem(models.Model):
     order = models.PositiveIntegerField(default=0)
 
 class Project(models.Model):
-    # Это для проектов к задачам
+    STATUS_CHOICES = [
+        ('idea', 'Идея'),
+        ('planned', 'Запланирован'),
+        ('active', 'В работе'),
+        ('paused', 'На паузе'),
+        ('done', 'Завершён'),
+    ]
+
     name = models.CharField("Название", max_length=255)
+    description = models.TextField("Описание", blank=True, null=True)
+    goal = models.TextField("Цель", blank=True, null=True)
     owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='projects')
     color = models.CharField("Цвет", max_length=7, default='#4CAF50')
+    status = models.CharField("Статус", max_length=20, choices=STATUS_CHOICES, default='active')
+    start_date = models.DateField("Начало", null=True, blank=True)
+    end_date = models.DateField("Завершение", null=True, blank=True)
     is_active = models.BooleanField(default=True)
     order = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField("Дата создания", auto_now_add=True)
+
     class Meta:
         ordering = ['order', 'name']
+        verbose_name = "Проект"
+        verbose_name_plural = "Проекты"
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def total_tasks(self):
+        return self.tasks.count()
+
+    @property
+    def done_tasks(self):
+        return self.tasks.filter(is_completed=True).count()
+
+    @property
+    def progress(self):
+        total = self.total_tasks
+        return round((self.done_tasks / total) * 100) if total else 0
+
+class ProjectNote(models.Model):
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='notes')
+    author = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    text = models.TextField("Заметка")
+    created_at = models.DateTimeField("Дата", auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = "Заметка проекта"
+        verbose_name_plural = "Заметки проектов"
+
+    def __str__(self):
+        return f"{self.project.name}: {self.text[:30]}"
 
 class Document(models.Model):
     deal = models.ForeignKey(Deal, related_name='documents', on_delete=models.CASCADE, verbose_name="Сделка")

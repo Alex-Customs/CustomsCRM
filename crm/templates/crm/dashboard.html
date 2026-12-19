@@ -137,6 +137,36 @@
     </div>
 </div>
 
+<!-- Мои проекты -->
+<div class="block-panel" style="margin-bottom: 20px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 10px; margin-bottom: 15px;">
+        <h3 style="margin: 0; border: none; padding: 0;">📁 Мои проекты</h3>
+        <a href="{% url 'projects_list' %}" style="color: var(--accent); text-decoration: none; font-size: 13px;">Все проекты →</a>
+    </div>
+
+    {% for project in user_projects %}
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border-color);">
+            <div style="flex: 1; min-width: 0;">
+                <a href="{% url 'project_detail' project.id %}" style="color: var(--text-main); text-decoration: none; font-weight: bold;">{{ project.name }}</a>
+                <div style="font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                    {{ project.description|truncatechars:80|default:"—" }}
+                </div>
+            </div>
+            <div style="text-align: right; min-width: 100px; margin-left: 10px;">
+                <div style="font-size: 12px; color: var(--text-muted);">{{ project.done_tasks }}/{{ project.total_tasks }} задач ({{ project.progress }}%)</div>
+                <div style="width: 100px; height: 6px; background: var(--bg-hover); border-radius: 3px; overflow: hidden; margin-top: 4px;">
+                    <div style="width: {{ project.progress }}%; height: 100%; background: {{ project.color }};"></div>
+                </div>
+            </div>
+        </div>
+    {% empty %}
+        <div style="color: var(--text-muted); text-align: center; padding: 20px 0;">
+            Проектов пока нет. <a href="{% url 'project_create' %}" style="color: var(--accent);">Создать →</a>
+        </div>
+    {% endfor %}
+</div>
+
+
 <!-- Две колонки: Задачи и Последние сделки -->
 <div class="dashboard-blocks">
     

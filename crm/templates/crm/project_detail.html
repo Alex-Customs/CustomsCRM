@@ -1,0 +1,52 @@
+{% extends 'crm/base.html' %}
+{% block title %}Проект — {{ project.name }}{% endblock %}
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+    <h1 style="margin: 0;">{{ project.name }}</h1>
+    <div>
+        <a href="{% url 'project_edit' project.id %}" class="btn" style="background: var(--bg-hover); color: var(--text-main);">✏️ Редактировать</a>
+        <a href="{% url 'projects_list' %}" class="btn" style="background: var(--bg-hover); color: var(--text-main);">← Все проекты</a>
+    </div>
+</div>
+
+<div class="panel" style="margin-bottom: 20px;">
+    <div class="property"><div class="prop-label">Статус:</div><div class="prop-value">{{ project.get_status_display }}</div></div>
+    <div class="property"><div class="prop-label">Цель:</div><div class="prop-value">{{ project.goal|default:"—" }}</div></div>
+    <div class="property"><div class="prop-label">Описание:</div><div class="prop-value">{{ project.description|default:"—"|linebreaks }}</div></div>
+    <div class="property"><div class="prop-label">Прогресс:</div><div class="prop-value">{{ project.done_tasks }} / {{ project.total_tasks }} ({{ project.progress }}%)</div></div>
+</div>
+
+<!-- Задачи проекта: Надо сделать / Сделано -->
+<div class="panel">
+    <h3>📋 Задачи проекта</h3>
+    <h4>Надо сделать ({{ todo_tasks.count }})</h4>
+    {% for task in todo_tasks %}
+        {% include 'crm/task_row.html' with task=task %}
+    {% empty %}<p style="color: var(--text-muted);">Нет задач.</p>{% endfor %}
+
+    <h4 style="margin-top: 20px;">Сделано ({{ done_tasks.count }})</h4>
+    {% for task in done_tasks %}
+        {% include 'crm/task_row.html' with task=task %}
+    {% empty %}<p style="color: var(--text-muted);">Нет выполненных задач.</p>{% endfor %}
+</div>
+
+<!-- Заметки/идеи -->
+<div class="panel">
+    <h3>💡 Заметки / идеи</h3>
+    {% for note in project.notes.all %}
+        <div style="padding: 8px 0; border-bottom: 1px solid var(--border-color);">
+            <div style="font-size: 12px; color: var(--text-muted);">{{ note.author.get_full_name|default:note.author.username }} — {{ note.created_at|date:"d.m.Y H:i" }}</div>
+            <div style="font-size: 14px; color: var(--text-main);">{{ note.text|linebreaks }}</div>
+        </div>
+    {% empty %}
+        <p style="color: var(--text-muted);">Заметок пока нет.</p>
+    {% endfor %}
+
+    <form method="POST" style="margin-top: 15px;">
+        {% csrf_token %}
+        <input type="hidden" name="add_note" value="1">
+        <textarea name="text" class="form-input" rows="2" placeholder="Новая заметка / идея..." required></textarea>
+        <button type="submit" class="btn" style="margin-top: 8px; background: var(--accent); color: #fff;">➕ Добавить</button>
+    </form>
+</div>
+{% endblock %}

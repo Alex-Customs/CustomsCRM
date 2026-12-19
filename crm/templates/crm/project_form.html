@@ -1,0 +1,19 @@
+{% extends 'crm/base.html' %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="panel" style="max-width: 700px; margin: 0 auto;">
+    <h2>{{ title }}</h2>
+    <form method="POST">
+        {% csrf_token %}
+        <div class="form-group">{{ form.name.label }} {{ form.name }}</div>
+        <div class="form-group">{{ form.description.label }} {{ form.description }}</div>
+        <div class="form-group">{{ form.goal.label }} {{ form.goal }}</div>
+        <div class="form-group">{{ form.color.label }} {{ form.color }}</div>
+        <div class="form-group">{{ form.status.label }} {{ form.status }}</div>
+        <div class="form-group">{{ form.start_date.label }} {{ form.start_date }}</div>
+        <div class="form-group">{{ form.end_date.label }} {{ form.end_date }}</div>
+        <button type="submit" class="btn" style="background: var(--accent); color: #fff;">💾 Сохранить</button>
+        <a href="{% url 'projects_list' %}" class="btn" style="background: var(--bg-hover); color: var(--text-main);">← Назад</a>
+    </form>
+</div>
+{% endblock %}

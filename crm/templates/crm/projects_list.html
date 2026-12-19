@@ -1,0 +1,29 @@
+{% extends 'crm/base.html' %}
+{% block title %}Проекты — Таможенная CRM{% endblock %}
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+    <h1 style="margin: 0;">📁 Проекты</h1>
+    <a href="{% url 'project_create' %}" class="btn" style="background: var(--accent); color: #fff;">➕ Новый проект</a>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px;">
+    {% for project in projects %}
+    <div class="panel" style="border-left: 4px solid {{ project.color }};">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <a href="{% url 'project_detail' project.id %}" style="font-weight: bold; font-size: 16px; color: var(--text-main); text-decoration: none;">{{ project.name }}</a>
+            <span style="font-size: 11px; color: var(--text-muted);">{{ project.get_status_display }}</span>
+        </div>
+        <div style="font-size: 13px; color: var(--text-muted); margin: 8px 0;">{{ project.description|truncatechars:100|default:"—" }}</div>
+        <div style="display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted);">
+            <span>Задач: {{ project.total_tasks }} ({{ project.done_tasks }} ✅)</span>
+            <span>{{ project.progress }}%</span>
+        </div>
+        <div style="width: 100%; height: 6px; background: var(--bg-hover); border-radius: 3px; overflow: hidden; margin-top: 6px;">
+            <div style="width: {{ project.progress }}%; height: 100%; background: {{ project.color }};"></div>
+        </div>
+    </div>
+    {% empty %}
+        <p style="color: var(--text-muted);">Проектов пока нет.</p>
+    {% endfor %}
+</div>
+{% endblock %}

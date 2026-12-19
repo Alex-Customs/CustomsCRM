@@ -86,6 +86,21 @@ class TaskEditForm(forms.ModelForm):
         if 'assigned_to' in self.fields and hasattr(self.fields['assigned_to'], 'empty_label'):
             self.fields['assigned_to'].empty_label = "— Выберите сотрудника —"
 
+class ProjectForm(forms.ModelForm):
+    class Meta:
+        model = Project
+        fields = ['name', 'description', 'goal', 'color', 'status', 'start_date', 'end_date']
+        widgets = {
+            'name': forms.TextInput(attrs={'class': 'form-input'}),
+            'description': forms.Textarea(attrs={'class': 'form-input', 'rows': 3}),
+            'goal': forms.Textarea(attrs={'class': 'form-input', 'rows': 2}),
+            'color': forms.TextInput(attrs={'class': 'form-input', 'type': 'color'}),
+            'status': forms.Select(attrs={'class': 'form-input'}),
+            'start_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'end_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+        }
+
+
 class DocumentForm(forms.ModelForm):
     DOC_TYPES = (
         ('invoice', 'Инвойс'),
