@@ -4,7 +4,7 @@ from django.contrib.auth.models import User
 from .models import (
     Task, Document, Deal, Company, ContactPerson, PipelineStage,
     BrokerContract, Broker, BrokerInvoice, ClosingDocument,
-    Service
+    Service, Project,
 )
 from core.models import UserProfile, GlobalSettings, Child, WORK_TYPES
 from hr.models import (

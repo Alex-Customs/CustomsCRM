@@ -448,7 +448,7 @@ class Project(models.Model):
     end_date = models.DateField("Завершение", null=True, blank=True)
     is_active = models.BooleanField(default=True)
     order = models.PositiveIntegerField(default=0)
-    created_at = models.DateTimeField("Дата создания", auto_now_add=True)
+    created_at = models.DateTimeField("Дата создания", default=timezone.now)
 
     class Meta:
         ordering = ['order', 'name']
