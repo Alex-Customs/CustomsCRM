@@ -87,6 +87,12 @@ class TaskEditForm(forms.ModelForm):
             self.fields['assigned_to'].empty_label = "— Выберите сотрудника —"
 
 class ProjectForm(forms.ModelForm):
+    color_hex = forms.CharField(
+        label="Цвет (HEX)",
+        required=False,
+        widget=forms.TextInput(attrs={'class': 'form-input', 'placeholder': '#4CAF50'}),
+    )
+
     class Meta:
         model = Project
         fields = ['name', 'description', 'goal', 'color', 'status', 'start_date', 'end_date']
@@ -94,11 +100,20 @@ class ProjectForm(forms.ModelForm):
             'name': forms.TextInput(attrs={'class': 'form-input'}),
             'description': forms.Textarea(attrs={'class': 'form-input', 'rows': 3}),
             'goal': forms.Textarea(attrs={'class': 'form-input', 'rows': 2}),
-            'color': forms.TextInput(attrs={'class': 'form-input', 'type': 'color'}),
+            'color': forms.TextInput(attrs={'class': 'form-input', 'type': 'color', 'style': 'width: 80px; height: 40px; padding: 4px;'}),
             'status': forms.Select(attrs={'class': 'form-input'}),
             'start_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
             'end_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
         }
+
+    def save(self, commit=True):
+        project = super().save(commit=False)
+        color_hex = (self.cleaned_data.get('color_hex') or '').strip()
+        if color_hex:
+            project.color = color_hex
+        if commit:
+            project.save()
+        return project
 
 
 class DocumentForm(forms.ModelForm):
