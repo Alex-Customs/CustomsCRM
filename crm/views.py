@@ -529,6 +529,12 @@ def dashboard(request):
 
     user_tasks = Task.objects.filter(assigned_to=request.user, is_completed=False).order_by('due_date')[:10]
 
+    # --- Мои проекты (блок на дашборде) ---
+    user_projects = (
+        Project.objects.filter(owner=request.user, is_active=True)
+        .order_by('order', 'name')[:5]
+    )
+
     broker_contracts = None
     if request.user.is_superuser or request.user.is_staff:
         broker_contracts = BrokerContract.objects.select_related('broker', 'deal').order_by('-created_at')[:10]
@@ -544,6 +550,7 @@ def dashboard(request):
         'period': period,
         'start_date': start_date.strftime('%Y-%m-%d'),
         'end_date': end_date.strftime('%Y-%m-%d'),
+        'user_tasks': user_tasks,
         'user_projects': user_projects,
     })
 
