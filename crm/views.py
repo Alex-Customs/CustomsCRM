@@ -35,7 +35,8 @@ from django.contrib import messages as flash_messages
 # --- ИМПОРТЫ ИЗ ЯДРА CRM ---
 from .models import (
     Deal, Company, Task, CalculationHistory, DealHistory,
-    Broker, ContactPerson, 
+    Broker, ContactPerson, TaskForm, TaskEditForm, ProjectForm,
+    DocumentForm, CalculationForm,
     PipelineStage, DocumentChecklistItem, StageTaskTemplate,
     Document, BrokerContract, BrokerInvoice, ClosingDocument,
     DeclarationCheckReport, Supplier, DealPurchase, PurchaseDocument,
