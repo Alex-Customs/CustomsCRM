@@ -38,7 +38,7 @@ from .models import (
     Broker, ContactPerson, PipelineStage, DocumentChecklistItem, StageTaskTemplate,
     Document, BrokerContract, BrokerInvoice, ClosingDocument,
     DeclarationCheckReport, Supplier, DealPurchase, PurchaseDocument,
-    Project,
+    Project, ProjectNote,  
 )
 
 # --- ИМПОРТЫ ИЗ CORE ---
