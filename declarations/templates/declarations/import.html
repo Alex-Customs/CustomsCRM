@@ -1,0 +1,39 @@
+{% extends 'crm/base.html' %}
+{% block title %}Импорт XML ФТС — Таможенная CRM{% endblock %}
+
+{% block content %}
+<div style="max-width: 720px; margin: 0 auto; background: var(--bg-panel); border: 1px solid var(--border-color); border-radius: 10px; padding: 25px;">
+    <h2 style="margin-top: 0; color: var(--accent);">⬆️ Импорт выпущенных документов ФТС</h2>
+    <p style="color: var(--text-muted); line-height: 1.6;">
+        Поддерживаются одиночные XML и ZIP-пакеты: ДТ (<code>ESADout_CU</code>),
+        ДТС (<code>DTSout_CU</code>), КТС (<code>KTSout_CU</code>),
+        КДТ (<code>KDTout_CU</code>), решения и маркеры выпуска
+        (<code>GTDoutCustomsMark</code>). Повторная загрузка того же документа
+        создаёт новую версию — предыдущая запись сохраняется.
+    </p>
+
+    <form method="POST" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div style="margin-bottom: 15px;">
+            <label for="id_file" style="display: block; margin-bottom: 6px; color: var(--text-muted);">
+                {{ form.file.label }}
+            </label>
+            {{ form.file }}
+            {% if form.file.help_text %}
+                <div style="font-size: 12px; color: var(--text-muted); margin-top: 5px;">{{ form.file.help_text }}</div>
+            {% endif %}
+            {% for error in form.file.errors %}
+                <div style="color: var(--danger); font-size: 13px;">{{ error }}</div>
+            {% endfor %}
+        </div>
+        <div style="display: flex; gap: 10px;">
+            <button type="submit" style="background: var(--accent); color: #fff; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold;">
+                Импортировать
+            </button>
+            <a href="{{ back_url }}" style="padding: 10px 20px; border-radius: 6px; border: 1px solid var(--border-color); color: var(--text-main); text-decoration: none;">
+                Отмена
+            </a>
+        </div>
+    </form>
+</div>
+{% endblock %}

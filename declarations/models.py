@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import models
 from django.contrib.auth.models import User
 from crm.models import Deal, Company
@@ -6,6 +8,22 @@ from core.models import UserProfile
 # ============================================================
 #  ДЕКЛАРАЦИЯ (ДТ)
 # ============================================================
+
+DOCUMENT_KIND_CHOICES = (
+    ('dt',       'ДТ (ESADout_CU)'),
+    ('dts',      'ДТС (DTSout_CU)'),
+    ('kts',      'КТС (KTSout_CU)'),
+    ('kdt',      'КДТ (KDTout_CU)'),
+    ('decision', 'Решение об изменении (DeclChangeDecision)'),
+    ('permit',   'Разрешение на изменение (PermitChangeData)'),
+    ('pi',       'Припасы (ESADoutP)'),
+)
+
+
+def new_document_id():
+    """Уникальный DocumentID для нового электронного документа."""
+    return str(uuid.uuid4())
+
 
 class Declaration(models.Model):
     """Таможенная декларация (ДТ)."""
@@ -25,6 +43,47 @@ class Declaration(models.Model):
         "Индекс декларации", max_length=100, unique=True, blank=True,
         help_text="Для активной: {deal.index}-ДТ. Для черновика: ЧЕРНОВИК-{id}. Для архива: АРХИВ-{номер}"
     )
+
+    # --- Версионирование и происхождение ---
+    parent = models.ForeignKey(
+        'self', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='versions', verbose_name="Предыдущая версия"
+    )
+    version = models.PositiveIntegerField("Версия", default=1)
+    document_kind = models.CharField(
+        "Вид документа", max_length=10, choices=DOCUMENT_KIND_CHOICES, default='dt'
+    )
+    source_document_id = models.CharField(
+        "DocumentID исходного XML", max_length=64, blank=True, db_index=True
+    )
+    ref_document_id = models.CharField(
+        "RefDocumentID (ссылка на исходный документ)", max_length=64, blank=True, db_index=True
+    )
+    source_file = models.FileField(
+        "Исходный XML", upload_to='declaration_xml/', blank=True, null=True
+    )
+
+    # --- Технологические реквизиты, обязательные для XML ФТС ---
+    document_id = models.CharField(
+        "DocumentID", max_length=64, blank=True, default=new_document_id
+    )
+    edoc_code = models.CharField(
+        "Код электронного документа", max_length=20, blank=True, default='R.036'
+    )
+    edoc_datetime = models.DateTimeField(
+        "Дата и время создания документа", null=True, blank=True
+    )
+    customs_mode_code = models.CharField(
+        "Код таможенной процедуры (гр. 1)", max_length=2, blank=True, default='10'
+    )
+    electronic_sign = models.CharField(
+        "Признак электронной ДТ (гр. 1)", max_length=2, blank=True, default='ЭД'
+    )
+
+    # --- Данные о выпуске (из GTDoutCustomsMark) ---
+    gtd_number = models.CharField("Номер ДТ", max_length=30, blank=True, db_index=True)
+    gtd_date = models.DateField("Дата регистрации ДТ", null=True, blank=True)
+    customs_code = models.CharField("Код таможенного органа", max_length=8, blank=True)
 
     status = models.CharField("Статус", max_length=20, choices=STATUS_CHOICES, default='draft')
 
@@ -135,11 +194,22 @@ class Declaration(models.Model):
         ordering = ['-created_at']
 
     def save(self, *args, **kwargs):
+        if not self.document_id:
+            self.document_id = new_document_id()
         if not self.index:
-            if self.deal:
+            if self.parent:
+                base = self.parent.index
+                self.index = f"{base}-v{self.version}"
+            elif self.gtd_number:
+                suffix = self.gtd_date.strftime('%d%m%y') if self.gtd_date else 'ИМПОРТ'
+                self.index = f"{self.gtd_number}/{suffix}"
+            elif self.deal:
                 self.index = f"{self.deal.index}-ДТ"
             else:
                 self.index = f"АРХИВ-{self.id or 'NEW'}"
+            # Если индекс уже занят (повторный импорт), добавляем версию.
+            if Declaration.objects.filter(index=self.index).exclude(pk=self.pk).exists():
+                self.index = f"{self.index}-v{self.version}"
         super().save(*args, **kwargs)
         if self.index == 'АРХИВ-NEW':
             self.index = f"АРХИВ-{self.id}"
@@ -215,6 +285,33 @@ class DeclarationDocument(models.Model):
     def __str__(self):
         return f"{self.doc_code} — {self.name} ({self.number})"
 
+
+class CustomsDocument(models.Model):
+    """Электронный документ таможенного пакета (ДТС, КТС, припасы, маркер выпуска)."""
+    declaration = models.ForeignKey(
+        Declaration, on_delete=models.CASCADE,
+        related_name='customs_documents', verbose_name="Декларация"
+    )
+    kind = models.CharField(
+        "Вид документа", max_length=10,
+        choices=DOCUMENT_KIND_CHOICES + (('mark', 'Маркер выпуска'),), default='dts'
+    )
+    document_id = models.CharField("DocumentID", max_length=64, blank=True, db_index=True)
+    document_mode_id = models.CharField("DocumentModeID", max_length=20, blank=True)
+    xml_file = models.FileField(
+        "XML документа", upload_to='declaration_xml/', blank=True, null=True
+    )
+    raw_xml = models.TextField("Исходный XML", blank=True)
+    created_at = models.DateTimeField("Дата загрузки", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Документ таможенного пакета"
+        verbose_name_plural = "Документы таможенного пакета"
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.get_kind_display()} ({self.document_id or 'без ID'})"
+
 # ============================================================
 #  НАСТРОЙКИ РАСКЛАДКИ ДЕКЛАРАЦИИ
 # ============================================================
@@ -234,3 +331,56 @@ class DeclarationFieldSettings(models.Model):
 
     def __str__(self):
         return f"{self.user.username} — графа {self.field_code}"
+
+
+# ============================================================
+#  КУРСЫ ВАЛЮТ (для автоматического заполнения графы 23)
+# ============================================================
+
+class CurrencyRate(models.Model):
+    """Официальный курс валюты ЦБ РФ на дату.
+
+    Значение ``rate`` — рублей за 1 единицу валюты (уже с учётом nominal).
+    """
+    code = models.CharField(
+        "Код валюты (ISO A3)", max_length=3, db_index=True
+    )
+    num_code = models.CharField("Цифровой код", max_length=3, blank=True)
+    nominal = models.PositiveIntegerField("Номинал", default=1)
+    date = models.DateField("Дата курса", db_index=True)
+    rate = models.DecimalField(
+        "Курс за 1 единицу", max_digits=20, decimal_places=8
+    )
+    source = models.CharField(
+        "Источник", max_length=20, default='cbr',
+        help_text="cbr — официальный сайт ЦБ РФ, manual — введён вручную"
+    )
+
+    class Meta:
+        verbose_name = "Курс валюты"
+        verbose_name_plural = "Курсы валют"
+        ordering = ['-date', 'code']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['code', 'date'], name='unique_currency_rate_code_date'
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.code} = {self.rate} ₽ ({self.date:%d.%m.%Y})"
+
+    @classmethod
+    def get_rate(cls, code: str, on_date=None):
+        """Ближайший доступный курс не позже указанной даты."""
+        from django.utils import timezone
+
+        code = (code or '').strip().upper()
+        if not code or code == 'RUB':
+            return None
+        if on_date is None:
+            on_date = timezone.localdate()
+        return (
+            cls.objects.filter(code=code, date__lte=on_date)
+            .order_by('-date')
+            .first()
+        )

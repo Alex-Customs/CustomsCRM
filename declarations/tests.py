@@ -1,3 +1,191 @@
-from django.test import TestCase
+"""Тесты XML-экспорта/импорта без обращения к БД."""
+from types import SimpleNamespace
+from unittest.mock import patch
 
-# Create your tests here.
+from django.contrib.auth.models import User
+from django.test import SimpleTestCase, TestCase
+from django.urls import reverse
+from lxml import etree
+
+from .xml.export import export_declaration, pre_export_check
+from .xml.export_extra import export_dts, export_kts
+from .xml.imports import _gtd_info, _parse_dt
+from .xml.schema import validate
+
+
+class _QuerySet(list):
+    def all(self):
+        return self
+
+    def count(self):
+        return len(self)
+
+    def order_by(self, *args):
+        return self
+
+    def exists(self):
+        return bool(self)
+
+
+def make_declaration():
+    item = SimpleNamespace(
+        item_number=1,
+        description="НАСОСЫ ЦЕНТРОБЕЖНЫЕ",
+        tnved_code="8413708100",
+        country_origin="DE",
+        gross_weight=2545,
+        net_weight=2205,
+        price=15596953.16,
+        customs_value=15909135.25,
+        stat_value=211488.46,
+        mos_code="1",
+        preferences="ОО",
+        procedure="10",
+        quantity=1,
+        unit="шт",
+        related_item_id=None,
+    )
+    return SimpleNamespace(
+        declaration_type="ИМ 40 ЭД",
+        customs_mode_code="40",
+        electronic_sign="ЭД",
+        document_id="c5d0ff3b-c5b2-4aaa-9db7-40d86300172d",
+        edoc_code="R.036",
+        edoc_datetime=None,
+        total_customs_value=15909135.25,
+        total_goods=1,
+        total_places=7,
+        invoice_currency="RUB",
+        invoice_amount=15596953.16,
+        currency_rate=1,
+        trade_country="GB",
+        deal_character="010",
+        delivery_terms="EXW",
+        country_origin="DE",
+        country_departure="TR",
+        country_destination="RU",
+        containers="",
+        customs_office="10132220",
+        goods_location="МОСКВА",
+        declarant_info="ООО ТЕПРОТЕК",
+        declarant_company=None,
+        declarant=None,
+        sender=None,
+        receiver=None,
+        sender_id=None,
+        receiver_id=None,
+        gtd_number="5101681",
+        gtd_date=None,
+        customs_code="10132220",
+        items=_QuerySet([item]),
+        documents=_QuerySet([]),
+    )
+
+
+class XmlExportTests(SimpleTestCase):
+    def test_declaration_passes_xsd(self):
+        decl = make_declaration()
+        self.assertEqual(pre_export_check(decl), [])
+        xml = export_declaration(decl)
+        ok, errors = validate(xml, "ESADout_CU.xsd")
+        self.assertTrue(ok, errors)
+
+    def test_dts_passes_xsd(self):
+        xml = export_dts(make_declaration())
+        ok, errors = validate(xml, "DTSout_CU.xsd")
+        self.assertTrue(ok, errors)
+
+    def test_kts_passes_xsd(self):
+        xml = export_kts(make_declaration())
+        ok, errors = validate(xml, "KTSout_CU.xsd")
+        self.assertTrue(ok, errors)
+
+
+class XmlImportParseTests(SimpleTestCase):
+    @patch("declarations.xml.imports._company", return_value=None)
+    def test_parse_exported_dt(self, _mock_company):
+        xml = export_declaration(make_declaration())
+        root = etree.fromstring(xml)
+        with patch("declarations.xml.imports._company", return_value=None):
+            data = _parse_dt(root)
+        self.assertEqual(data["document_id"], "c5d0ff3b-c5b2-4aaa-9db7-40d86300172d")
+        self.assertEqual(data["declaration_type"], "ИМ 40 ЭД")
+        self.assertEqual(len(data["items"]), 1)
+        self.assertEqual(data["items"][0]["tnved_code"], "8413708100")
+
+    def test_gtd_info_from_kts(self):
+        root = etree.fromstring(export_kts(make_declaration()))
+        info = _gtd_info(root)
+        self.assertEqual(info["gtd_number"], "5101681")
+
+
+class CurrencyRateApiTests(TestCase):
+    def setUp(self):
+        from core.models import GlobalSettings
+        GlobalSettings.objects.get_or_create(id=1, defaults={'modules_enabled': ['declarations']})
+        self.user = User.objects.create_superuser('rate_admin', 'admin@example.com', 'pass')
+        self.client.force_login(self.user)
+
+    def test_rub_rate_is_one(self):
+        resp = self.client.get(reverse('api_currency_rate'), {'code': 'RUB'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()['rate'], '1.0000')
+
+    @patch('declarations.views.CurrencyRate.get_rate')
+    def test_rate_from_db(self, mock_get_rate):
+        from decimal import Decimal
+        from datetime import date
+        mock_get_rate.return_value = SimpleNamespace(
+            code='USD', num_code='840', nominal=1, rate=Decimal('96.1234'),
+            date=date(2026, 12, 21), source='cbr',
+        )
+        resp = self.client.get(reverse('api_currency_rate'), {'code': 'usd', 'date': '2026-12-21'})
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertTrue(data['success'])
+        self.assertEqual(data['rate'], '96.1234')
+        self.assertEqual(data['date'], '2026-12-21')
+        mock_get_rate.assert_called_once_with('USD', date(2026, 12, 21))
+
+
+class DeclarationGraphModalTests(TestCase):
+    def setUp(self):
+        from core.models import GlobalSettings
+        GlobalSettings.objects.get_or_create(id=1, defaults={'modules_enabled': ['declarations']})
+        self.user = User.objects.create_superuser('graph_admin', 'admin@example.com', 'pass')
+        self.client.force_login(self.user)
+
+    def test_tnved_suggest_by_code_and_description(self):
+        from references.models import TNVED
+        TNVED.objects.create(code='8413708100', description='насосы центробежные', duty_rate='5.00')
+        TNVED.objects.create(code='0101210000', description='лошади чистопородные', duty_rate='0.00')
+
+        resp = self.client.get(reverse('api_tnved'), {'q': '8413'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual([r['code'] for r in resp.json()['results']], ['8413708100'])
+
+        resp = self.client.get(reverse('api_tnved'), {'q': 'центробежные'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual([r['code'] for r in resp.json()['results']], ['8413708100'])
+        self.assertEqual(resp.json()['results'][0]['duty_rate'], '5.00')
+
+        resp = self.client.get(reverse('api_tnved'), {'code': '8413 70 810 0'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.json()['exact'])
+
+        resp = self.client.get(reverse('api_tnved'), {'code': '9999999999'})
+        self.assertEqual(resp.status_code, 404)
+        self.assertFalse(resp.json()['success'])
+
+    def test_detail_renders_graph_window(self):
+        from .models import Declaration
+        decl = Declaration.objects.create(declarant=self.user)
+        resp = self.client.get(reverse('declaration_detail', args=[decl.id]))
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode('utf-8')
+        self.assertIn('id="graph-modal"', html)
+        self.assertIn('openGraphModal', html)
+        self.assertIn('GRAPH_HINTS', html)
+        self.assertIn('data-graph-code="14"', html)
+        self.assertIn('id="id_currency_rate"', html)
+

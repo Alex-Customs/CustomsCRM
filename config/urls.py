@@ -7,6 +7,7 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib.auth import views as auth_views
 from crm import views
+from declarations import views as decl_views
 from messaging import views as messaging_views
 
 urlpatterns = [
@@ -177,6 +178,11 @@ urlpatterns = [
     path('declarations/<int:declaration_id>/', views.declaration_detail, name='declaration_detail'),
     path('declarations/<int:declaration_id>/transfer/', views.declaration_transfer, name='declaration_transfer'),
     path('declarations/<int:declaration_id>/delete/', views.declaration_delete, name='declaration_delete'),
+    path('declarations/<int:declaration_id>/export/', decl_views.declaration_export, name='declaration_export'),
+    path('declarations/import/', decl_views.declaration_import, name='declaration_import'),
+    path('api/declarations/import/', decl_views.declaration_import_ajax, name='declaration_import_ajax'),
+    path('api/declarations/currency-rate/', decl_views.api_currency_rate, name='api_currency_rate'),
+    path('api/declarations/tnved/', decl_views.api_tnved, name='api_tnved'),
     path('declarations/<int:declaration_id>/item/add/', views.declaration_item_edit, name='declaration_item_add'),
     path('declarations/<int:declaration_id>/item/<int:item_id>/edit/', views.declaration_item_edit, name='declaration_item_edit'),
     path('declarations/<int:declaration_id>/item/<int:item_id>/delete/', views.declaration_item_delete, name='declaration_item_delete'),
