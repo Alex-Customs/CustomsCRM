@@ -62,6 +62,10 @@
     .field-label { display: flex; align-items: center; gap: 2px; }
     .graph-label-trigger { cursor: pointer; }
     .graph-label-trigger:hover { color: var(--accent); }
+    #id_invoice_currency {
+        width: 74px !important; flex: 0 0 74px; padding: 6px 8px !important;
+        text-transform: uppercase; font-weight: bold;
+    }
     .graph-cell.graph-active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(76,175,80,0.20); }
 
     /* Модалка графы (режим "Окна") */
@@ -300,6 +304,7 @@
                             <button type="button" class="graph-open-btn" title="Открыть графу в окне">↗</button>
                         </div>
                         <div class="graph-inline-wrap" data-graph-slot="{{ f.code }}" style="display: flex; align-items: center; gap: 4px;">
+                            {% if f.code == '22' %}{{ form.invoice_currency }}{% endif %}
                             {{ f.field }}
                             {% if f.code == '2' or f.code == '8' or f.code == '9' or f.code == '14' %}
                                 <button type="button" class="btn-details" onclick="openCompanyModal(this)" title="Реквизиты компании">📝</button>
@@ -810,6 +815,11 @@ function bindCurrencyAutofill() {
         btn.style.whiteSpace = 'nowrap';
         btn.addEventListener('click', () => applyRate(true));
         rateWrap.appendChild(btn);
+    }
+
+    // Если валюта уже выбрана, а курс пуст/нулевой — подставим при загрузке страницы
+    if ((currencyInput.value || '').trim() && !(parseFloat(rateInput.value) > 0)) {
+        applyRate(false);
     }
 }
 
