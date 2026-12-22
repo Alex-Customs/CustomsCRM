@@ -305,6 +305,55 @@ DECLARATION_FIELDS = {
 
 
 # ============================================================
+#  РЕЖИМ «СВОЙ»: БЛАНК ДТ (сетка граф по образцу бланка)
+# ============================================================
+BLANK_EXTRA_LABELS = {
+    'A': 'Служебные отметки',
+    'B': 'Контроль таможни',
+    '47': 'Исчисление платежей',
+    '48': 'Отсрочка платежа',
+    '51': 'Предполагаемые органы транзита',
+}
+
+# Каждая строка — список (код графы, ширина в колонках из 12)
+BLANK_FORM_ROWS = [
+    [('1', 2), ('2', 6), ('3', 2), ('A', 2)],
+    [('4', 2), ('5', 2), ('6', 2), ('7', 6)],
+    [('8', 6), ('9', 6)],
+    [('11', 2), ('12', 4), ('14', 6)],
+    [('15', 3), ('16', 3), ('17', 3), ('18', 3)],
+    [('19', 2), ('20', 4), ('21', 6)],
+    [('22', 4), ('23', 3), ('24', 2), ('25', 3)],
+    [('26', 3), ('29', 3), ('30', 6)],
+    [('47', 2), ('48', 2), ('54', 3), ('C', 2), ('D', 3)],
+]
+
+BLANK_ITEM_ROWS = [
+    [('31', 4), ('32', 1), ('33', 2), ('34', 1), ('35', 1), ('36', 1), ('37', 1), ('38', 1)],
+    [('39', 2), ('40', 2), ('41', 2), ('42', 2), ('43', 1), ('44', 1), ('45', 1), ('46', 1)],
+]
+
+ITEM_GRAPH_FIELD_MAP = {
+    '31': 'description',
+    '32': 'item_number',
+    '33': 'tnved_code',
+    '34': 'country_origin',
+    '35': 'gross_weight',
+    '36': 'preferences',
+    '37': 'procedure',
+    '38': 'net_weight',
+    '39': 'quota',
+    '40': 'prev_document',
+    '41': 'additional_unit',
+    '42': 'price',
+    '43': 'mos_code',
+    '44': None,
+    '45': 'customs_value',
+    '46': 'stat_value',
+}
+
+
+# ============================================================
 #  ПРОФИЛЬ
 # ============================================================
 @login_required
@@ -3827,6 +3876,15 @@ def declaration_detail(request, declaration_id):
             (declaration.deal and declaration.deal.responsible == request.user)):
         return redirect('dashboard')
 
+    if request.method == 'POST' and request.POST.get('switch_preset'):
+        new_preset = request.POST.get('preset')
+        if new_preset in dict(UserProfile.DECLARATION_LAYOUT_CHOICES):
+            profile, _ = UserProfile.objects.get_or_create(user=request.user)
+            profile.declaration_layout_preset = new_preset
+            profile.save()
+            flash_messages.success(request, 'Режим ДТ изменён.')
+        return redirect('declaration_detail', declaration_id=declaration.id)
+
     if request.method == 'POST' and 'save_declaration' in request.POST:
         form = DeclarationForm(request.POST, instance=declaration)
         if form.is_valid():
@@ -3897,6 +3955,54 @@ def declaration_detail(request, declaration_id):
         else:
             flash_messages.error(request, 'Ошибка при сохранении товара. Проверьте поля.')
 
+    blank_labels = dict(DECLARATION_FIELDS, **BLANK_EXTRA_LABELS)
+    blank_rows_rendered = []
+    for row in BLANK_FORM_ROWS:
+        cells = []
+        for code, span in row:
+            field_name = FORM_FIELD_MAP.get(code)
+            if code == '22':
+                value = ' '.join(
+                    str(x) for x in (declaration.invoice_currency, declaration.invoice_amount)
+                    if x not in (None, '')
+                ).strip()
+            elif field_name:
+                v = getattr(declaration, field_name, None)
+                value = '' if v is None else str(v)
+            else:
+                value = ''
+            cells.append({
+                'code': code,
+                'span': span,
+                'label': blank_labels.get(code, f'Графа {code}'),
+                'value': value,
+                'has_field': bool(field_name),
+            })
+        blank_rows_rendered.append(cells)
+
+    blank_items = []
+    for item in items:
+        rows = []
+        for row in BLANK_ITEM_ROWS:
+            cells = []
+            for code, span in row:
+                field_name = ITEM_GRAPH_FIELD_MAP.get(code)
+                val = getattr(item, field_name, None) if field_name else None
+                cells.append({
+                    'code': code,
+                    'span': span,
+                    'label': blank_labels.get(code, f'Графа {code}'),
+                    'field': field_name,
+                    'value': '' if val is None else str(val),
+                })
+            rows.append(cells)
+        blank_items.append({
+            'id': item.id,
+            'item_number': item.item_number,
+            'description': item.description,
+            'rows': rows,
+        })
+
     return render(request, 'crm/declaration_detail.html', {
         'declaration': declaration,
         'form': form,
@@ -3907,6 +4013,9 @@ def declaration_detail(request, declaration_id):
         'current_item': current_item,
         'current_index': current_index,
         'item_form': item_form,
+        'blank_rows': blank_rows_rendered,
+        'blank_items': blank_items,
+        'fields_by_code': {f['code']: f for f in fields_rendered},
     })
 
 
@@ -3976,6 +4085,65 @@ def declaration_item_edit(request, declaration_id, item_id=None):
         'form': form,
         'declaration': declaration,
         'item': item,
+    })
+
+
+@login_required
+@module_required('declarations', "Модуль «Декларации» отключён.")
+@require_POST
+def declaration_item_field_update(request, declaration_id, item_id):
+    """Сохранение одной/нескольких граф товара из модального окна бланка ДТ."""
+    from django.db import models as django_models
+
+    declaration = get_object_or_404(Declaration, id=declaration_id)
+    if not (request.user.is_superuser or request.user.is_staff or
+            declaration.declarant == request.user or
+            declaration.access_users.filter(id=request.user.id).exists() or
+            (declaration.deal and declaration.deal.responsible == request.user)):
+        return JsonResponse({'success': False, 'error': 'Нет доступа'}, status=403)
+
+    item = get_object_or_404(DeclarationItem, id=item_id, declaration=declaration)
+
+    try:
+        changes = json.loads(request.POST.get('changes') or '{}')
+    except (ValueError, TypeError):
+        return JsonResponse({'success': False, 'error': 'Некорректный формат данных'}, status=400)
+    if not isinstance(changes, dict):
+        return JsonResponse({'success': False, 'error': 'Некорректный формат данных'}, status=400)
+    if not changes and request.POST.get('field'):
+        changes = {request.POST['field']: request.POST.get('value', '')}
+
+    allowed = {v for v in ITEM_GRAPH_FIELD_MAP.values() if v} | {'quantity', 'unit'}
+    changes = {k: v for k, v in changes.items() if k in allowed}
+    if not changes:
+        return JsonResponse({'success': False, 'error': 'Неизвестная графа товара'}, status=400)
+
+    model_fields = {
+        f.name: f for f in DeclarationItem._meta.fields
+        if f.name not in ('id', 'declaration')
+    }
+    data = {}
+    for name in model_fields:
+        value = getattr(item, name)
+        data[name] = '' if value is None else str(value)
+    for name, value in changes.items():
+        f = model_fields[name]
+        value = '' if value is None else str(value).strip()
+        if value == '' and isinstance(f, (django_models.DecimalField, django_models.PositiveIntegerField)):
+            value = '0'
+        data[name] = value
+
+    form = DeclarationItemForm(data, instance=item)
+    if not form.is_valid():
+        return JsonResponse({'success': False, 'errors': form.errors}, status=400)
+
+    obj = form.save(commit=False)
+    obj.save(update_fields=list(changes.keys()))
+    return JsonResponse({
+        'success': True,
+        'item_id': obj.id,
+        'item_number': obj.item_number,
+        'values': {k: '' if getattr(obj, k) is None else str(getattr(obj, k)) for k in changes},
     })
 
 

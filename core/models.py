@@ -66,9 +66,9 @@ class UserProfile(models.Model):
     )
 
     DECLARATION_LAYOUT_CHOICES = (
-        ('ved', 'ВЭД-декларант (окна)'),
-        ('alta', 'Альта-ГТД (список)'),
-        ('custom', 'Пользовательская'),
+        ('ved', 'Окна (ВЭД-декларант)'),
+        ('alta', 'Список (Альта-ГТД)'),
+        ('custom', 'Свой (бланк ДТ)'),
     )
     declaration_layout_preset = models.CharField(
         "Раскладка ДТ",

@@ -1,3 +1,73 @@
-from django.test import TestCase
+import json
 
-# Create your tests here.
+from django.contrib.auth.models import User
+from django.test import TestCase
+from django.urls import reverse
+
+from core.models import GlobalSettings, UserProfile
+from declarations.models import Declaration, DeclarationItem
+
+
+class DeclarationBlankModeTests(TestCase):
+    def setUp(self):
+        GlobalSettings.objects.get_or_create(
+            id=1, defaults={'modules_enabled': ['declarations']}
+        )
+        self.user = User.objects.create_superuser('blank_admin', 'admin@example.com', 'pass')
+        self.profile, _ = UserProfile.objects.get_or_create(user=self.user)
+        self.client.force_login(self.user)
+        self.decl = Declaration.objects.create(
+            declarant=self.user, declaration_type='ИМ 40 ЭД', invoice_currency='USD'
+        )
+        self.item = DeclarationItem.objects.create(
+            declaration=self.decl, item_number=1, description='НАСОСЫ', tnved_code='8413708100'
+        )
+
+    def test_blank_mode_renders_sheet_and_item_cards(self):
+        self.profile.declaration_layout_preset = 'custom'
+        self.profile.save()
+        resp = self.client.get(reverse('declaration_detail', args=[self.decl.id]))
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode('utf-8')
+        self.assertIn('class="blank-sheet"', html)
+        self.assertIn('data-graph-code="14"', html)
+        self.assertIn('data-graph-code="22"', html)
+        self.assertIn('id="blank-field-holder"', html)
+        self.assertIn('openItemGraphModal', html)
+        self.assertIn(f'data-item-id="{self.item.id}"', html)
+        self.assertIn('data-item-graph="33"', html)
+        self.assertIn('8413708100', html)
+        self.assertIn('value="custom"', html)
+
+    def test_switch_preset_updates_profile(self):
+        resp = self.client.post(
+            reverse('declaration_detail', args=[self.decl.id]),
+            {'switch_preset': '1', 'preset': 'custom'},
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.declaration_layout_preset, 'custom')
+
+    def test_item_field_update_single_and_multiple(self):
+        url = reverse('api_declaration_item_field', args=[self.decl.id, self.item.id])
+        resp = self.client.post(url, {'field': 'gross_weight', 'value': '12.345'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.json()['success'])
+        self.item.refresh_from_db()
+        self.assertEqual(str(self.item.gross_weight), '12.345')
+
+        resp = self.client.post(url, {
+            'changes': json.dumps({'description': 'НАСОСЫ ЦЕНТРОБЕЖНЫЕ', 'tnved_code': '8413702100'})
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.description, 'НАСОСЫ ЦЕНТРОБЕЖНЫЕ')
+        self.assertEqual(self.item.tnved_code, '8413702100')
+
+    def test_item_field_update_rejects_unknown_field_and_bad_value(self):
+        url = reverse('api_declaration_item_field', args=[self.decl.id, self.item.id])
+        resp = self.client.post(url, {'field': 'is_superuser', 'value': '1'})
+        self.assertEqual(resp.status_code, 400)
+        resp = self.client.post(url, {'field': 'gross_weight', 'value': 'не число'})
+        self.assertEqual(resp.status_code, 400)
+        self.assertFalse(resp.json()['success'])

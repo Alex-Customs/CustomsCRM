@@ -185,6 +185,7 @@ urlpatterns = [
     path('api/declarations/tnved/', decl_views.api_tnved, name='api_tnved'),
     path('declarations/<int:declaration_id>/item/add/', views.declaration_item_edit, name='declaration_item_add'),
     path('declarations/<int:declaration_id>/item/<int:item_id>/edit/', views.declaration_item_edit, name='declaration_item_edit'),
+    path('api/declarations/<int:declaration_id>/item/<int:item_id>/field/', views.declaration_item_field_update, name='api_declaration_item_field'),
     path('declarations/<int:declaration_id>/item/<int:item_id>/delete/', views.declaration_item_delete, name='declaration_item_delete'),
     path('api/company/<int:company_id>/details/', views.api_company_details, name='api_company_details'),
 

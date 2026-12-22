@@ -249,6 +249,67 @@
     .company-details-grid .prop-value {
         color: var(--text-main); font-weight: bold;
     }
+
+    /* === РЕЖИМ «СВОЙ»: БЛАНК ДТ === */
+    .blank-mode-switch { display: inline-flex; gap: 3px; align-items: center; }
+    .blank-mode-switch .tool-btn { padding: 5px 9px; font-size: 12px; }
+
+    .blank-sheet {
+        background: #fff; color: #111; border: 2px solid #222;
+        font-family: "Times New Roman", Georgia, serif;
+        box-shadow: 0 6px 24px rgba(0,0,0,0.25);
+    }
+    .blank-sheet-title {
+        display: flex; justify-content: space-between; align-items: baseline;
+        padding: 8px 12px; border-bottom: 2px solid #222;
+        font-size: 15px; font-weight: bold; letter-spacing: 1px; text-transform: uppercase;
+    }
+    .blank-sheet-title small { font-size: 11px; font-weight: normal; letter-spacing: 0; }
+    .blank-grid { display: grid; grid-template-columns: repeat(12, 1fr); border-bottom: 1px solid #222; }
+    .blank-grid:last-child { border-bottom: none; }
+    .blank-cell {
+        border-right: 1px solid #222; padding: 3px 6px 5px; min-width: 0;
+        display: flex; flex-direction: column; min-height: 52px; cursor: pointer;
+        transition: background 0.12s;
+    }
+    .blank-cell:last-child { border-right: none; }
+    .blank-cell:hover { background: #e9f4ff; }
+    .blank-cell.has-value:hover { background: #e2f5e4; }
+    .blank-cell.blank-wide { min-height: 64px; }
+    .blank-head {
+        display: flex; align-items: center; gap: 4px;
+        font-size: 9px; line-height: 1.15; text-transform: uppercase;
+        color: #222; margin-bottom: 3px;
+    }
+    .blank-head .num {
+        background: #222; color: #fff; font-family: Arial, sans-serif;
+        font-weight: bold; font-size: 10px; padding: 0 4px; border-radius: 2px;
+        flex: 0 0 auto;
+    }
+    .blank-value {
+        font-family: Arial, sans-serif; font-size: 12px; color: #111;
+        overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.3; flex: 1;
+    }
+    .blank-value.placeholder { color: #999; font-style: italic; }
+    .blank-value input { color: #111 !important; }
+    .blank-item-card {
+        border: 2px solid #222; background: #fff; color: #111;
+        margin-bottom: 12px; font-family: "Times New Roman", Georgia, serif;
+    }
+    .blank-item-head {
+        display: flex; justify-content: space-between; align-items: center;
+        padding: 5px 10px; border-bottom: 1px solid #222; background: #f3f3f3;
+        font-family: Arial, sans-serif; font-size: 12px;
+    }
+    .blank-item-head b { color: #111; }
+    .blank-item-head a { color: #1b5e20; text-decoration: none; margin-left: 10px; }
+    .blank-item-head a:hover { text-decoration: underline; }
+    .blank-item-grid { border-bottom: 1px solid #222; }
+    .blank-item-grid:last-child { border-bottom: none; }
+    .blank-cell.blank-item-cell { min-height: 56px; }
+    .blank-footnote {
+        font-size: 11px; color: var(--text-muted); margin: 8px 0 15px;
+    }
 </style>
 {% endblock %}
 
@@ -280,10 +341,14 @@
         <a href="{% url 'declaration_delete' declaration.id %}" class="tool-btn" style="color: var(--danger);" title="Удалить">🗑️</a>
     {% endif %}
     <span style="font-size: 12px; color: var(--text-muted);">Статус: {{ declaration.get_status_display }}</span>
-    <span style="font-size: 12px; color: var(--text-muted); margin-left: 10px;">
-        Режим: {% if preset == 'ved' %}📋 Окна{% elif preset == 'alta' %}📊 Список{% else %}🧾 Бланк/пользовательский{% endif %}
-    </span>
-    <span style="font-size: 11px; color: var(--text-muted); margin-left: 8px;">(клик по ↗ открывает графу в окне)</span>
+    <form method="POST" class="blank-mode-switch" style="margin-left: 10px;">
+        {% csrf_token %}
+        <input type="hidden" name="switch_preset" value="1">
+        <span style="font-size: 11px; color: var(--text-muted);">Режим:</span>
+        <button type="submit" name="preset" value="ved" class="tool-btn {% if preset == 'ved' %}active{% endif %}" title="Окна (как ВЭД-декларант)">📋 Окна</button>
+        <button type="submit" name="preset" value="alta" class="tool-btn {% if preset == 'alta' %}active{% endif %}" title="Список (как Альта-ГТД)">📊 Список</button>
+        <button type="submit" name="preset" value="custom" class="tool-btn {% if preset == 'custom' %}active{% endif %}" title="Свой бланк ДТ: клик по графе открывает окно заполнения">🧾 Свой (бланк)</button>
+    </form>
 </div>
 
 <!-- Основная форма ДТ -->
@@ -291,30 +356,74 @@
     {% csrf_token %}
     <input type="hidden" name="save_declaration" value="1">
 
-    <div class="decl-section">
-        <div class="section-header">
-            <span>📋 Общие сведения</span>
+    {% if preset == 'custom' %}
+        <!-- РЕЖИМ «СВОЙ»: БЛАНК ДТ -->
+        <div class="blank-sheet">
+            <div class="blank-sheet-title">
+                <span>Таможенная декларация</span>
+                <small>{{ declaration.index|default:'Новая декларация' }} · клик по графе — заполнить в окне</small>
+            </div>
+            {% for row in blank_rows %}
+                <div class="blank-grid">
+                    {% for cell in row %}
+                        <div class="blank-cell graph-cell{% if cell.value %} has-value{% endif %}{% if cell.code == '31' or cell.code == '44' or cell.code == '54' %} blank-wide{% endif %}"
+                             data-graph-code="{{ cell.code }}"
+                             data-graph-name="{{ cell.label|escape }}"
+                             {% if cell.has_field %}data-use-holder="1"{% endif %}
+                             style="grid-column: span {{ cell.span }};"
+                             title="Графа {{ cell.code }} — {{ cell.label }} (нажмите, чтобы заполнить)"
+                             onclick="openGraphModal('{{ cell.code }}')">
+                            <div class="blank-head"><span class="num">{{ cell.code }}</span> {{ cell.label }}</div>
+                            <div class="blank-value{% if not cell.value %} placeholder{% endif %}">
+                                {% if cell.value %}{{ cell.value }}{% elif cell.code == '44' %}📎 Документы →{% else %}—{% endif %}
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endfor %}
         </div>
-        <div class="section-body">
+        <div class="blank-footnote">Нажмите на любую графу бланка, чтобы открыть окно заполнения с подсказкой. Изменения сохраняются кнопкой «Сохранить декларацию».</div>
+
+        <!-- Реальные поля формы ДТ (переносятся в окно графы при клике) -->
+        <div id="blank-field-holder" style="display: none;">
             {% for f in fields %}
                 {% if f.field and f.is_visible %}
-                    <div class="field-cell graph-cell" data-graph-code="{{ f.code }}" data-graph-name="{{ f.name|escape }}" style="grid-column: span {{ f.width_span|default:1 }};">
-                        <div class="field-label graph-label-trigger" title="{{ f.name }} — нажмите, чтобы открыть графу в окне" onclick="openGraphModal('{{ f.code }}')">
-                            <span class="num">{{ f.code }}</span> {{ f.name }}
-                            <button type="button" class="graph-open-btn" title="Открыть графу в окне">↗</button>
-                        </div>
-                        <div class="graph-inline-wrap" data-graph-slot="{{ f.code }}" style="display: flex; align-items: center; gap: 4px;">
-                            {% if f.code == '22' %}{{ form.invoice_currency }}{% endif %}
-                            {{ f.field }}
-                            {% if f.code == '2' or f.code == '8' or f.code == '9' or f.code == '14' %}
-                                <button type="button" class="btn-details" onclick="openCompanyModal(this)" title="Реквизиты компании">📝</button>
-                            {% endif %}
-                        </div>
+                    <div class="graph-inline-wrap" data-graph-slot="{{ f.code }}" style="display: flex; align-items: center; gap: 4px;">
+                        {% if f.code == '22' %}{{ form.invoice_currency }}{% endif %}
+                        {{ f.field }}
+                        {% if f.code == '2' or f.code == '8' or f.code == '9' or f.code == '14' %}
+                            <button type="button" class="btn-details" onclick="openCompanyModal(this)" title="Реквизиты компании">📝</button>
+                        {% endif %}
                     </div>
                 {% endif %}
             {% endfor %}
         </div>
-    </div>
+    {% else %}
+        <div class="decl-section">
+            <div class="section-header">
+                <span>📋 Общие сведения</span>
+            </div>
+            <div class="section-body">
+                {% for f in fields %}
+                    {% if f.field and f.is_visible %}
+                        <div class="field-cell graph-cell" data-graph-code="{{ f.code }}" data-graph-name="{{ f.name|escape }}" style="grid-column: span {{ f.width_span|default:1 }};">
+                            <div class="field-label graph-label-trigger" title="{{ f.name }} — нажмите, чтобы открыть графу в окне" onclick="openGraphModal('{{ f.code }}')">
+                                <span class="num">{{ f.code }}</span> {{ f.name }}
+                                <button type="button" class="graph-open-btn" title="Открыть графу в окне">↗</button>
+                            </div>
+                            <div class="graph-inline-wrap" data-graph-slot="{{ f.code }}" style="display: flex; align-items: center; gap: 4px;">
+                                {% if f.code == '22' %}{{ form.invoice_currency }}{% endif %}
+                                {{ f.field }}
+                                {% if f.code == '2' or f.code == '8' or f.code == '9' or f.code == '14' %}
+                                    <button type="button" class="btn-details" onclick="openCompanyModal(this)" title="Реквизиты компании">📝</button>
+                                {% endif %}
+                            </div>
+                        </div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+    {% endif %}
 
     <div style="text-align: right; margin-bottom: 15px;">
         <button type="submit" class="btn" style="background: var(--accent); padding: 10px 25px;">💾 Сохранить декларацию</button>
@@ -438,6 +547,46 @@
                 <a href="{% url 'declaration_item_add' declaration.id %}" class="btn" style="background: var(--accent); padding: 10px 25px; margin-top: 10px;">➕ Добавить первый товар</a>
             </div>
         {% endif %}
+    {% elif preset == 'custom' %}
+        {% if blank_items %}
+            {% for bi in blank_items %}
+                <div class="blank-item-card" style="margin: 12px;">
+                    <div class="blank-item-head">
+                        <span><b>Товар №{{ bi.item_number }}</b> · {{ bi.description|truncatechars:90|default:'без описания' }}</span>
+                        <span>
+                            <a href="{% url 'declaration_item_edit' declaration.id bi.id %}">✏️ Полная карточка</a>
+                            <a href="{% url 'declaration_item_delete' declaration.id bi.id %}" onclick="return confirm('Удалить товар?')" style="color: #b71c1c;">🗑️</a>
+                        </span>
+                    </div>
+                    {% for row in bi.rows %}
+                        <div class="blank-grid blank-item-grid">
+                            {% for cell in row %}
+                                <div class="blank-cell blank-item-cell{% if cell.value %} has-value{% endif %}"
+                                     style="grid-column: span {{ cell.span }};"
+                                     data-item-id="{{ bi.id }}"
+                                     data-item-graph="{{ cell.code }}"
+                                     data-item-field="{{ cell.field|default:'' }}"
+                                     data-value="{{ cell.value|escape }}"
+                                     title="Графа {{ cell.code }} — {{ cell.label }} (нажмите, чтобы заполнить)"
+                                     onclick="openItemGraphModal(this)">
+                                    <div class="blank-head"><span class="num">{{ cell.code }}</span> {{ cell.label }}</div>
+                                    <div class="blank-value{% if not cell.value %} placeholder{% endif %}">
+                                        {% if cell.value %}{{ cell.value }}{% elif cell.code == '44' %}📎 Документы →{% else %}—{% endif %}
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty-items">
+                <p>Товаров пока нет. Добавьте первый товар, чтобы заполнить графы 31–46 бланка.</p>
+            </div>
+        {% endif %}
+        <div style="padding: 0 12px 14px; text-align: right;">
+            <a href="{% url 'declaration_item_add' declaration.id %}" class="btn" style="background: var(--accent); padding: 8px 18px;">➕ Добавить товар</a>
+        </div>
     {% else %}
         {% if items %}
         <div style="overflow-x: auto; padding: 10px;">
@@ -523,9 +672,9 @@
         <div class="modal-footer" style="justify-content: space-between;">
             <div class="graph-hint-muted" id="graph-modal-meta"></div>
             <div class="graph-modal-actions">
-                <button type="button" class="btn-secondary" onclick="clearGraphValue()">Очистить</button>
+                <button type="button" id="graph-clear-btn" class="btn-secondary" onclick="clearGraphValue()">Очистить</button>
                 <button type="button" class="btn-secondary" onclick="closeGraphModal()">Отмена</button>
-                <button type="button" class="btn" style="background: var(--accent);" onclick="applyGraphValue()">Записать в графу</button>
+                <button type="button" id="graph-apply-btn" class="btn" style="background: var(--accent);" onclick="applyGraphValue()">Записать в графу</button>
             </div>
         </div>
     </div>
@@ -591,22 +740,39 @@ document.getElementById('company-modal').addEventListener('click', function(e) {
 const GRAPH_HINTS = {
     '1': {title: 'Декларация', text: 'Тип и признак декларации. Примеры: ИМ/ЭК, процедура (40/10/31 и т.д.), признак ЭД.', bullets: ['Подбирается под процедуру и направление сделки.', 'Для электронного декларирования обычно указывается ЭД.']},
     '2': {title: 'Отправитель/Экспортёр', text: 'Компания-отправитель по контракту/инвойсу.', bullets: ['Выберите компанию из справочника — реквизиты подтянутся автоматически.', 'Проверьте ИНН/ОГРН, адрес и страну по выписке/документам.']},
+    '3': {title: 'Формы', text: 'Количество листов (форм) ДТ, включая дополнительные листы.'},
+    '4': {title: 'Отгрузочные спецификации', text: 'Количество отгрузочных/упаковочных спецификаций, прилагаемых к ДТ.'},
+    '5': {title: 'Всего товаров', text: 'Общее количество товарных позиций в декларации.', bullets: ['Заполняется автоматически при подсчёте товаров.']},
+    '6': {title: 'Всего мест', text: 'Общее количество грузовых мест (по упаковочному листу).'},
+    '7': {title: 'Справочный номер', text: 'Справочный номер / номер декларации (присваивается при регистрации).'},
     '8': {title: 'Получатель', text: 'Компания-получатель товара.', bullets: ['Для импорта обычно российская компания.', 'Проверьте ИНН/КПП и юридический адрес.']},
     '9': {title: 'Лицо, ответственное за финансовое урегулирование', text: 'Лицо, отвечающее за финансовое урегулирование (если отличается).', bullets: ['Часто совпадает с получателем/плательщиком.']},
-    '14': {title: 'Декларант', text: 'Таможенный представитель или лицо, декларирующее товары.', bullets: ['Для российских юрлиц/ИП: ИНН, КПП (для ИП нет), ОГРН/ОГРНИП.', 'Адрес — по регистрации; для ИП указывается адрес регистрации.', 'Паспортные данные — только для физических лиц.']},
+    '14': {title: 'Декларант', text: 'Таможенный представитель или лицо, декларирующее товары.', bullets: ['Для российских юрлиц: ИНН, КПП, ОГРН, юридический адрес.', 'Для ИП: ИНН, ОГРНИП, адрес регистрации (КПП не указывается).', 'Паспортные данные — только для физических лиц.', 'Проверьте уполномоченное лицо и реквизиты по выписке ЕГРЮЛ/ЕГРИП.']},
     '11': {title: 'Торгующая страна', text: 'Код торгующей страны (страна контрагента по сделке).'},
+    '12': {title: 'Общая таможенная стоимость', text: 'Суммарная таможенная стоимость всех товаров по ДТ (в ₽).'},
     '15': {title: 'Страна отправления/экспорта', text: 'Код/название страны отправления.', bullets: ['Сверяется с транспортными и коммерческими документами.']},
     '16': {title: 'Страна происхождения', text: 'Страна происхождения товара.', bullets: ['Влияет на ставки и преференции. Для разных товаров может отличаться (уточняется в товаре).']},
     '17': {title: 'Страна назначения', text: 'Страна назначения товара.'},
+    '18': {title: 'Транспортное средство при отправлении', text: 'Идентификация и страна регистрации транспортного средства при отправлении/прибытии.'},
+    '19': {title: 'Контейнеры', text: 'Признак контейнерной перевозки и номера контейнеров.'},
     '20': {title: 'Условия поставки', text: 'Условия Incoterms и пункт поставки (например FCA Shanghai, EXW Hamburg).'},
+    '21': {title: 'Активное транспортное средство на границе', text: 'Идентификация и страна регистрации активного транспортного средства на границе.'},
     '22': {title: 'Валюта и общая сумма по счёту', text: 'Валюта цены контракта/инвойса и общая сумма.', bullets: ['Валюта — код ISO (USD, EUR, CNY...).', 'Сумма — по инвойсу/контракту.']},
     '23': {title: 'Курс валюты', text: 'Курс валюты к рублю для расчёта таможенной стоимости.', bullets: ['Берётся курс ЦБ РФ на дату, определяемую правилами декларирования.', 'Можно подставить автоматически кнопкой «₽ ЦБ».', 'Для RUB курс = 1.']},
     '24': {title: 'Характер сделки', text: 'Код характера сделки (например 010 — купля-продажа).'},
+    '25': {title: 'Вид транспорта на границе', text: 'Код вида транспорта, на котором товары пересекли границу ЕАЭС.'},
+    '26': {title: 'Вид транспорта в стране', text: 'Код вида транспорта при перемещении внутри страны.'},
+    '29': {title: 'Таможенный орган', text: 'Код таможенного органа, в котором производится декларирование.'},
     '30': {title: 'Местонахождение товаров', text: 'СВХ/ТС/зона, где находятся товары.', bullets: ['Указывается код/наименование места по документам о размещении.']},
     '31': {title: 'Маркировка, места, контейнеры', text: 'Маркировка, количество мест, номера контейнеров, отличительные признаки.'},
-    '33': {title: 'Код товара по ТН ВЭД', text: 'Код ТН ВЭД ЕАЭС (10 знаков).', bullets: ['Определяет ставки пошлин/налогов, меры контроля и разрешительные документы.', 'Подсказка/подбор по классификатору будет подключён следующим шагом.']},
+    '33': {title: 'Код товара по ТН ВЭД', text: 'Код ТН ВЭД ЕАЭС (10 знаков).', bullets: ['Определяет ставки пошлин/налогов, меры контроля и разрешительные документы.', 'Подберите код по началу цифр или по описанию товара из справочника ТН ВЭД.']},
     '44': {title: 'Документы', text: 'Документы, представляемые при декларировании (графа 44).', bullets: ['Контракт, инвойс, упаковочный, транспортные, разрешительные и др.', 'Открыть список документов можно кнопкой «Открыть графу 44».']},
-    '54': {title: 'Место и дата', text: 'Место и дата составления/подписи декларации.'}
+    '47': {title: 'Исчисление платежей', text: 'Пошлины, НДС, акцизы и сборы рассчитываются по коду ТН ВЭД и таможенной стоимости.'},
+    '48': {title: 'Отсрочка платежа', text: 'Отметка о предоставлении отсрочки/рассрочки уплаты платежей (при наличии).'},
+    '54': {title: 'Место и дата', text: 'Место и дата составления/подписи декларации.'},
+    'A': {title: 'Служебные отметки', text: 'Отметки таможенного органа, заполняются при регистрации/выпуске.'},
+    'C': {title: 'Служебные отметки декларанта', text: 'Служебные отметки и подпись декларанта.'},
+    'D': {title: 'Завершение таможенного оформления', text: 'Отметки о выпуске товаров и завершении оформления.'}
 };
 
 let activeGraph = null;
@@ -614,25 +780,41 @@ let activeGraph = null;
 function openGraphModal(code) {
     const cell = document.querySelector('.graph-cell[data-graph-code="' + CSS.escape(code) + '"]');
     if (!cell) return;
-    const slot = cell.querySelector('[data-graph-slot]');
-    const field = slot ? slot.querySelector('input,select,textarea') : null;
-    if (!slot || !field) return;
+    let slot = cell.querySelector('[data-graph-slot]');
+    if (!slot && cell.dataset.useHolder === '1') {
+        const holder = document.getElementById('blank-field-holder');
+        if (holder) slot = holder.querySelector('[data-graph-slot="' + CSS.escape(code) + '"]');
+    }
+    const fields = slot ? Array.from(slot.querySelectorAll('input,select,textarea')) : [];
 
     closeGraphModal(true);
 
     const name = cell.dataset.graphName || ('Графа ' + code);
-    activeGraph = {code, slot, field, parent: field.parentNode, nextSibling: field.nextSibling};
+    activeGraph = {
+        code, slot, mode: 'graph', cell,
+        field: fields[0] || null,
+        fields: fields.map(f => ({el: f, parent: f.parentNode, nextSibling: f.nextSibling})),
+    };
 
     document.getElementById('graph-modal-title').textContent = 'Графа ' + code + ' — ' + name;
-    document.getElementById('graph-editor-label').textContent = name;
+    document.getElementById('graph-editor-label').textContent = fields.length ? name : 'Справка по графе';
 
     const wrap = document.getElementById('graph-editor-wrap');
     wrap.innerHTML = '';
-    wrap.appendChild(field);
-    field.focus({preventScroll: true});
-    if (field.select && field.tagName !== 'SELECT') {
-        try { field.select(); } catch (e) {}
+    fields.forEach(f => wrap.appendChild(f));
+    if (fields.length) {
+        const first = fields[0];
+        first.focus({preventScroll: true});
+        if (first.select && first.tagName !== 'SELECT') {
+            try { first.select(); } catch (e) {}
+        }
+    } else {
+        wrap.innerHTML = '<div class="graph-hint-muted">Для этой графы поле ввода не предусмотрено — доступна справка и быстрые действия.</div>';
     }
+    const applyBtn = document.getElementById('graph-apply-btn');
+    const clearBtn = document.getElementById('graph-clear-btn');
+    if (applyBtn) applyBtn.style.display = fields.length ? '' : 'none';
+    if (clearBtn) clearBtn.style.display = fields.length ? '' : 'none';
 
     const hint = GRAPH_HINTS[code] || {title: name, text: 'Заполните значение графы. После проверки нажмите «Записать в графу».', bullets: []};
     let html = '<h4>' + escapeHtml(hint.title || name) + '</h4>';
@@ -648,32 +830,33 @@ function openGraphModal(code) {
 
     const extra = document.getElementById('graph-extra-actions');
     extra.innerHTML = '';
+    const mainField = activeGraph.field;
     if (['2','8','9','14'].includes(code)) {
-        extra.appendChild(makeActionButton('📝 Реквизиты компании', () => openCompanyModal(field)));
+        extra.appendChild(makeActionButton('📝 Реквизиты компании', () => openCompanyModal(mainField)));
         if (code === '14') {
             extra.appendChild(makeActionButton('📋 Открыть правила', () => window.open('https://consultant.ru/document/cons_doc_LAW_215315/', '_blank')));
         }
     }
-    if (code === '23') {
+    if (code === '23' && mainField) {
         extra.appendChild(makeActionButton('₽ Подставить курс ЦБ РФ', async () => {
             const currencyInput = document.getElementById('id_invoice_currency');
             const codeVal = currencyInput ? (currencyInput.value || '').trim().toUpperCase() : '';
             if (!codeVal) { alert('Сначала укажите валюту счёта (графа 22).'); return; }
             const data = await fetchCurrencyRate(codeVal);
             if (data.success) {
-                field.value = data.rate;
-                field.dataset.autoFilled = '1';
-                field.title = `Курс ЦБ РФ: ${data.rate} ₽ за ${data.nominal} ${data.code} на ${data.date}`;
+                mainField.value = data.rate;
+                mainField.dataset.autoFilled = '1';
+                mainField.title = `Курс ЦБ РФ: ${data.rate} ₽ за ${data.nominal} ${data.code} на ${data.date}`;
             } else {
                 alert(data.error || 'Не удалось получить курс');
             }
         }));
     }
-    if (code === '33') {
+    if (code === '33' && mainField) {
         extra.appendChild(makeActionButton('🔎 Подобрать код ТН ВЭД', () => {
-            field.focus();
-            const v = (field.value || '').trim();
-            fetchTnvedSuggest(v).then(data => showTnvedSuggest(field, data.results || [])).catch(() => {});
+            mainField.focus();
+            const v = (mainField.value || '').trim();
+            fetchTnvedSuggest(v).then(data => showTnvedSuggest(mainField, data.results || [])).catch(() => {});
         }));
     }
     if (code === '44') {
@@ -705,19 +888,24 @@ function escapeHtml(value) {
 
 function restoreGraphField() {
     if (!activeGraph) return;
-    const {slot, field, parent, nextSibling} = activeGraph;
-    if (field && parent) {
-        if (nextSibling && nextSibling.parentNode === parent) {
-            parent.insertBefore(field, nextSibling);
-        } else {
-            // Возвращаем в исходный слот (перед служебными кнопками)
-            const detailsBtn = slot.querySelector('.btn-details, .btn-rate');
-            if (detailsBtn) slot.insertBefore(field, detailsBtn);
-            else slot.appendChild(field);
-        }
+    if (activeGraph.mode === 'item') {
+        if (activeGraph.field && activeGraph.field.parentNode) activeGraph.field.remove();
+        const helper = document.getElementById('item-graph-tnved-code');
+        if (helper && helper.parentNode) helper.remove();
+    } else if (activeGraph.fields) {
+        activeGraph.fields.forEach(({el, parent, nextSibling}) => {
+            if (!parent) return;
+            if (nextSibling && nextSibling.parentNode === parent) {
+                parent.insertBefore(el, nextSibling);
+            } else {
+                const detailsBtn = activeGraph.slot ? activeGraph.slot.querySelector('.btn-details, .btn-rate') : null;
+                if (detailsBtn) activeGraph.slot.insertBefore(el, detailsBtn);
+                else activeGraph.slot.appendChild(el);
+            }
+        });
     }
-    const cell = document.querySelector('.graph-cell[data-graph-code="' + CSS.escape(activeGraph.code) + '"]');
-    if (cell) cell.classList.remove('graph-active');
+    document.querySelectorAll('.graph-cell[data-graph-code="' + CSS.escape(activeGraph.code) + '"]')
+        .forEach(c => c.classList.remove('graph-active'));
 }
 
 function closeGraphModal(keepActive) {
@@ -728,22 +916,204 @@ function closeGraphModal(keepActive) {
     if (!keepActive) activeGraph = null;
 }
 
+function refreshBlankCellDisplay(code) {
+    if (!code) return;
+    const holder = document.getElementById('blank-field-holder');
+    const slot = holder ? holder.querySelector('[data-graph-slot="' + CSS.escape(code) + '"]') : null;
+    const cell = document.querySelector('.blank-cell[data-graph-code="' + CSS.escape(code) + '"][data-use-holder="1"]');
+    if (!slot || !cell) return;
+    const parts = Array.from(slot.querySelectorAll('input,select,textarea')).map(el => {
+        if (el.tagName === 'SELECT') {
+            const opt = el.selectedOptions[0];
+            return opt ? opt.textContent.trim() : '';
+        }
+        return (el.value || '').trim();
+    }).filter(Boolean);
+    const text = parts.join(' ');
+    const out = cell.querySelector('.blank-value');
+    if (!out) return;
+    out.textContent = text || (code === '44' ? '📎 Документы →' : '—');
+    out.classList.toggle('placeholder', !text);
+    cell.classList.toggle('has-value', !!text);
+}
+
 function applyGraphValue() {
     const current = activeGraph;
-    closeGraphModal(false);
-    if (current && current.field) {
-        current.field.dispatchEvent(new Event('change', {bubbles: true}));
-        current.field.focus({preventScroll: true});
+    if (!current) return;
+    const code = current.code;
+    if (current.mode === 'item') {
+        saveItemGraphValue(current);
+        return;
     }
+    closeGraphModal(false);
+    if (current.fields) {
+        current.fields.forEach(({el}) => el.dispatchEvent(new Event('change', {bubbles: true})));
+    }
+    refreshBlankCellDisplay(code);
+    if (current.field) current.field.focus({preventScroll: true});
 }
 
 function clearGraphValue() {
     if (!activeGraph || !activeGraph.field) return;
-    const field = activeGraph.field;
-    if (field.tagName === 'SELECT') field.value = '';
-    else field.value = '';
-    field.dispatchEvent(new Event('change', {bubbles: true}));
-    field.focus({preventScroll: true});
+    activeGraph.field.value = '';
+    activeGraph.field.dispatchEvent(new Event('change', {bubbles: true}));
+    activeGraph.field.focus({preventScroll: true});
+}
+
+// --- Режим «Свой»: редактирование граф товара (31-46) ---
+const ITEM_GRAPH_HINTS = {
+    '31': {title: 'Графа 31 — Маркировка и описание товара', text: 'Наименование товара, маркировка, количество мест и отличительные признаки.', bullets: ['Можно выбрать описание из справочника ТН ВЭД — код подставится в графу 33 автоматически.']},
+    '32': {title: 'Графа 32 — Номер товара', text: 'Порядковый номер товарной позиции в ДТ.'},
+    '33': {title: 'Графа 33 — Код товара ТН ВЭД ЕАЭС', text: '10-значный код по ТН ВЭД.', bullets: ['Подберите код по первым цифрам или по тексту описания.', 'Ставка пошлины показывается в подсказке.']},
+    '34': {title: 'Графа 34 — Код страны происхождения', text: 'Двухбуквенный код страны происхождения товара (например CN, DE, RU).'},
+    '35': {title: 'Графа 35 — Вес брутто', text: 'Вес брутто в килограммах, включая вес упаковки и поддонов.'},
+    '36': {title: 'Графа 36 — Преференции', text: 'Основание для тарифных преференций (при наличии).'},
+    '37': {title: 'Графа 37 — Процедура', text: 'Код таможенной процедуры и признак декларирования.'},
+    '38': {title: 'Графа 38 — Вес нетто', text: 'Вес нетто в килограммах без упаковки.'},
+    '39': {title: 'Графа 39 — Квота', text: 'Номер/код квоты, если товар ввозится в рамках квоты.'},
+    '40': {title: 'Графа 40 — Предшествующий документ', text: 'Сведения о ранее выданной декларации/документе (при необходимости).'},
+    '41': {title: 'Графа 41 — Дополнительная единица измерения', text: 'Количество и дополнительная единица измерения (шт, л, кг и т.д.).'},
+    '42': {title: 'Графа 42 — Цена товара', text: 'Стоимость товара по инвойсу в валюте контракта (графа 22).'},
+    '43': {title: 'Графа 43 — Код МОС', text: 'Код меры ограничения/контроля (при наличии).'},
+    '44': {title: 'Графа 44 — Документы', text: 'Документы, подтверждающие сведения о товаре.', bullets: ['Контракт, инвойс, упаковочный лист, сертификаты и разрешения.', 'Открыть список документов можно кнопкой ниже.']},
+    '45': {title: 'Графа 45 — Таможенная стоимость', text: 'Таможенная стоимость товара в рублях.'},
+    '46': {title: 'Графа 46 — Статистическая стоимость', text: 'Статистическая стоимость товара в рублях.'},
+};
+
+const ITEM_NUMERIC_FIELDS = ['item_number', 'gross_weight', 'net_weight', 'price', 'customs_value', 'stat_value'];
+
+function openItemGraphModal(cellEl) {
+    const code = cellEl.dataset.itemGraph;
+    const itemId = cellEl.dataset.itemId;
+    const fieldName = cellEl.dataset.itemField;
+    const value = cellEl.dataset.value || '';
+    const name = cellEl.querySelector('.blank-head')?.textContent.replace(/^\s*\d+\s*/, '').trim()
+        || ('Графа ' + code);
+
+    closeGraphModal(true);
+
+    const wrap = document.getElementById('graph-editor-wrap');
+    wrap.innerHTML = '';
+    let field = null;
+    if (fieldName) {
+        field = document.createElement(ITEM_NUMERIC_FIELDS.includes(fieldName) ? 'input' :
+            (fieldName === 'description' ? 'textarea' : 'input'));
+        field.type = ITEM_NUMERIC_FIELDS.includes(fieldName) ? 'number' : 'text';
+        if (ITEM_NUMERIC_FIELDS.includes(fieldName)) {
+            field.step = ['gross_weight', 'net_weight'].includes(fieldName) ? '0.001' : '0.01';
+        }
+        field.id = 'item-graph-field';
+        field.name = fieldName;
+        field.value = value;
+        field.dataset.itemMode = '1';
+        if (fieldName === 'tnved_code') field.placeholder = '8413 70 810 0';
+        wrap.appendChild(field);
+    } else {
+        wrap.innerHTML = '<div class="graph-hint-muted">Документы графы 44 хранятся отдельно — откройте список кнопкой ниже.</div>';
+    }
+
+    activeGraph = {
+        mode: 'item', code, itemId, fieldName, cell: cellEl, field,
+        oldValue: value,
+        extraChanges: {},
+    };
+
+    document.getElementById('graph-modal-title').textContent = `Товар · графа ${code} — ${name}`;
+    document.getElementById('graph-editor-label').textContent = name;
+    const applyBtn = document.getElementById('graph-apply-btn');
+    const clearBtn = document.getElementById('graph-clear-btn');
+    if (applyBtn) applyBtn.style.display = field ? '' : 'none';
+    if (clearBtn) clearBtn.style.display = field ? '' : 'none';
+
+    const hint = ITEM_GRAPH_HINTS[code] || GRAPH_HINTS[code]
+        || {title: name, text: 'Заполните значение графы и нажмите «Записать в графу».', bullets: []};
+    let html = '<h4>' + escapeHtml(hint.title || name) + '</h4><p>' + escapeHtml(hint.text || '') + '</p>';
+    if (hint.bullets && hint.bullets.length) {
+        html += '<ul>' + hint.bullets.map(b => '<li>' + escapeHtml(b) + '</li>').join('') + '</ul>';
+    }
+    document.getElementById('graph-hint').innerHTML = html;
+    document.getElementById('graph-modal-meta').textContent =
+        `Товар №${cellEl.closest('.blank-item-card')?.querySelector('.blank-item-head b')?.textContent.replace(/\D/g, '') || '?'} · графа ${code} · сохраняется сразу`;
+
+    const extra = document.getElementById('graph-extra-actions');
+    extra.innerHTML = '';
+    if (code === '33' && field) {
+        extra.appendChild(makeActionButton('🔎 Подобрать код ТН ВЭД', () => {
+            field.focus();
+            fetchTnvedSuggest((field.value || '').trim()).then(data => showTnvedSuggest(field, data.results || [])).catch(() => {});
+        }));
+    }
+    if (code === '31' && field) {
+        extra.appendChild(makeActionButton('🔎 Подобрать код по описанию', () => {
+            field.focus();
+            fetchTnvedSuggest((field.value || '').trim()).then(data => showTnvedSuggest(field, data.results || [])).catch(() => {});
+        }));
+    }
+    if (code === '44') {
+        extra.appendChild(makeActionButton('📎 Открыть графу 44 (документы)', () => {
+            window.location.href = '{% url "declaration_documents" declaration.id %}';
+        }));
+    }
+    extra.appendChild(makeActionButton('✏️ Полная карточка товара', () => {
+        window.location.href = `/declarations/{{ declaration.id }}/item/${encodeURIComponent(itemId)}/edit/`;
+    }));
+
+    cellEl.classList.add('graph-active');
+    document.getElementById('graph-modal').classList.add('active');
+    if (field) {
+        field.focus({preventScroll: true});
+        if (field.select) { try { field.select(); } catch (e) {} }
+    }
+}
+
+async function saveItemChanges(itemId, changes) {
+    const token = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value || '';
+    const body = new URLSearchParams({changes: JSON.stringify(changes)});
+    const res = await fetch(`/api/declarations/{{ declaration.id }}/item/${encodeURIComponent(itemId)}/field/`, {
+        method: 'POST',
+        headers: {'X-CSRFToken': token, 'X-Requested-With': 'XMLHttpRequest'},
+        body,
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+        throw new Error(data.error || Object.values(data.errors || {}).flat().join('; ') || 'Ошибка сохранения');
+    }
+    Object.entries(data.values || {}).forEach(([fieldName, val]) => {
+        document.querySelectorAll(`.blank-cell[data-item-id="${CSS.escape(String(itemId))}"][data-item-field="${CSS.escape(fieldName)}"]`)
+            .forEach(c => {
+                c.dataset.value = val;
+                const out = c.querySelector('.blank-value');
+                if (out) {
+                    out.textContent = val || (c.dataset.itemGraph === '44' ? '📎 Документы →' : '—');
+                    out.classList.toggle('placeholder', !val);
+                }
+                c.classList.toggle('has-value', !!val);
+            });
+        if (fieldName === 'description') {
+            const head = document.querySelector(`.blank-cell[data-item-id="${CSS.escape(String(itemId))}"][data-item-field="description"]`)
+                ?.closest('.blank-item-card')?.querySelector('.blank-item-head span');
+            if (head) {
+                const num = head.querySelector('b')?.textContent || '';
+                head.innerHTML = `${escapeHtml(num)} · ${escapeHtml((val || 'без описания').slice(0, 90))}`;
+            }
+        }
+    });
+    return data;
+}
+
+async function saveItemGraphValue(current) {
+    if (!current || !current.field || !current.fieldName) return;
+    const changes = {[current.fieldName]: current.field.value};
+    if (current.extraChanges) Object.assign(changes, current.extraChanges);
+    const itemId = current.itemId;
+    closeGraphModal(false);
+    try {
+        const data = await saveItemChanges(itemId, changes);
+        const cell = document.querySelector(`.blank-cell[data-item-id="${CSS.escape(String(itemId))}"][data-item-graph="${CSS.escape(current.code)}"]`);
+        if (cell) cell.focus({preventScroll: true});
+    } catch (err) {
+        alert('Не удалось сохранить графу: ' + err.message);
+    }
 }
 
 document.getElementById('graph-modal').addEventListener('click', function(e) {
@@ -916,6 +1286,20 @@ function pickTnved(idx) {
     const target = tnvedTarget;
     closeTnvedSuggest();
     if (!item || !target) return;
+
+    if (activeGraph && activeGraph.mode === 'item') {
+        // Бланк ДТ: подбор кода по графе 33 или автоподстановка из описания (графа 31)
+        const changes = target.name === 'tnved_code'
+            ? {[activeGraph.fieldName]: item.code}
+            : {description: target.value, tnved_code: item.code};
+        if (target.name === 'description') target.value = item.description || target.value;
+        showTnvedInfo(target, item, false);
+        const current = activeGraph;
+        saveItemChanges(current.itemId, changes)
+            .then(() => closeGraphModal(false))
+            .catch(err => alert('Не удалось сохранить код ТН ВЭД: ' + err.message));
+        return;
+    }
 
     if (target.name === 'tnved_code') {
         target.value = item.code;
