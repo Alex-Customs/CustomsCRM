@@ -3931,7 +3931,7 @@ def declaration_detail(request, declaration_id):
 
     current_item = None
     current_index = 0
-    if preset == 'ved' and total_items > 0:
+    if total_items > 0:
         item_param = request.GET.get('item')
         if item_param:
             try:
@@ -3942,9 +3942,7 @@ def declaration_detail(request, declaration_id):
         else:
             current_index = 0
         current_item = items[current_index]
-        item_form = DeclarationItemForm(instance=current_item)
-    else:
-        item_form = DeclarationItemForm()
+    item_form = DeclarationItemForm(instance=current_item) if (preset == 'ved' and current_item) else DeclarationItemForm()
 
     if request.method == 'POST' and 'save_item' in request.POST and preset == 'ved' and current_item:
         item_form = DeclarationItemForm(request.POST, instance=current_item)
@@ -4033,6 +4031,18 @@ def declaration_detail(request, declaration_id):
         'blank_items': blank_items,
         'blank_map': blank_by_code,
         'fields_by_code': {f['code']: f for f in fields_rendered},
+        'items_data_json': json.dumps([
+            {
+                'id': obj.id,
+                'item_number': obj.item_number,
+                'description': obj.description or '',
+                'tnved_code': obj.tnved_code or '',
+                'gross_weight': str(obj.gross_weight) if obj.gross_weight is not None else '',
+                'net_weight': str(obj.net_weight) if obj.net_weight is not None else '',
+                'price': str(obj.price) if obj.price is not None else '',
+            }
+            for obj in items
+        ], ensure_ascii=False).replace('<', '\\u003c'),
     })
 
 
@@ -4162,6 +4172,37 @@ def declaration_item_field_update(request, declaration_id, item_id):
         'item_number': obj.item_number,
         'values': {k: '' if getattr(obj, k) is None else str(getattr(obj, k)) for k in changes},
     })
+
+
+@login_required
+@module_required('declarations', "Модуль «Декларации» отключён.")
+@require_POST
+def api_declaration_items_reorder(request, declaration_id):
+    """Сохранение порядка товаров после drag-and-drop в окне списка товаров."""
+    from django.db import transaction
+
+    declaration = get_object_or_404(Declaration, id=declaration_id)
+    if not (request.user.is_superuser or request.user.is_staff or
+            declaration.declarant == request.user or
+            declaration.access_users.filter(id=request.user.id).exists() or
+            (declaration.deal and declaration.deal.responsible == request.user)):
+        return JsonResponse({'success': False, 'error': 'Нет доступа'}, status=403)
+
+    try:
+        order = json.loads(request.POST.get('order') or '[]')
+    except (ValueError, TypeError):
+        return JsonResponse({'success': False, 'error': 'Некорректный формат данных'}, status=400)
+    if not isinstance(order, list) or not all(isinstance(x, int) for x in order):
+        return JsonResponse({'success': False, 'error': 'Некорректный список товаров'}, status=400)
+
+    items = {obj.id: obj for obj in declaration.items.all()}
+    if len(order) != len(items) or set(order) != set(items):
+        return JsonResponse({'success': False, 'error': 'Список товаров не совпадает с декларацией'}, status=400)
+
+    with transaction.atomic():
+        for number, item_id in enumerate(order, 1):
+            DeclarationItem.objects.filter(id=item_id, declaration=declaration).update(item_number=number)
+    return JsonResponse({'success': True, 'order': order})
 
 
 @login_required

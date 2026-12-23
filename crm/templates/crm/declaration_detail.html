@@ -16,6 +16,53 @@
     .tool-btn:hover { background: var(--bg-hover); border-color: var(--border-color); }
     .tool-btn.active { background: var(--accent); color: #fff; }
 
+    /* Верхняя панель Declaration Detail */
+    .dt-toolbar { gap: 3px; padding: 6px 8px; }
+    .dt-tb-index { font-weight: bold; color: var(--accent); padding: 0 6px; font-size: 13px; }
+    .dt-tb-status { font-size: 11px; color: var(--text-muted); padding: 0 4px; }
+    .dt-tb-sep { width: 1px; height: 20px; background: var(--border-color); margin: 0 4px; }
+    .dt-tb-disabled { opacity: 0.35; cursor: default; }
+    .dt-tb-danger { color: var(--danger); }
+    .dt-tb-counter { color: var(--accent); font-weight: bold; white-space: nowrap; }
+    .dt-tb-select {
+        background: var(--bg-main); color: var(--text-main); border: 1px solid var(--border-color);
+        border-radius: 4px; padding: 4px 6px; font-size: 12px;
+    }
+    .blank-mode-switch { display: flex; align-items: center; gap: 4px; }
+    .dt-modal { display: none; }
+    .dt-modal.active { display: flex; }
+    .dt-modal-window {
+        background: var(--bg-panel); color: var(--text-main); border: 1px solid var(--border-color);
+        border-radius: 10px; width: 860px; max-width: 94%; max-height: 88vh;
+        display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+    }
+    .dt-modal-window.modal-sm { width: 620px; }
+    .dt-modal-head {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 12px 18px; border-bottom: 1px solid var(--border-color); font-weight: bold;
+    }
+    .dt-modal-head h3 { margin: 0; font-size: 15px; }
+    .dt-modal-body { padding: 14px 18px; overflow: auto; }
+    .dt-modal-foot {
+        display: flex; justify-content: flex-end; gap: 8px;
+        padding: 10px 18px; border-top: 1px solid var(--border-color);
+    }
+    .dt-items-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .dt-items-table th, .dt-items-table td {
+        border-bottom: 1px solid var(--border-color); padding: 7px 8px; text-align: left;
+    }
+    .dt-items-table th { color: var(--text-muted); font-weight: 600; position: sticky; top: 0; background: var(--bg-panel); }
+    .dt-items-table tbody tr { cursor: grab; }
+    .dt-items-table tbody tr:hover { background: var(--bg-hover); }
+    .dt-items-table tbody tr.drag-over { outline: 2px dashed var(--accent); }
+    .dt-items-table tbody tr.is-current td { border-left: 3px solid var(--accent); }
+    .dt-drag-handle { color: var(--text-muted); cursor: grab; user-select: none; }
+    .dt-rate-badge {
+        display: inline-block; background: var(--bg-main); border: 1px solid var(--border-color);
+        border-radius: 5px; padding: 6px 10px; margin: 0 6px 6px 0; font-size: 12px;
+    }
+    .dt-rate-badge b { color: var(--accent); }
+
     .decl-section {
         background: var(--bg-panel); border: 1px solid var(--border-color);
         border-radius: 8px; margin-bottom: 15px; overflow: hidden;
@@ -311,139 +358,218 @@
         font-size: 11px; color: var(--text-muted); margin: 8px 0 15px;
     }
 
-    /* === ТОЧНЫЙ МАКЕТ ПЕЧАТНОЙ ДТ === */
-    .dt-form {
-        border: none;
-        font-family: Arial, "Times New Roman", sans-serif;
-        max-width: 735px;
-        margin: 0 auto;
-        box-shadow: 0 6px 24px rgba(0,0,0,0.25);
-        border-top: 1px solid #000;
-        border-left: 1px solid #000;
-        border-right: 1px solid #000;
+    /* =====================================================================
+       НАСТРОЙКА БЛАНКА ДТ — ГДЕ МЕНЯТЬ РАСПОЛОЖЕНИЕ И РАЗМЕРЫ
+       Файл: crm/templates/crm/declaration_detail.html
+
+       1) ОБЩИЕ РАЗМЕРЫ И ЦВЕТА — переменные в :root ниже:
+          --dt-sheet-width (ширина листа), --dt-head-h, --dt-row-h,
+          --dt-row-tall, --dt-row-small, --dt-item-row-h,
+          --dt-sheet-bg / --dt-sheet-text / --dt-line-color (тема CRM).
+          Для печати цвета переопределяются в @media print на белый/чёрный.
+
+       2) ШИРИНА ГРАФ В РЯДУ — inline атрибут
+          style="grid-template-columns: ..." у соответствующего .dt-grid
+          (проценты от ширины листа, сумма = 100%). Примеры в разметке:
+          «Ряд 1-7», «Ряд 14/10-13», «Шапка товаров», товарный .dt-item-grid,
+          «Нижние полосы». Поменяйте проценты — графа станет шире/уже.
+
+       3) ВЫСОТА ОТДЕЛЬНОЙ ГРАФЫ — класс .dt-tall / .dt-small
+          или inline style="min-height: NNpx;" на нужной ячейке .dt-cell.
+
+       4) ПОРЯДОК ГРАФ — порядок блоков .dt-grid и ячеек внутри них
+          в разметке .dt-form (товары 31–46 идут сразу после шапки,
+          в том же листе, без отдельного раздела).
+       ===================================================================== */
+    :root {
+        --dt-sheet-width: 735px;          /* ширина всего листа ДТ */
+        --dt-head-h: 22px;                /* шапка «ДЕКЛАРАЦИЯ НА ТОВАРЫ» и графа A */
+        --dt-row-h: 46px;                 /* обычная строка граф */
+        --dt-row-tall: 92px;              /* высокая строка (8, 9, 14, 22–24, 27, 28) */
+        --dt-row-small: 30px;             /* низкая строка (5, 6) */
+        --dt-item-row-h: 52px;            /* строка товарного блока 31–46 */
+        --dt-sheet-bg: var(--bg-panel);   /* фон бланка = тема CRM */
+        --dt-sheet-text: var(--text-main);
+        --dt-sheet-muted: var(--text-muted);
+        --dt-line-color: var(--border-color);
+        --dt-cell-hover: var(--bg-hover);
     }
-    .dt-topline { display: grid; grid-template-columns: 67.9% 32.1%; border-bottom: 1px solid #000; }
+
+    /* === ТОЧНЫЙ МАКЕТ ПЕЧАТНОЙ ДТ (слитный лист, без отдельного блока товаров) === */
+    .dt-form {
+        font-family: Arial, "Times New Roman", sans-serif;
+        max-width: var(--dt-sheet-width);
+        margin: 0 auto;
+        background: var(--dt-sheet-bg);
+        color: var(--dt-sheet-text);
+        border: 1px solid var(--dt-line-color);
+        box-shadow: 0 6px 24px rgba(0,0,0,0.25);
+    }
+    .dt-topline { display: grid; grid-template-columns: 67.9% 32.1%; border-bottom: 1px solid var(--dt-line-color); }
     .dt-title {
         display: flex; align-items: center; justify-content: center;
-        border-right: 1px solid #000; padding: 4px 8px;
+        border-right: 1px solid var(--dt-line-color); padding: 4px 8px;
         font-size: 11px; font-weight: bold; letter-spacing: 0.7px; text-transform: uppercase;
-        min-height: 22px;
+        min-height: var(--dt-head-h);
     }
-    .dt-a .blank-cell { border-right: none; min-height: 22px; padding: 1px 5px; }
-    .dt-grid { display: grid; border-bottom: 1px solid #000; }
-    .dt-grid:last-child { border-bottom: 1px solid #000; }
+    .dt-a .blank-cell {
+        border-right: none; min-height: var(--dt-head-h); padding: 1px 5px;
+        background: var(--dt-sheet-bg); color: var(--dt-sheet-text);
+    }
+    .dt-grid { display: grid; border-bottom: 1px solid var(--dt-line-color); }
     .dt-stack { display: grid; grid-template-rows: 1fr 1fr; min-width: 0; }
-    .dt-stack .blank-cell + .blank-cell { border-top: 1px solid #000; }
-    .dt-cell { border-right: 1px solid #000; border-bottom: none; padding: 2px 4px 3px; min-height: 46px; }
+    .dt-stack .blank-cell + .blank-cell { border-top: 1px solid var(--dt-line-color); }
+    .dt-cell {
+        border-right: 1px solid var(--dt-line-color); border-bottom: none;
+        padding: 2px 4px 3px; min-height: var(--dt-row-h);
+        background: var(--dt-sheet-bg); color: var(--dt-sheet-text);
+    }
     .dt-cell:last-child, .dt-stack:last-child .dt-cell { border-right: none; }
-    .dt-cell.dt-tall { min-height: 92px; }
-    .dt-cell.dt-small { min-height: 30px; }
+    .dt-cell.dt-tall { min-height: var(--dt-row-tall); }
+    .dt-cell.dt-small { min-height: var(--dt-row-small); }
     .dt-form .blank-head {
         font-size: 8px; line-height: 1.05; text-transform: none; letter-spacing: 0;
-        margin-bottom: 2px; align-items: flex-start;
+        margin-bottom: 2px; align-items: flex-start; color: var(--dt-sheet-muted);
     }
     .dt-form .blank-head .num {
-        background: transparent; color: #000; padding: 0 2px 0 0;
+        background: transparent; color: var(--dt-sheet-text); padding: 0 2px 0 0;
         font-size: 8px; font-weight: bold; border-radius: 0;
     }
-    .dt-form .blank-value { font-size: 10px; line-height: 1.2; color: #000; }
+    .dt-form .blank-value { font-size: 10px; line-height: 1.2; color: var(--dt-sheet-text); }
     .dt-form .blank-value.placeholder { color: transparent; font-style: normal; }
-    .dt-form .blank-cell:hover .blank-value.placeholder { color: #777; }
+    .dt-form .blank-cell:hover { background: var(--dt-cell-hover); }
+    .dt-form .blank-cell:hover .blank-value.placeholder { color: var(--dt-sheet-muted); }
     .dt-sub {
-        font-size: 7px; color: #555; border-bottom: 1px solid #888; margin: 1px 0 3px;
-        min-height: 9px;
+        font-size: 7px; color: var(--dt-sheet-muted);
+        border-bottom: 1px solid var(--dt-line-color); margin: 1px 0 3px; min-height: 9px;
     }
-    .dt-goods-head { display: grid; grid-template-columns: 5.3% 94.7%; border-bottom: 1px solid #000; }
+    .dt-goods-head { display: grid; grid-template-columns: 5.3% 94.7%; border-bottom: 1px solid var(--dt-line-color); }
     .dt-goods-no {
-        border-right: 1px solid #000; padding: 3px; font-size: 8px; font-weight: bold;
+        border-right: 1px solid var(--dt-line-color); padding: 3px;
+        font-size: 8px; font-weight: bold; color: var(--dt-sheet-text);
         display: flex; align-items: flex-end;
     }
     .dt-goods-head .dt-grid { border-bottom: none; }
     .dt-gh {
-        border-right: 1px solid #000; padding: 2px 4px;
-        font-size: 8px; line-height: 1.1;
+        border-right: 1px solid var(--dt-line-color); padding: 2px 4px;
+        font-size: 8px; line-height: 1.1; color: var(--dt-sheet-muted);
     }
     .dt-gh:last-child { border-right: none; }
-    .dt-gh .num { font-weight: bold; font-size: 8px; padding-right: 2px; }
-    .blank-item-card.dt-item-card { border: none; border-left: 1px solid #000; border-right: 1px solid #000; margin: 0 auto; max-width: 735px; }
-    .dt-item-head {
-        display: flex; justify-content: space-between; align-items: center; margin: 0 auto;
-        padding: 3px 8px; border-top: 1px solid #000; border-right: 1px solid #000;
-        border-bottom: 1px solid #000; background: #f7f7f7;
-        font-family: Arial, sans-serif; font-size: 11px; color: #000;
+    .dt-gh .num { font-weight: bold; font-size: 8px; padding-right: 2px; color: var(--dt-sheet-text); }
+    /* Товарные графы идут непосредственно после шапки 31–36, без отступа и заголовка */
+    .dt-item-no {
+        border-right: 1px solid var(--dt-line-color); padding: 3px;
+        font-size: 9px; font-weight: bold; color: var(--dt-sheet-text);
+        display: flex; align-items: flex-start; justify-content: center;
     }
-    .dt-item-head b { color: #000; }
-    .dt-item-head a { color: #0d47a1; text-decoration: none; margin-left: 10px; }
-    .dt-item-head a:hover { text-decoration: underline; }
-    .dt-item-head a.danger { color: #b71c1c; }
-    .dt-item-grid { display: grid; border-bottom: 1px solid #000; }
+    .dt-item-current .dt-item-no { color: var(--accent); }
+    .dt-item-body { min-width: 0; display: grid; }
+    .dt-item-grid { display: grid; border-bottom: 1px solid var(--dt-line-color); }
     .dt-item-grid:last-child { border-bottom: none; }
     .dt-item-cell {
-        border-right: 1px solid #000; border-bottom: none;
-        padding: 2px 4px 3px; min-height: 50px; color: #000;
+        border-right: 1px solid var(--dt-line-color); border-bottom: none;
+        padding: 2px 4px 3px; min-height: var(--dt-item-row-h);
+        background: var(--dt-sheet-bg); color: var(--dt-sheet-text);
     }
     .dt-item-cell:last-child { border-right: none; }
-    .dt-item-cell .blank-value.placeholder { color: #999; font-style: normal; }
+    .dt-item-cell:hover { background: var(--dt-cell-hover); }
+    .dt-item-cell .blank-value.placeholder { color: var(--dt-sheet-muted); opacity: 0.55; }
     .dt-bottom-bands {
-        border-top: 2px solid #000; border-bottom: 1px solid #000; margin: 0 auto;
-        background: #fff; color: #000; font-family: Arial, sans-serif;
-        min-height: 26px; padding: 4px 8px; font-size: 9px;
+        border-top: 2px solid var(--dt-line-color);
+        background: var(--dt-sheet-bg); color: var(--dt-sheet-text);
+        font-family: Arial, sans-serif; font-size: 9px; padding: 0;
     }
-    .dt-bottom-bands .dt-bottom-row { display: grid; grid-template-columns: 52.1% 47.9%; }
-    .dt-bottom-bands .dt-bottom-row > div { border-right: 1px solid #000; padding: 2px 6px; }
-    .dt-bottom-bands .dt-bottom-row > div:last-child { border-right: none; }
+    .dt-bottom-row { display: grid; grid-template-columns: 52.1% 47.9%; }
+    .dt-bottom-row > div { border-right: 1px solid var(--dt-line-color); padding: 2px 6px; background: var(--dt-sheet-bg); color: var(--dt-sheet-text); }
+    .dt-bottom-row > div:last-child { border-right: none; }
+    .dt-bottom-row .blank-cell { min-height: 32px; padding: 2px 6px; }
 
     @media print {
         @page { size: A4 portrait; margin: 8mm; }
+        :root {
+            --dt-sheet-bg: #fff;
+            --dt-sheet-text: #000;
+            --dt-sheet-muted: #444;
+            --dt-line-color: #000;
+            --dt-cell-hover: #fff;
+        }
         body { background: #fff !important; color: #000 !important; display: block; }
         .sidebar, .mobile-header, .decl-toolbar, .blank-footnote, .modal-overlay,
-        #blank-field-holder, .items-header, [style*="text-align: right"] { display: none !important; }
+        .dt-modal, #blank-field-holder, .items-header, [style*="text-align: right"] { display: none !important; }
         .content { margin: 0 !important; width: 100% !important; padding: 0 !important; }
-        .dt-form, .dt-item-card, .dt-bottom-bands, .dt-item-head { max-width: none !important; box-shadow: none !important; }
-        .dt-form .blank-value.placeholder, .dt-item-cell .blank-value.placeholder { color: transparent !important; }
-        .dt-item-head a { display: none !important; }
+        .dt-form { max-width: none !important; box-shadow: none !important; }
+        .dt-form .blank-value.placeholder, .dt-item-cell .blank-value.placeholder,
+        .dt-form .blank-cell:hover .blank-value.placeholder { color: transparent !important; }
     }
 </style>
 {% endblock %}
 
 {% block content %}
 <!-- Тулбар -->
-<div class="decl-toolbar">
+<div class="decl-toolbar dt-toolbar">
     <a href="{% url 'declaration_list' %}" class="tool-btn" title="Назад к списку">←</a>
-    <span style="padding: 0 8px; font-weight: bold; color: var(--accent);">{{ declaration.index }}</span>
-    <div style="flex-grow: 1;"></div>
-    
-    <a href="{% url 'declaration_documents' declaration.id %}" class="tool-btn" title="Документы (графа 44)">
-        📎 Графа 44 (Документы)
-    </a>
-    <a href="{% url 'declaration_export' declaration.id %}?kind=dt" class="tool-btn" title="Скачать ДТ (ESADout_CU)">
-        ⬇️ ДТ
-    </a>
-    <a href="{% url 'declaration_export' declaration.id %}?kind=dts" class="tool-btn" title="Скачать ДТС (DTSout_CU)">
-        ⬇️ ДТС
-    </a>
-    <a href="{% url 'declaration_export' declaration.id %}?kind=kts" class="tool-btn" title="Скачать КТС (KTSout_CU)">
-        ⬇️ КТС
-    </a>
+    <span class="dt-tb-index">{{ declaration.index }}</span>
+    <span class="dt-tb-status">Статус: {{ declaration.get_status_display }}</span>
+    <span class="dt-tb-sep"></span>
 
+    <!-- Документы ФТС -->
+    <a href="{% url 'declaration_export' declaration.id %}?kind=dt" class="tool-btn" title="Скачать ДТ (ESADout_CU)">ДТ</a>
+    <a href="{% url 'declaration_export' declaration.id %}?kind=dts" class="tool-btn" title="Скачать ДТС (DTSout_CU)">ДТС</a>
+    <a href="{% url 'declaration_export' declaration.id %}?kind=kts" class="tool-btn" title="Скачать КТС (KTSout_CU)">КТС</a>
+    <a href="{% url 'declaration_export' declaration.id %}?kind=zip" class="tool-btn" title="Скачать пакет XML (ДТ + ДТС + КТС, ZIP)">⬇️ Скачать XML</a>
     {% if declaration.deal %}
         <a href="{% url 'deal_detail' declaration.deal.id %}" class="tool-btn" title="Перейти в сделку">📁 Сделка</a>
     {% endif %}
+    <button type="button" class="tool-btn" onclick="window.print()" title="Печать бланка / сохранение в PDF">🖨️ Печать / PDF</button>
+
+    <span class="dt-tb-sep"></span>
+
+    <!-- Навигация по товарам -->
+    {% if total_items %}
+        <a href="?item=1" class="tool-btn" title="Первый товар">⏮️</a>
+        {% if current_index > 0 %}
+            <a href="?item={{ current_index }}" class="tool-btn" title="Предшествующий товар">◀️</a>
+        {% else %}
+            <span class="tool-btn dt-tb-disabled" title="Предшествующий товар">◀️</span>
+        {% endif %}
+        <button type="button" class="tool-btn dt-tb-counter" onclick="openItemsManagerModal()" title="Все товары декларации: перетаскивание, сортировка, переход">
+            📦 {{ current_item.item_number }}/{{ total_items }}
+        </button>
+        {% if current_index < total_items|add:-1 %}
+            <a href="?item={{ current_index|add:2 }}" class="tool-btn" title="Следующий товар">▶️</a>
+        {% else %}
+            <span class="tool-btn dt-tb-disabled" title="Следующий товар">▶️</span>
+        {% endif %}
+        <a href="?item={{ total_items }}" class="tool-btn" title="Последний товар">⏭️</a>
+        <a href="{% url 'declaration_item_delete' declaration.id current_item.id %}" class="tool-btn dt-tb-danger" title="Удалить текущий товар №{{ current_item.item_number }}" onclick="return confirm('Удалить товар №{{ current_item.item_number }}?')">🗑️ Товар</a>
+    {% else %}
+        <button type="button" class="tool-btn dt-tb-counter" onclick="openItemsManagerModal()" title="Все товары декларации">📦 0/0</button>
+    {% endif %}
+    <a href="{% url 'declaration_item_add' declaration.id %}" class="tool-btn" title="Добавить новый товар">➕ Товар</a>
+
+    <span class="dt-tb-sep"></span>
+
+    <!-- Служебные действия -->
+    <a href="{% url 'declaration_documents' declaration.id %}" class="tool-btn" title="Документы графы 44">📎 Графа 44</a>
+    <button type="button" class="tool-btn" onclick="openCurrencyRatesModal()" title="Курсы валют ЦБ РФ (USD, EUR и валюты декларации)">₽ Курсы валют</button>
+    <button type="button" class="tool-btn" onclick="runDeclarationCheck()" title="Проверить графы и XSD перед отправкой">✅ Проверить</button>
     {% if user.is_superuser or user.is_staff %}
         <a href="{% url 'declaration_transfer' declaration.id %}" class="tool-btn" title="Передать декларацию">👤 Передать</a>
-        <a href="{% url 'declaration_delete' declaration.id %}" class="tool-btn" style="color: var(--danger);" title="Удалить">🗑️</a>
+        <a href="{% url 'declaration_delete' declaration.id %}" class="tool-btn dt-tb-danger" title="Удалить декларацию" onclick="return confirm('Удалить декларацию?')">🗑️ Декларация</a>
     {% endif %}
-    <span style="font-size: 12px; color: var(--text-muted);">Статус: {{ declaration.get_status_display }}</span>
+
+    <div style="flex-grow: 1;"></div>
+
+    <!-- Выбор раскладки окна декларанта -->
     <form method="POST" class="blank-mode-switch" style="margin-left: 10px;">
         {% csrf_token %}
         <input type="hidden" name="switch_preset" value="1">
-        <span style="font-size: 11px; color: var(--text-muted);">Режим:</span>
-        <button type="submit" name="preset" value="ved" class="tool-btn {% if preset == 'ved' %}active{% endif %}" title="Окна (как ВЭД-декларант)">📋 Окна</button>
-        <button type="submit" name="preset" value="alta" class="tool-btn {% if preset == 'alta' %}active{% endif %}" title="Список (как Альта-ГТД)">📊 Список</button>
-        <button type="submit" name="preset" value="custom" class="tool-btn {% if preset == 'custom' %}active{% endif %}" title="Свой бланк ДТ: клик по графе открывает окно заполнения">🧾 Свой (бланк)</button>
-        {% if preset == 'custom' %}
-            <button type="button" class="tool-btn" onclick="window.print()" title="Распечатать бланк ДТ на A4">🖨️ Печать бланка</button>
-        {% endif %}
+        <label for="dt-preset-select" style="font-size: 11px; color: var(--text-muted);">Раскладка:</label>
+        <select id="dt-preset-select" name="preset" class="dt-tb-select" onchange="this.form.submit()" title="Выбрать раскладку окна декларанта">
+            <option value="ved" {% if preset == 'ved' %}selected{% endif %}>📋 Окна (ВЭД-декларант)</option>
+            <option value="alta" {% if preset == 'alta' %}selected{% endif %}>📊 Список (Альта-ГТД)</option>
+            <option value="custom" {% if preset == 'custom' %}selected{% endif %}>🧾 Свой (бланк ДТ)</option>
+        </select>
     </form>
 </div>
 
@@ -647,185 +773,15 @@
                     </div>
                 </div>
             </div>
-        </div>
 
-        <div class="blank-footnote">Бланк оформлен по структуре печатной ДТ. Нажмите на графу, чтобы заполнить её в окне. Графы ДТ сохраняются кнопкой «Сохранить декларацию», графы товара — сразу.</div>
-
-        <!-- Реальные поля формы ДТ (переносятся в окно графы при клике) -->
-        <div id="blank-field-holder" style="display: none;">
-            {% for f in fields %}
-                {% if f.field and f.is_visible %}
-                    <div class="graph-inline-wrap" data-graph-slot="{{ f.code }}" style="display: flex; align-items: center; gap: 4px;">
-                        {% if f.code == '22' %}{{ form.invoice_currency }}{% endif %}
-                        {{ f.field }}
-                        {% if f.code == '2' or f.code == '8' or f.code == '9' or f.code == '14' %}
-                            <button type="button" class="btn-details" onclick="openCompanyModal(this)" title="Реквизиты компании">📝</button>
-                        {% endif %}
-                    </div>
-                {% endif %}
-            {% endfor %}
-        </div>
-    {% else %}
-        <div class="decl-section">
-            <div class="section-header">
-                <span>📋 Общие сведения</span>
-            </div>
-            <div class="section-body">
-                {% for f in fields %}
-                    {% if f.field and f.is_visible %}
-                        <div class="field-cell graph-cell" data-graph-code="{{ f.code }}" data-graph-name="{{ f.name|escape }}" style="grid-column: span {{ f.width_span|default:1 }};">
-                            <div class="field-label graph-label-trigger" title="{{ f.name }} — нажмите, чтобы открыть графу в окне" onclick="openGraphModal('{{ f.code }}', this)">
-                                <span class="num">{{ f.code }}</span> {{ f.name }}
-                                <button type="button" class="graph-open-btn" title="Открыть графу в окне">↗</button>
-                            </div>
-                            <div class="graph-inline-wrap" data-graph-slot="{{ f.code }}" style="display: flex; align-items: center; gap: 4px;">
-                                {% if f.code == '22' %}{{ form.invoice_currency }}{% endif %}
-                                {{ f.field }}
-                                {% if f.code == '2' or f.code == '8' or f.code == '9' or f.code == '14' %}
-                                    <button type="button" class="btn-details" onclick="openCompanyModal(this)" title="Реквизиты компании">📝</button>
-                                {% endif %}
-                            </div>
-                        </div>
-                    {% endif %}
-                {% endfor %}
-            </div>
-        </div>
-    {% endif %}
-
-    <div style="text-align: right; margin-bottom: 15px;">
-        <button type="submit" class="btn" style="background: var(--accent); padding: 10px 25px;">💾 Сохранить декларацию</button>
-    </div>
-</form>
-
-<!-- БЛОК ТОВАРОВ -->
-<div class="items-section">
-    <div class="items-header">
-        <h3>📦 Товары ({{ total_items }})</h3>
-        <div style="display: flex; gap: 10px; align-items: center;">
-            {% if preset == 'alta' %}
-                <a href="{% url 'declaration_documents' declaration.id %}" class="btn" style="background: var(--accent); padding: 6px 15px; font-size: 13px;">
-                    📎 Документы (44)
-                </a>
-                <a href="{% url 'declaration_item_add' declaration.id %}" class="btn" style="background: var(--accent); padding: 6px 15px; font-size: 13px;">+ Добавить товар</a>
-            {% endif %}
-        </div>
-    </div>
-
-    {% if preset == 'ved' %}
-        {% if total_items > 0 %}
-            <div class="item-window-nav">
-                <a href="?item=1" title="К первому">⏮️</a>
-                <a href="?item={% if current_index > 0 %}{{ current_item.item_number|add:-1 }}{% else %}1{% endif %}" title="К предыдущему">◀️</a>
-                <span class="nav-info">Товар <b>{{ current_item.item_number }}</b> из {{ total_items }}</span>
-                <a href="?item={% if current_index < total_items|add:-1 %}{{ current_item.item_number|add:1 }}{% else %}{{ total_items }}{% endif %}" title="К следующему">▶️</a>
-                <a href="?item={{ total_items }}" title="К последнему">⏭️</a>
-                <a href="{% url 'declaration_item_add' declaration.id %}" title="Добавить товар" style="background: var(--accent); color: #fff; border-color: var(--accent);">➕</a>
-            </div>
-
-            <form method="POST">
-                {% csrf_token %}
-                <input type="hidden" name="save_item" value="1">
-                <div class="item-window-content">
-                    <div class="item-window-field">
-                        <div class="field-label"><span class="num">31</span> Маркировка и кол.-Номера конт.-Кол. и отличит. особенности</div>
-                        {{ item_form.description }}
-                    </div>
-                    <div class="item-window-field">
-                        <div class="field-label"><span class="num">32</span> Товар</div>
-                        {{ item_form.item_number }}
-                    </div>
-                    <div class="item-window-field">
-                        <div class="field-label"><span class="num">33</span> Код товара</div>
-                        {{ item_form.tnved_code }}
-                    </div>
-                    <div class="item-window-field">
-                        <div class="field-label"><span class="num">34</span> Код страны происх.</div>
-                        {{ item_form.country_origin }}
-                    </div>
-                    <div class="item-window-field">
-                        <div class="field-label"><span class="num">35</span> Вес брутто (кг) вкл. вес поддонов</div>
-                        {{ item_form.gross_weight }}
-                    </div>
-                    <div class="item-window-field">
-                        <div class="field-label"><span class="num">38</span> Вес нетто (кг) без учета упак.</div>
-                        {{ item_form.net_weight }}
-                    </div>
-                    <div class="item-window-field">
-                        <div class="field-label"><span class="num">36</span> Преференции</div>
-                        {{ item_form.preferences }}
-                    </div>
-                    <div class="item-window-field">
-                        <div class="field-label"><span class="num">37</span> ПРОЦЕДУРА</div>
-                        {{ item_form.procedure }}
-                    </div>
-                    <div class="item-window-field">
-                        <div class="field-label"><span class="num">39</span> Квота</div>
-                        {{ item_form.quota }}
-                    </div>
-                    <div class="item-window-field">
-                        <div class="field-label"><span class="num">40</span> Общая декларация/предшествующий документ</div>
-                        {{ item_form.prev_document }}
-                    </div>
-                    <div class="item-window-field">
-                        <div class="field-label"><span class="num">41</span> Дополнительная единица измерения</div>
-                        {{ item_form.additional_unit }}
-                    </div>
-                    <div class="item-window-field">
-                        <div class="field-label"><span class="num">42</span> Цена товара</div>
-                        {{ item_form.price }}
-                    </div>
-                    <div class="item-window-field">
-                        <div class="field-label"><span class="num">43</span> Код МОС</div>
-                        {{ item_form.mos_code }}
-                    </div>
-                    
-                    <div class="item-window-field">
-                        <div class="field-label"><span class="num">44</span> Дополнит. информация / Документы</div>
-                        <div style="display: flex; align-items: center; justify-content: space-between;">
-                            <span style="font-size: 12px; color: var(--text-muted);">Привязанные документы</span>
-                            <a href="{% url 'declaration_documents' declaration.id %}" class="btn" style="background: var(--accent); padding: 4px 10px; font-size: 12px;">📎 Открыть список (44)</a>
-                        </div>
-                    </div>
-
-                    <div class="item-window-field">
-                        <div class="field-label"><span class="num">45</span> Таможенная стоимость</div>
-                        {{ item_form.customs_value }}
-                    </div>
-                    <div class="item-window-field">
-                        <div class="field-label"><span class="num">46</span> Стат. стоимость</div>
-                        {{ item_form.stat_value }}
-                    </div>
-                    <div class="item-window-field">
-                        <div class="field-label">Количество</div>
-                        {{ item_form.quantity }}
-                    </div>
-                    <div class="item-window-field">
-                        <div class="field-label">Единица измерения</div>
-                        {{ item_form.unit }}
-                    </div>
-                </div>
-                <div style="padding: 0 15px 15px 15px; text-align: right;">
-                    <button type="submit" class="btn" style="background: var(--accent); padding: 10px 25px;">💾 Сохранить товар №{{ current_item.item_number }}</button>
-                </div>
-            </form>
-        {% else %}
-            <div class="empty-items">
-                <p>Товаров пока нет.</p>
-                <a href="{% url 'declaration_item_add' declaration.id %}" class="btn" style="background: var(--accent); padding: 10px 25px; margin-top: 10px;">➕ Добавить первый товар</a>
-            </div>
-        {% endif %}
-    {% elif preset == 'custom' %}
-        {% if blank_items %}
+            <!-- Товарные графы 31–46 идут в том же листе ДТ -->
+            {% if blank_items %}
             {% for bi in blank_items %}
-                <div class="dt-item-head" style="max-width: 735px;">
-                    <span><b>Товар №{{ bi.item_number }}</b> · {{ bi.description|truncatechars:90|default:'без описания' }}</span>
-                    <span>
-                        <a href="{% url 'declaration_item_edit' declaration.id bi.id %}">✏️ Полная карточка</a>
-                        <a href="{% url 'declaration_item_delete' declaration.id bi.id %}" onclick="return confirm('Удалить товар?')" class="danger">🗑️</a>
-                    </span>
-                </div>
-                <div class="blank-item-card dt-item-card">
-                    <div class="dt-item-grid" style="grid-template-columns: 58.4% 41.6%;">
+                <div class="dt-item-card{% if current_item and bi.id == current_item.id %} dt-item-current{% endif %}">
+                    <div class="dt-item-grid" style="grid-template-columns: 5.3% 94.7%;">
+                        <div class="dt-item-no" title="Товар №{{ bi.item_number }}">{{ bi.item_number }}</div>
+                        <div class="dt-item-body">
+                        <div class="dt-item-grid" style="grid-template-columns: 58.4% 41.6%;">
                         <!-- Левая часть: 31 и 44 -->
                         <div class="dt-stack dt-item-left">
                             {% for row in bi.rows %}
@@ -950,20 +906,18 @@
                                 {% endif %}{% endfor %}{% endfor %}
                             </div>
                         </div>
+                        </div>
                     </div>
                 </div>
             {% endfor %}
-        {% else %}
-            <div class="empty-items" style="max-width: 735px;">
-                <p>Товаров пока нет. Добавьте первый товар, чтобы заполнить графы 31–46 бланка.</p>
-            </div>
-        {% endif %}
-        <div style="padding: 0 0 14px; max-width: 735px; text-align: right;">
-            <a href="{% url 'declaration_item_add' declaration.id %}" class="btn" style="background: var(--accent); padding: 8px 18px;">➕ Добавить товар</a>
-        </div>
+            {% else %}
+                <div class="empty-items">
+                    <p>Товаров пока нет. Добавьте первый товар, чтобы заполнить графы 31–46 бланка.</p>
+                </div>
+            {% endif %}
 
-        <!-- Нижние полосы печатной ДТ: 47/48/49, B, 51-54, C/D -->
-        <div class="dt-bottom-bands" style="max-width: 735px;">
+<!-- Нижние полосы печатной ДТ: 47/48/49, B, 51-54, C/D -->
+        <div class="dt-bottom-bands">
             <div class="dt-bottom-row" style="margin-bottom: 6px;">
                 <div class="blank-cell graph-cell" data-graph-code="47" data-graph-name="Исчисление платежей" onclick="openGraphModal('47', this)" style="min-height: 34px; padding: 2px 6px;">
                     <div class="blank-head"><span class="num">47</span> ИСЧИСЛЕНИЕ ПЛАТЕЖЕЙ — Вид / Основа начисления / Ставка / Сумма / СП</div>
@@ -1017,6 +971,174 @@
                 </div>
             </div>
         </div>
+        </div>
+
+        <div class="blank-footnote">Бланк оформлен по структуре печатной ДТ. Нажмите на графу, чтобы заполнить её в окне. Графы ДТ сохраняются кнопкой «Сохранить декларацию», графы товара — сразу.</div>
+
+        <!-- Реальные поля формы ДТ (переносятся в окно графы при клике) -->
+        <div id="blank-field-holder" style="display: none;">
+            {% for f in fields %}
+                {% if f.field and f.is_visible %}
+                    <div class="graph-inline-wrap" data-graph-slot="{{ f.code }}" style="display: flex; align-items: center; gap: 4px;">
+                        {% if f.code == '22' %}{{ form.invoice_currency }}{% endif %}
+                        {{ f.field }}
+                        {% if f.code == '2' or f.code == '8' or f.code == '9' or f.code == '14' %}
+                            <button type="button" class="btn-details" onclick="openCompanyModal(this)" title="Реквизиты компании">📝</button>
+                        {% endif %}
+                    </div>
+                {% endif %}
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="decl-section">
+            <div class="section-header">
+                <span>📋 Общие сведения</span>
+            </div>
+            <div class="section-body">
+                {% for f in fields %}
+                    {% if f.field and f.is_visible %}
+                        <div class="field-cell graph-cell" data-graph-code="{{ f.code }}" data-graph-name="{{ f.name|escape }}" style="grid-column: span {{ f.width_span|default:1 }};">
+                            <div class="field-label graph-label-trigger" title="{{ f.name }} — нажмите, чтобы открыть графу в окне" onclick="openGraphModal('{{ f.code }}', this)">
+                                <span class="num">{{ f.code }}</span> {{ f.name }}
+                                <button type="button" class="graph-open-btn" title="Открыть графу в окне">↗</button>
+                            </div>
+                            <div class="graph-inline-wrap" data-graph-slot="{{ f.code }}" style="display: flex; align-items: center; gap: 4px;">
+                                {% if f.code == '22' %}{{ form.invoice_currency }}{% endif %}
+                                {{ f.field }}
+                                {% if f.code == '2' or f.code == '8' or f.code == '9' or f.code == '14' %}
+                                    <button type="button" class="btn-details" onclick="openCompanyModal(this)" title="Реквизиты компании">📝</button>
+                                {% endif %}
+                            </div>
+                        </div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+    {% endif %}
+
+    <div style="text-align: right; margin-bottom: 15px;">
+        <button type="submit" class="btn" style="background: var(--accent); padding: 10px 25px;">💾 Сохранить декларацию</button>
+    </div>
+</form>
+
+{% if preset != 'custom' %}
+<!-- БЛОК ТОВАРОВ -->
+<div class="items-section">
+    <div class="items-header">
+        <h3>📦 Товары ({{ total_items }})</h3>
+        <div style="display: flex; gap: 10px; align-items: center;">
+            {% if preset == 'alta' %}
+                <a href="{% url 'declaration_documents' declaration.id %}" class="btn" style="background: var(--accent); padding: 6px 15px; font-size: 13px;">
+                    📎 Документы (44)
+                </a>
+                <a href="{% url 'declaration_item_add' declaration.id %}" class="btn" style="background: var(--accent); padding: 6px 15px; font-size: 13px;">+ Добавить товар</a>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if preset == 'ved' %}
+        {% if total_items > 0 %}
+            <div class="item-window-nav">
+                <a href="?item=1" title="К первому">⏮️</a>
+                <a href="?item={% if current_index > 0 %}{{ current_item.item_number|add:-1 }}{% else %}1{% endif %}" title="К предыдущему">◀️</a>
+                <span class="nav-info">Товар <b>{{ current_item.item_number }}</b> из {{ total_items }}</span>
+                <a href="?item={% if current_index < total_items|add:-1 %}{{ current_item.item_number|add:1 }}{% else %}{{ total_items }}{% endif %}" title="К следующему">▶️</a>
+                <a href="?item={{ total_items }}" title="К последнему">⏭️</a>
+                <a href="{% url 'declaration_item_add' declaration.id %}" title="Добавить товар" style="background: var(--accent); color: #fff; border-color: var(--accent);">➕</a>
+            </div>
+
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="save_item" value="1">
+                <div class="item-window-content">
+                    <div class="item-window-field">
+                        <div class="field-label"><span class="num">31</span> Маркировка и кол.-Номера конт.-Кол. и отличит. особенности</div>
+                        {{ item_form.description }}
+                    </div>
+                    <div class="item-window-field">
+                        <div class="field-label"><span class="num">32</span> Товар</div>
+                        {{ item_form.item_number }}
+                    </div>
+                    <div class="item-window-field">
+                        <div class="field-label"><span class="num">33</span> Код товара</div>
+                        {{ item_form.tnved_code }}
+                    </div>
+                    <div class="item-window-field">
+                        <div class="field-label"><span class="num">34</span> Код страны происх.</div>
+                        {{ item_form.country_origin }}
+                    </div>
+                    <div class="item-window-field">
+                        <div class="field-label"><span class="num">35</span> Вес брутто (кг) вкл. вес поддонов</div>
+                        {{ item_form.gross_weight }}
+                    </div>
+                    <div class="item-window-field">
+                        <div class="field-label"><span class="num">38</span> Вес нетто (кг) без учета упак.</div>
+                        {{ item_form.net_weight }}
+                    </div>
+                    <div class="item-window-field">
+                        <div class="field-label"><span class="num">36</span> Преференции</div>
+                        {{ item_form.preferences }}
+                    </div>
+                    <div class="item-window-field">
+                        <div class="field-label"><span class="num">37</span> ПРОЦЕДУРА</div>
+                        {{ item_form.procedure }}
+                    </div>
+                    <div class="item-window-field">
+                        <div class="field-label"><span class="num">39</span> Квота</div>
+                        {{ item_form.quota }}
+                    </div>
+                    <div class="item-window-field">
+                        <div class="field-label"><span class="num">40</span> Общая декларация/предшествующий документ</div>
+                        {{ item_form.prev_document }}
+                    </div>
+                    <div class="item-window-field">
+                        <div class="field-label"><span class="num">41</span> Дополнительная единица измерения</div>
+                        {{ item_form.additional_unit }}
+                    </div>
+                    <div class="item-window-field">
+                        <div class="field-label"><span class="num">42</span> Цена товара</div>
+                        {{ item_form.price }}
+                    </div>
+                    <div class="item-window-field">
+                        <div class="field-label"><span class="num">43</span> Код МОС</div>
+                        {{ item_form.mos_code }}
+                    </div>
+                    
+                    <div class="item-window-field">
+                        <div class="field-label"><span class="num">44</span> Дополнит. информация / Документы</div>
+                        <div style="display: flex; align-items: center; justify-content: space-between;">
+                            <span style="font-size: 12px; color: var(--text-muted);">Привязанные документы</span>
+                            <a href="{% url 'declaration_documents' declaration.id %}" class="btn" style="background: var(--accent); padding: 4px 10px; font-size: 12px;">📎 Открыть список (44)</a>
+                        </div>
+                    </div>
+
+                    <div class="item-window-field">
+                        <div class="field-label"><span class="num">45</span> Таможенная стоимость</div>
+                        {{ item_form.customs_value }}
+                    </div>
+                    <div class="item-window-field">
+                        <div class="field-label"><span class="num">46</span> Стат. стоимость</div>
+                        {{ item_form.stat_value }}
+                    </div>
+                    <div class="item-window-field">
+                        <div class="field-label">Количество</div>
+                        {{ item_form.quantity }}
+                    </div>
+                    <div class="item-window-field">
+                        <div class="field-label">Единица измерения</div>
+                        {{ item_form.unit }}
+                    </div>
+                </div>
+                <div style="padding: 0 15px 15px 15px; text-align: right;">
+                    <button type="submit" class="btn" style="background: var(--accent); padding: 10px 25px;">💾 Сохранить товар №{{ current_item.item_number }}</button>
+                </div>
+            </form>
+        {% else %}
+            <div class="empty-items">
+                <p>Товаров пока нет.</p>
+                <a href="{% url 'declaration_item_add' declaration.id %}" class="btn" style="background: var(--accent); padding: 10px 25px; margin-top: 10px;">➕ Добавить первый товар</a>
+            </div>
+        {% endif %}
     {% else %}
         {% if items %}
         <div style="overflow-x: auto; padding: 10px;">
@@ -1061,6 +1183,8 @@
         {% endif %}
     {% endif %}
 </div>
+
+{% endif %}
 
 <!-- Модальное окно реквизитов компании -->
 <div class="modal-overlay" id="company-modal">
@@ -1109,6 +1233,78 @@
         </div>
     </div>
 </div>
+
+<!-- Полное окно товаров декларации: drag-and-drop, сортировка, переход -->
+<div class="modal-overlay dt-modal" id="items-manager-modal">
+    <div class="dt-modal-window">
+        <div class="dt-modal-head">
+            <h3>📦 Товары декларации — {{ declaration.index }}</h3>
+            <button class="modal-close" onclick="closeItemsManagerModal()">✖</button>
+        </div>
+        <div class="dt-modal-body">
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; align-items:center;">
+                <span style="font-size:12px; color:var(--text-muted);">Сортировка:</span>
+                <button type="button" class="btn-secondary" onclick="sortItemsManager('number')">по номеру</button>
+                <button type="button" class="btn-secondary" onclick="sortItemsManager('description')">по описанию</button>
+                <button type="button" class="btn-secondary" onclick="sortItemsManager('tnved_code')">по ТН ВЭД</button>
+                <span style="flex-grow:1;"></span>
+                <span style="font-size:12px; color:var(--text-muted);">Перетаскивайте строки за ⋮⋮, затем «Сохранить порядок»</span>
+            </div>
+            <table class="dt-items-table" id="items-manager-table">
+                <thead>
+                    <tr>
+                        <th style="width:30px;"></th>
+                        <th style="width:55px;">№</th>
+                        <th>Описание товара (графа 31)</th>
+                        <th style="width:130px;">ТН ВЭД (33)</th>
+                        <th style="width:90px;">Брутто</th>
+                        <th style="width:100px;">Цена</th>
+                        <th style="width:80px;">Переход</th>
+                    </tr>
+                </thead>
+                <tbody id="items-manager-body"></tbody>
+            </table>
+            <div id="items-manager-empty" style="display:none; padding:20px; text-align:center; color:var(--text-muted);">Товаров пока нет</div>
+        </div>
+        <div class="dt-modal-foot">
+            <a href="{% url 'declaration_item_add' declaration.id %}" class="btn-secondary">➕ Добавить товар</a>
+            <button type="button" class="btn-secondary" onclick="closeItemsManagerModal()">Закрыть</button>
+            <button type="button" class="btn" style="background:var(--accent);" onclick="saveItemsManagerOrder()">💾 Сохранить порядок</button>
+        </div>
+    </div>
+</div>
+
+<!-- Курсы валют ЦБ РФ, используемые в декларации -->
+<div class="modal-overlay dt-modal" id="currency-rates-modal">
+    <div class="dt-modal-window modal-sm">
+        <div class="dt-modal-head">
+            <h3>₽ Курсы валют ЦБ РФ</h3>
+            <button class="modal-close" onclick="closeCurrencyRatesModal()">✖</button>
+        </div>
+        <div class="dt-modal-body" id="currency-rates-body">Загрузка…</div>
+        <div class="dt-modal-foot">
+            <button type="button" class="btn-secondary" onclick="closeCurrencyRatesModal()">Закрыть</button>
+            <button type="button" class="btn" style="background:var(--accent);" onclick="runDeclarationCheck()">✅ Проверить декларацию</button>
+        </div>
+    </div>
+</div>
+
+<!-- Результат проверки декларации -->
+<div class="modal-overlay dt-modal" id="declaration-check-modal">
+    <div class="dt-modal-window modal-sm">
+        <div class="dt-modal-head">
+            <h3 id="declaration-check-title">✅ Проверка декларации</h3>
+            <button class="modal-close" onclick="closeDeclarationCheckModal()">✖</button>
+        </div>
+        <div class="dt-modal-body" id="declaration-check-body">Проверка…</div>
+        <div class="dt-modal-foot">
+            <button type="button" class="btn-secondary" onclick="closeDeclarationCheckModal()">Закрыть</button>
+            <a href="{% url 'declaration_export' declaration.id %}?kind=zip" class="btn" style="background:var(--accent);">⬇️ Скачать XML</a>
+        </div>
+    </div>
+</div>
+
+<script id="dt-items-data" type="application/json">{{ items_data_json|safe }}</script>
 {% endblock %}
 
 {% block extra_js %}
@@ -1476,7 +1672,7 @@ function openItemGraphModal(cellEl) {
     }
     document.getElementById('graph-hint').innerHTML = html;
     document.getElementById('graph-modal-meta').textContent =
-        `Товар №${cellEl.closest('.blank-item-card')?.querySelector('.blank-item-head b')?.textContent.replace(/\D/g, '') || '?'} · графа ${code} · сохраняется сразу`;
+        `Товар №${cellEl.closest('.blank-item-card')?.querySelector('.dt-item-no')?.textContent.trim() || '?'} · графа ${code} · сохраняется сразу`;
 
     const extra = document.getElementById('graph-extra-actions');
     extra.innerHTML = '';
@@ -1532,14 +1728,6 @@ async function saveItemChanges(itemId, changes) {
                 }
                 c.classList.toggle('has-value', !!val);
             });
-        if (fieldName === 'description') {
-            const head = document.querySelector(`.blank-cell[data-item-id="${CSS.escape(String(itemId))}"][data-item-field="description"]`)
-                ?.closest('.blank-item-card')?.querySelector('.blank-item-head span');
-            if (head) {
-                const num = head.querySelector('b')?.textContent || '';
-                head.innerHTML = `${escapeHtml(num)} · ${escapeHtml((val || 'без описания').slice(0, 90))}`;
-            }
-        }
     });
     return data;
 }
@@ -1565,11 +1753,16 @@ document.getElementById('graph-modal').addEventListener('click', function(e) {
 
 document.addEventListener('keydown', function(e) {
     if (e.key !== 'Escape') return;
-    const companyOverlay = document.getElementById('company-modal');
-    if (companyOverlay && companyOverlay.classList.contains('active')) {
-        closeCompanyModal();
-    } else {
-        closeGraphModal(false);
+    const overlays = [
+        ['items-manager-modal', closeItemsManagerModal],
+        ['currency-rates-modal', closeCurrencyRatesModal],
+        ['declaration-check-modal', closeDeclarationCheckModal],
+        ['company-modal', closeCompanyModal],
+        ['graph-modal', () => closeGraphModal(false)],
+    ];
+    for (const [id, closeFn] of overlays) {
+        const el = document.getElementById(id);
+        if (el && el.classList.contains('active')) { closeFn(); break; }
     }
 });
 
@@ -1823,6 +2016,175 @@ document.addEventListener('mousedown', function(e) {
     }
 });
 
+// --- Полное окно товаров декларации (drag-and-drop, сортировка, переход) ---
+let managerItems = [];
+let dragRowId = null;
+
+function getItemsData() {
+    const el = document.getElementById('dt-items-data');
+    if (!el) return [];
+    try { return JSON.parse(el.textContent || '[]'); } catch (e) { return []; }
+}
+
+function openItemsManagerModal() {
+    managerItems = getItemsData();
+    renderItemsManagerRows(managerItems);
+    document.getElementById('items-manager-modal').classList.add('active');
+}
+
+function closeItemsManagerModal() {
+    document.getElementById('items-manager-modal').classList.remove('active');
+}
+
+function renderItemsManagerRows(items) {
+    const body = document.getElementById('items-manager-body');
+    const empty = document.getElementById('items-manager-empty');
+    if (!body) return;
+    body.innerHTML = '';
+    empty.style.display = items.length ? 'none' : 'block';
+    items.forEach(item => {
+        const tr = document.createElement('tr');
+        tr.draggable = true;
+        tr.dataset.itemId = String(item.id);
+        if (Number(item.item_number) === Number({{ current_index|add:1 }})) tr.classList.add('is-current');
+        tr.innerHTML = `
+            <td class="dt-drag-handle" title="Перетащить">⋮⋮</td>
+            <td>${escapeHtml(item.item_number)}</td>
+            <td>${escapeHtml(item.description || 'без описания')}</td>
+            <td>${escapeHtml(item.tnved_code || '—')}</td>
+            <td>${escapeHtml(item.gross_weight || '—')}</td>
+            <td>${escapeHtml(item.price || '—')}</td>
+            <td><a href="?item=${escapeHtml(item.item_number)}" class="tool-btn" title="Перейти к товару №${escapeHtml(item.item_number)}">→</a></td>
+        `;
+        tr.addEventListener('dragstart', e => {
+            dragRowId = tr.dataset.itemId;
+            e.dataTransfer.effectAllowed = 'move';
+            try { e.dataTransfer.setData('text/plain', dragRowId); } catch (err) {}
+        });
+        tr.addEventListener('dragover', e => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            tr.classList.add('drag-over');
+        });
+        tr.addEventListener('dragleave', () => tr.classList.remove('drag-over'));
+        tr.addEventListener('drop', e => {
+            e.preventDefault();
+            tr.classList.remove('drag-over');
+            const bodyRows = Array.from(body.querySelectorAll('tr'));
+            const from = bodyRows.findIndex(r => r.dataset.itemId === dragRowId);
+            const to = bodyRows.findIndex(r => r === tr);
+            if (from === -1 || to === -1 || from === to) return;
+            const [moved] = bodyRows.splice(from, 1);
+            bodyRows.splice(to, 0, moved);
+            body.innerHTML = '';
+            bodyRows.forEach(r => body.appendChild(r));
+            managerItems = bodyRows.map(r => managerItems.find(x => String(x.id) === r.dataset.itemId)).filter(Boolean);
+        });
+        tr.addEventListener('dragend', () => {
+            dragRowId = null;
+            body.querySelectorAll('tr').forEach(r => r.classList.remove('drag-over'));
+        });
+        body.appendChild(tr);
+    });
+}
+
+function sortItemsManager(key) {
+    const items = managerItems.slice();
+    if (key === 'number') {
+        items.sort((a, b) => Number(a.item_number) - Number(b.item_number));
+    } else {
+        items.sort((a, b) => String(a[key] || '').localeCompare(String(b[key] || ''), 'ru', {numeric: true}));
+    }
+    managerItems = items;
+    renderItemsManagerRows(items);
+}
+
+async function saveItemsManagerOrder() {
+    const order = managerItems.map(x => Number(x.id));
+    if (!order.length) return;
+    const token = document.querySelector('input[name="csrfmiddlewaretoken"]')?.value || '';
+    try {
+        const res = await fetch('{% url "api_declaration_items_reorder" declaration.id %}', {
+            method: 'POST',
+            headers: {'X-CSRFToken': token, 'X-Requested-With': 'XMLHttpRequest'},
+            body: new URLSearchParams({order: JSON.stringify(order)}),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || 'Ошибка сохранения порядка');
+        window.location.reload();
+    } catch (err) {
+        alert('Не удалось сохранить порядок товаров: ' + err.message);
+    }
+}
+
+// --- Курсы валют ЦБ РФ: USD, EUR и валюты декларации ---
+async function openCurrencyRatesModal() {
+    const body = document.getElementById('currency-rates-body');
+    body.innerHTML = 'Загрузка курсов ЦБ РФ…';
+    document.getElementById('currency-rates-modal').classList.add('active');
+    const codes = ['USD', 'EUR'];
+    const invoiceCurrency = (document.getElementById('id_invoice_currency')?.value || '').trim().toUpperCase();
+    if (invoiceCurrency && !codes.includes(invoiceCurrency)) codes.push(invoiceCurrency);
+    const rows = await Promise.all(codes.map(async code => ({code, data: await fetchCurrencyRate(code)})));
+    body.innerHTML = rows.map(({code, data}) => {
+        if (!data.success) {
+            return `<div class="dt-rate-badge"><b>${escapeHtml(code)}</b> — ${escapeHtml(data.error || 'курс не найден')}</div>`;
+        }
+        return `<div class="dt-rate-badge"><b>${escapeHtml(code)}</b> (${escapeHtml(data.num_code || '')}) · `
+            + `${escapeHtml(data.nominal)} ${escapeHtml(data.code)} = <b>${escapeHtml(data.rate)} ₽</b> `
+            + `<span style="color:var(--text-muted);">на ${escapeHtml(data.date)}</span></div>`;
+    }).join('')
+        + `<div style="margin-top:12px; font-size:12px; color:var(--text-muted);">`
+        + `Курс валюты счёта (графа 22) используется в графе 23. Кнопка «₽ ЦБ» в графе 23 подставляет актуальный курс.` +
+        `</div>`;
+}
+
+function closeCurrencyRatesModal() {
+    document.getElementById('currency-rates-modal').classList.remove('active');
+}
+
+// --- Проверка декларации перед отправкой ---
+async function runDeclarationCheck() {
+    const body = document.getElementById('declaration-check-body');
+    const title = document.getElementById('declaration-check-title');
+    body.innerHTML = 'Проверка граф и XSD-валидация ДТ…';
+    title.textContent = '✅ Проверка декларации';
+    document.getElementById('declaration-check-modal').classList.add('active');
+    try {
+        const res = await fetch('{% url "api_declaration_check" declaration.id %}', {
+            headers: {'X-Requested-With': 'XMLHttpRequest'}
+        });
+        const data = await res.json();
+        const errors = data.errors || (data.error ? [data.error] : []);
+        if (data.success && !errors.length) {
+            body.innerHTML = '<div style="color:var(--accent); font-weight:bold; margin-bottom:8px;">✅ Ошибок не найдено</div>'
+                + '<div style="font-size:12px; color:var(--text-muted);">Все обязательные графы заполнены, XML ДТ прошёл XSD-валидацию 5.28. Можно скачать пакет XML и передать в ФТС.</div>';
+        } else {
+            title.textContent = '⚠️ Найдены ошибки';
+            body.innerHTML = '<div style="color:var(--danger); font-weight:bold; margin-bottom:8px;">Исправьте перед отправкой:</div>'
+                + '<ul style="margin:0; padding-left:20px; font-size:13px;">'
+                + errors.map(e => '<li>' + escapeHtml(e) + '</li>').join('') + '</ul>';
+        }
+    } catch (err) {
+        body.innerHTML = '<div style="color:var(--danger);">Ошибка проверки: ' + escapeHtml(err.message) + '</div>';
+    }
+}
+
+function closeDeclarationCheckModal() {
+    document.getElementById('declaration-check-modal').classList.remove('active');
+}
+
+document.getElementById('items-manager-modal').addEventListener('click', function(e) {
+    if (e.target === this) closeItemsManagerModal();
+});
+document.getElementById('currency-rates-modal').addEventListener('click', function(e) {
+    if (e.target === this) closeCurrencyRatesModal();
+});
+document.getElementById('declaration-check-modal').addEventListener('click', function(e) {
+    if (e.target === this) closeDeclarationCheckModal();
+});
+
 document.addEventListener('DOMContentLoaded', bindCurrencyAutofill);
+
 </script>
 {% endblock %}

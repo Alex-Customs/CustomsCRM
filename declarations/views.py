@@ -45,14 +45,13 @@ def declaration_export(request, declaration_id):
         return redirect('declaration_list')
 
     kind = request.GET.get('kind', 'dt')
-    if kind not in ('dt', 'dts', 'kts'):
+    if kind not in ('dt', 'dts', 'kts', 'zip'):
         messages.error(request, f"Неизвестный вид документа: {kind}")
         return redirect('declaration_detail', declaration_id=decl.pk)
 
-    if kind == 'dt':
-        errors = pre_export_check(decl)
-    else:
-        errors = [] if decl.items.exists() else ["Нет ни одного товара в декларации"]
+    errors = pre_export_check(decl) if kind in ('dt', 'zip') else (
+        [] if decl.items.exists() else ["Нет ни одного товара в декларации"]
+    )
     if errors:
         messages.error(
             request,
@@ -60,17 +59,53 @@ def declaration_export(request, declaration_id):
         )
         return redirect('declaration_detail', declaration_id=decl.pk)
 
+    base = decl.gtd_number or decl.pk
     try:
-        xml_bytes = export_document(decl, kind)
+        if kind == 'zip':
+            import io
+            import zipfile
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
+                for sub in ('dt', 'dts', 'kts'):
+                    zf.writestr(f"{sub.upper()}_{base}.xml", export_document(decl, sub))
+            payload = buf.getvalue()
+            filename = f"XML_{base}.zip"
+            content_type = 'application/zip'
+        else:
+            payload = export_document(decl, kind)
+            filename = f"{kind.upper()}_{base}.xml"
+            content_type = 'application/xml; charset=utf-8'
     except (ValueError, RuntimeError) as exc:
         messages.error(request, str(exc))
         return redirect('declaration_detail', declaration_id=decl.pk)
 
-    filename = f"{kind.upper()}_{decl.gtd_number or decl.pk}.xml"
-    response = HttpResponse(xml_bytes, content_type='application/xml; charset=utf-8')
+    response = HttpResponse(payload, content_type=content_type)
     response['Content-Disposition'] = f'attachment; filename="{filename}"'
-    response['Content-Length'] = len(xml_bytes)
+    response['Content-Length'] = len(payload)
     return response
+
+
+@login_required
+@module_required('declarations', "Модуль «Декларации» отключён.")
+@require_GET
+def api_declaration_check(request, declaration_id):
+    """Проверка декларации перед отправкой: графы + XSD-валидация ДТ."""
+    from .xml.export import export_declaration
+
+    try:
+        decl = Declaration.objects.get(pk=declaration_id)
+    except Declaration.DoesNotExist:
+        return JsonResponse({'success': False, 'errors': ['Декларация не найдена']}, status=404)
+    if not _has_access(request, decl):
+        return JsonResponse({'success': False, 'error': 'Нет доступа'}, status=403)
+
+    errors = pre_export_check(decl)
+    if not errors:
+        try:
+            export_declaration(decl)
+        except (ValueError, RuntimeError) as exc:
+            errors.append(str(exc))
+    return JsonResponse({'success': not errors, 'errors': errors})
 
 
 @login_required
