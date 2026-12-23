@@ -3956,29 +3956,45 @@ def declaration_detail(request, declaration_id):
             flash_messages.error(request, 'Ошибка при сохранении товара. Проверьте поля.')
 
     blank_labels = dict(DECLARATION_FIELDS, **BLANK_EXTRA_LABELS)
+    blank_labels.update({
+        '10': 'Страна перв. назн./посл. отпр.',
+        '13': 'Поворотная ведомость',
+        '27': 'Место погрузки/разгрузки',
+        '28': 'Финансовые и банковские сведения',
+        '49': 'Реквизиты склада',
+        '52': 'Гарантия',
+        '53': 'Орган (и страна) назначения',
+        'B': 'Подробности подсчёта',
+    })
+    blank_map = {}
+    blank_by_code = {}
+    for code, label in blank_labels.items():
+        field_name = FORM_FIELD_MAP.get(code)
+        if code == '22':
+            value = ' '.join(
+                str(x) for x in (declaration.invoice_currency, declaration.invoice_amount)
+                if x not in (None, '')
+            ).strip()
+        elif field_name:
+            v = getattr(declaration, field_name, None)
+            value = '' if v is None else str(v)
+        else:
+            value = ''
+        blank_map[code] = {
+            'code': code,
+            'label': label,
+            'value': value,
+            'has_field': bool(field_name),
+            'field_name': field_name or '',
+        }
+        blank_by_code['g' + str(code)] = blank_map[code]
+    # совместимость
     blank_rows_rendered = []
     for row in BLANK_FORM_ROWS:
-        cells = []
-        for code, span in row:
-            field_name = FORM_FIELD_MAP.get(code)
-            if code == '22':
-                value = ' '.join(
-                    str(x) for x in (declaration.invoice_currency, declaration.invoice_amount)
-                    if x not in (None, '')
-                ).strip()
-            elif field_name:
-                v = getattr(declaration, field_name, None)
-                value = '' if v is None else str(v)
-            else:
-                value = ''
-            cells.append({
-                'code': code,
-                'span': span,
-                'label': blank_labels.get(code, f'Графа {code}'),
-                'value': value,
-                'has_field': bool(field_name),
-            })
-        blank_rows_rendered.append(cells)
+        blank_rows_rendered.append([
+            {**blank_map.get(code, {'code': code, 'label': blank_labels.get(code, code), 'value': '', 'has_field': False, 'field_name': ''}), 'span': span}
+            for code, span in row
+        ])
 
     blank_items = []
     for item in items:
@@ -4015,6 +4031,7 @@ def declaration_detail(request, declaration_id):
         'item_form': item_form,
         'blank_rows': blank_rows_rendered,
         'blank_items': blank_items,
+        'blank_map': blank_by_code,
         'fields_by_code': {f['code']: f for f in fields_rendered},
     })
 

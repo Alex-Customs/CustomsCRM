@@ -310,6 +310,99 @@
     .blank-footnote {
         font-size: 11px; color: var(--text-muted); margin: 8px 0 15px;
     }
+
+    /* === ТОЧНЫЙ МАКЕТ ПЕЧАТНОЙ ДТ === */
+    .dt-form {
+        border: none;
+        font-family: Arial, "Times New Roman", sans-serif;
+        max-width: 735px;
+        margin: 0 auto;
+        box-shadow: 0 6px 24px rgba(0,0,0,0.25);
+        border-top: 1px solid #000;
+        border-left: 1px solid #000;
+        border-right: 1px solid #000;
+    }
+    .dt-topline { display: grid; grid-template-columns: 67.9% 32.1%; border-bottom: 1px solid #000; }
+    .dt-title {
+        display: flex; align-items: center; justify-content: center;
+        border-right: 1px solid #000; padding: 4px 8px;
+        font-size: 11px; font-weight: bold; letter-spacing: 0.7px; text-transform: uppercase;
+        min-height: 22px;
+    }
+    .dt-a .blank-cell { border-right: none; min-height: 22px; padding: 1px 5px; }
+    .dt-grid { display: grid; border-bottom: 1px solid #000; }
+    .dt-grid:last-child { border-bottom: 1px solid #000; }
+    .dt-stack { display: grid; grid-template-rows: 1fr 1fr; min-width: 0; }
+    .dt-stack .blank-cell + .blank-cell { border-top: 1px solid #000; }
+    .dt-cell { border-right: 1px solid #000; border-bottom: none; padding: 2px 4px 3px; min-height: 46px; }
+    .dt-cell:last-child, .dt-stack:last-child .dt-cell { border-right: none; }
+    .dt-cell.dt-tall { min-height: 92px; }
+    .dt-cell.dt-small { min-height: 30px; }
+    .dt-form .blank-head {
+        font-size: 8px; line-height: 1.05; text-transform: none; letter-spacing: 0;
+        margin-bottom: 2px; align-items: flex-start;
+    }
+    .dt-form .blank-head .num {
+        background: transparent; color: #000; padding: 0 2px 0 0;
+        font-size: 8px; font-weight: bold; border-radius: 0;
+    }
+    .dt-form .blank-value { font-size: 10px; line-height: 1.2; color: #000; }
+    .dt-form .blank-value.placeholder { color: transparent; font-style: normal; }
+    .dt-form .blank-cell:hover .blank-value.placeholder { color: #777; }
+    .dt-sub {
+        font-size: 7px; color: #555; border-bottom: 1px solid #888; margin: 1px 0 3px;
+        min-height: 9px;
+    }
+    .dt-goods-head { display: grid; grid-template-columns: 5.3% 94.7%; border-bottom: 1px solid #000; }
+    .dt-goods-no {
+        border-right: 1px solid #000; padding: 3px; font-size: 8px; font-weight: bold;
+        display: flex; align-items: flex-end;
+    }
+    .dt-goods-head .dt-grid { border-bottom: none; }
+    .dt-gh {
+        border-right: 1px solid #000; padding: 2px 4px;
+        font-size: 8px; line-height: 1.1;
+    }
+    .dt-gh:last-child { border-right: none; }
+    .dt-gh .num { font-weight: bold; font-size: 8px; padding-right: 2px; }
+    .blank-item-card.dt-item-card { border: none; border-left: 1px solid #000; border-right: 1px solid #000; margin: 0 auto; max-width: 735px; }
+    .dt-item-head {
+        display: flex; justify-content: space-between; align-items: center; margin: 0 auto;
+        padding: 3px 8px; border-top: 1px solid #000; border-right: 1px solid #000;
+        border-bottom: 1px solid #000; background: #f7f7f7;
+        font-family: Arial, sans-serif; font-size: 11px; color: #000;
+    }
+    .dt-item-head b { color: #000; }
+    .dt-item-head a { color: #0d47a1; text-decoration: none; margin-left: 10px; }
+    .dt-item-head a:hover { text-decoration: underline; }
+    .dt-item-head a.danger { color: #b71c1c; }
+    .dt-item-grid { display: grid; border-bottom: 1px solid #000; }
+    .dt-item-grid:last-child { border-bottom: none; }
+    .dt-item-cell {
+        border-right: 1px solid #000; border-bottom: none;
+        padding: 2px 4px 3px; min-height: 50px; color: #000;
+    }
+    .dt-item-cell:last-child { border-right: none; }
+    .dt-item-cell .blank-value.placeholder { color: #999; font-style: normal; }
+    .dt-bottom-bands {
+        border-top: 2px solid #000; border-bottom: 1px solid #000; margin: 0 auto;
+        background: #fff; color: #000; font-family: Arial, sans-serif;
+        min-height: 26px; padding: 4px 8px; font-size: 9px;
+    }
+    .dt-bottom-bands .dt-bottom-row { display: grid; grid-template-columns: 52.1% 47.9%; }
+    .dt-bottom-bands .dt-bottom-row > div { border-right: 1px solid #000; padding: 2px 6px; }
+    .dt-bottom-bands .dt-bottom-row > div:last-child { border-right: none; }
+
+    @media print {
+        @page { size: A4 portrait; margin: 8mm; }
+        body { background: #fff !important; color: #000 !important; display: block; }
+        .sidebar, .mobile-header, .decl-toolbar, .blank-footnote, .modal-overlay,
+        #blank-field-holder, .items-header, [style*="text-align: right"] { display: none !important; }
+        .content { margin: 0 !important; width: 100% !important; padding: 0 !important; }
+        .dt-form, .dt-item-card, .dt-bottom-bands, .dt-item-head { max-width: none !important; box-shadow: none !important; }
+        .dt-form .blank-value.placeholder, .dt-item-cell .blank-value.placeholder { color: transparent !important; }
+        .dt-item-head a { display: none !important; }
+    }
 </style>
 {% endblock %}
 
@@ -348,6 +441,9 @@
         <button type="submit" name="preset" value="ved" class="tool-btn {% if preset == 'ved' %}active{% endif %}" title="Окна (как ВЭД-декларант)">📋 Окна</button>
         <button type="submit" name="preset" value="alta" class="tool-btn {% if preset == 'alta' %}active{% endif %}" title="Список (как Альта-ГТД)">📊 Список</button>
         <button type="submit" name="preset" value="custom" class="tool-btn {% if preset == 'custom' %}active{% endif %}" title="Свой бланк ДТ: клик по графе открывает окно заполнения">🧾 Свой (бланк)</button>
+        {% if preset == 'custom' %}
+            <button type="button" class="tool-btn" onclick="window.print()" title="Распечатать бланк ДТ на A4">🖨️ Печать бланка</button>
+        {% endif %}
     </form>
 </div>
 
@@ -357,32 +453,203 @@
     <input type="hidden" name="save_declaration" value="1">
 
     {% if preset == 'custom' %}
-        <!-- РЕЖИМ «СВОЙ»: БЛАНК ДТ -->
-        <div class="blank-sheet">
-            <div class="blank-sheet-title">
-                <span>Таможенная декларация</span>
-                <small>{{ declaration.index|default:'Новая декларация' }} · клик по графе — заполнить в окне</small>
-            </div>
-            {% for row in blank_rows %}
-                <div class="blank-grid">
-                    {% for cell in row %}
-                        <div class="blank-cell graph-cell{% if cell.value %} has-value{% endif %}{% if cell.code == '31' or cell.code == '44' or cell.code == '54' %} blank-wide{% endif %}"
-                             data-graph-code="{{ cell.code }}"
-                             data-graph-name="{{ cell.label|escape }}"
-                             {% if cell.has_field %}data-use-holder="1"{% endif %}
-                             style="grid-column: span {{ cell.span }};"
-                             title="Графа {{ cell.code }} — {{ cell.label }} (нажмите, чтобы заполнить)"
-                             onclick="openGraphModal('{{ cell.code }}')">
-                            <div class="blank-head"><span class="num">{{ cell.code }}</span> {{ cell.label }}</div>
-                            <div class="blank-value{% if not cell.value %} placeholder{% endif %}">
-                                {% if cell.value %}{{ cell.value }}{% elif cell.code == '44' %}📎 Документы →{% else %}—{% endif %}
-                            </div>
-                        </div>
-                    {% endfor %}
+        <!-- РЕЖИМ «СВОЙ»: БЛАНК ДТ (макет по печатной декларации) -->
+        <div class="blank-sheet dt-form">
+            <div class="dt-topline">
+                <div class="dt-title">ДЕКЛАРАЦИЯ НА ТОВАРЫ</div>
+                <div class="dt-a">
+                    <div class="blank-cell graph-cell{% if blank_map.gA.value %} has-value{% endif %}" data-graph-code="A" data-graph-name="A — Служебные отметки" onclick="openGraphModal('A', this)" title="A — Служебные отметки">
+                        <div class="blank-head"><span class="num">A</span> СЛУЖЕБНЫЕ ОТМЕТКИ</div>
+                        <div class="blank-value{% if not blank_map.gA.value %} placeholder{% endif %}">{% if blank_map.gA.value %}{{ blank_map.gA.value }}{% else %}—{% endif %}</div>
+                    </div>
                 </div>
-            {% endfor %}
+            </div>
+
+            <!-- Ряд 1-7 -->
+            <div class="dt-grid" style="grid-template-columns: 52.1% 13.5% 10.5% 10.5% 13.4%;">
+                <div class="blank-cell graph-cell dt-cell{% if blank_map.g2.value %} has-value{% endif %}" data-graph-code="2" data-graph-name="Отправитель/Экспортёр" data-use-holder="1" onclick="openGraphModal('2', this)">
+                    <div class="blank-head"><span class="num">2</span> Отправитель/Экспортёр</div>
+                    <div class="dt-sub">№</div>
+                    <div class="blank-value{% if not blank_map.g2.value %} placeholder{% endif %}">{% if blank_map.g2.value %}{{ blank_map.g2.value }}{% else %}—{% endif %}</div>
+                </div>
+                <div class="dt-stack">
+                    <div class="blank-cell graph-cell dt-cell{% if blank_map.g1.value %} has-value{% endif %}" data-graph-code="1" data-graph-name="Декларация" data-use-holder="1" onclick="openGraphModal('1', this)">
+                        <div class="blank-head"><span class="num">1</span> ДЕКЛАРАЦИЯ</div>
+                        <div class="blank-value{% if not blank_map.g1.value %} placeholder{% endif %}">{% if blank_map.g1.value %}{{ blank_map.g1.value }}{% else %}—{% endif %}</div>
+                    </div>
+                    <div class="blank-cell graph-cell dt-cell{% if blank_map.g3.value %} has-value{% endif %}" data-graph-code="3" data-graph-name="Формы" data-use-holder="1" onclick="openGraphModal('3', this)">
+                        <div class="blank-head"><span class="num">3</span> Формы</div>
+                        <div class="blank-value{% if not blank_map.g3.value %} placeholder{% endif %}">{% if blank_map.g3.value %}{{ blank_map.g3.value }}{% else %}—{% endif %}</div>
+                    </div>
+                </div>
+                <div class="blank-cell graph-cell dt-cell{% if blank_map.g4.value %} has-value{% endif %}" data-graph-code="4" data-graph-name="Отгр. спецификации" data-use-holder="1" onclick="openGraphModal('4', this)">
+                    <div class="blank-head"><span class="num">4</span> Отгр. спец.</div>
+                    <div class="blank-value{% if not blank_map.g4.value %} placeholder{% endif %}">{% if blank_map.g4.value %}{{ blank_map.g4.value }}{% else %}—{% endif %}</div>
+                </div>
+                <div class="dt-stack">
+                    <div class="blank-cell graph-cell dt-cell dt-small{% if blank_map.g5.value %} has-value{% endif %}" data-graph-code="5" data-graph-name="Всего товаров" data-use-holder="1" onclick="openGraphModal('5', this)">
+                        <div class="blank-head"><span class="num">5</span> Всего товаров</div>
+                        <div class="blank-value{% if not blank_map.g5.value %} placeholder{% endif %}">{% if blank_map.g5.value %}{{ blank_map.g5.value }}{% else %}—{% endif %}</div>
+                    </div>
+                    <div class="blank-cell graph-cell dt-cell dt-small{% if blank_map.g6.value %} has-value{% endif %}" data-graph-code="6" data-graph-name="Всего мест" data-use-holder="1" onclick="openGraphModal('6', this)">
+                        <div class="blank-head"><span class="num">6</span> Всего мест</div>
+                        <div class="blank-value{% if not blank_map.g6.value %} placeholder{% endif %}">{% if blank_map.g6.value %}{{ blank_map.g6.value }}{% else %}—{% endif %}</div>
+                    </div>
+                </div>
+                <div class="blank-cell graph-cell dt-cell{% if blank_map.g7.value %} has-value{% endif %}" data-graph-code="7" data-graph-name="Справочный номер" data-use-holder="1" onclick="openGraphModal('7', this)">
+                    <div class="blank-head"><span class="num">7</span> Справочный номер</div>
+                    <div class="blank-value{% if not blank_map.g7.value %} placeholder{% endif %}">{% if blank_map.g7.value %}{{ blank_map.g7.value }}{% else %}—{% endif %}</div>
+                </div>
+            </div>
+
+            <!-- Ряд 8-9 -->
+            <div class="dt-grid" style="grid-template-columns: 52.1% 47.9%;">
+                <div class="blank-cell graph-cell dt-cell dt-tall{% if blank_map.g8.value %} has-value{% endif %}" data-graph-code="8" data-graph-name="Получатель" data-use-holder="1" onclick="openGraphModal('8', this)">
+                    <div class="blank-head"><span class="num">8</span> Получатель</div>
+                    <div class="dt-sub">№</div>
+                    <div class="blank-value{% if not blank_map.g8.value %} placeholder{% endif %}">{% if blank_map.g8.value %}{{ blank_map.g8.value }}{% else %}—{% endif %}</div>
+                </div>
+                <div class="blank-cell graph-cell dt-cell dt-tall{% if blank_map.g9.value %} has-value{% endif %}" data-graph-code="9" data-graph-name="Лицо, ответственное за финансовое урегулирование" data-use-holder="1" onclick="openGraphModal('9', this)">
+                    <div class="blank-head"><span class="num">9</span> Лицо, ответственное за фин. урегулир.</div>
+                    <div class="dt-sub">№</div>
+                    <div class="blank-value{% if not blank_map.g9.value %} placeholder{% endif %}">{% if blank_map.g9.value %}{{ blank_map.g9.value }}{% else %}—{% endif %}</div>
+                </div>
+            </div>
+
+            <!-- Ряд 14 / 10-11-12-13 -->
+            <div class="dt-grid" style="grid-template-columns: 52.1% 6.3% 9.5% 28.5% 3.6%;">
+                <div class="blank-cell graph-cell dt-cell dt-tall{% if blank_map.g14.value %} has-value{% endif %}" data-graph-code="14" data-graph-name="Декларант" data-use-holder="1" onclick="openGraphModal('14', this)">
+                    <div class="blank-head"><span class="num">14</span> Декларант</div>
+                    <div class="dt-sub">№</div>
+                    <div class="blank-value{% if not blank_map.g14.value %} placeholder{% endif %}">{% if blank_map.g14.value %}{{ blank_map.g14.value }}{% else %}—{% endif %}</div>
+                </div>
+                <div class="blank-cell graph-cell dt-cell{% if blank_map.g10.value %} has-value{% endif %}" data-graph-code="10" data-graph-name="Стр. перв. назн./посл. отпр." onclick="openGraphModal('10', this)">
+                    <div class="blank-head"><span class="num">10</span> Стр. перв. назн./посл. отп.</div>
+                    <div class="blank-value{% if not blank_map.g10.value %} placeholder{% endif %}">{% if blank_map.g10.value %}{{ blank_map.g10.value }}{% else %}—{% endif %}</div>
+                </div>
+                <div class="blank-cell graph-cell dt-cell{% if blank_map.g11.value %} has-value{% endif %}" data-graph-code="11" data-graph-name="Торгующая страна" data-use-holder="1" onclick="openGraphModal('11', this)">
+                    <div class="blank-head"><span class="num">11</span> Торг. страна</div>
+                    <div class="blank-value{% if not blank_map.g11.value %} placeholder{% endif %}">{% if blank_map.g11.value %}{{ blank_map.g11.value }}{% else %}—{% endif %}</div>
+                </div>
+                <div class="blank-cell graph-cell dt-cell{% if blank_map.g12.value %} has-value{% endif %}" data-graph-code="12" data-graph-name="Общая таможенная стоимость" data-use-holder="1" onclick="openGraphModal('12', this)">
+                    <div class="blank-head"><span class="num">12</span> Общая таможенная стоимость</div>
+                    <div class="blank-value{% if not blank_map.g12.value %} placeholder{% endif %}">{% if blank_map.g12.value %}{{ blank_map.g12.value }}{% else %}—{% endif %}</div>
+                </div>
+                <div class="blank-cell graph-cell dt-cell{% if blank_map.g13.value %} has-value{% endif %}" data-graph-code="13" data-graph-name="Поворотная ведомость" onclick="openGraphModal('13', this)">
+                    <div class="blank-head"><span class="num">13</span></div>
+                    <div class="blank-value{% if not blank_map.g13.value %} placeholder{% endif %}">{% if blank_map.g13.value %}{{ blank_map.g13.value }}{% else %}—{% endif %}</div>
+                </div>
+            </div>
+
+            <!-- Ряд 15-17 -->
+            <div class="dt-grid" style="grid-template-columns: 52.1% 24.7% 10.6% 12.6%;">
+                <div class="dt-stack">
+                    <div class="blank-cell graph-cell dt-cell{% if blank_map.g15.value %} has-value{% endif %}" data-graph-code="15" data-graph-name="Страна отправления" data-use-holder="1" onclick="openGraphModal('15', this)">
+                        <div class="blank-head"><span class="num">15</span> Страна отправления</div>
+                        <div class="blank-value{% if not blank_map.g15.value %} placeholder{% endif %}">{% if blank_map.g15.value %}{{ blank_map.g15.value }}{% else %}—{% endif %}</div>
+                    </div>
+                    <div class="blank-cell graph-cell dt-cell{% if blank_map.g16.value %} has-value{% endif %}" data-graph-code="16" data-graph-name="Страна происхождения" data-use-holder="1" onclick="openGraphModal('16', this)">
+                        <div class="blank-head"><span class="num">16</span> Страна происхождения</div>
+                        <div class="blank-value{% if not blank_map.g16.value %} placeholder{% endif %}">{% if blank_map.g16.value %}{{ blank_map.g16.value }}{% else %}—{% endif %}</div>
+                    </div>
+                </div>
+                <div class="dt-stack">
+                    <div class="blank-cell graph-cell dt-cell" data-graph-code="15" data-graph-name="Страна отправления (код)" data-use-holder="1" onclick="openGraphModal('15', this)">
+                        <div class="blank-head"><span class="num">15</span> Код страны отпр. <span style="margin-left:auto">a</span> <span style="margin-left:10px">b</span></div>
+                        <div class="blank-value{% if not blank_map.g15.value %} placeholder{% endif %}">{% if blank_map.g15.value %}{{ blank_map.g15.value }}{% else %}—{% endif %}</div>
+                    </div>
+                    <div class="blank-cell graph-cell dt-cell{% if blank_map.g17.value %} has-value{% endif %}" data-graph-code="17" data-graph-name="Страна назначения" data-use-holder="1" onclick="openGraphModal('17', this)">
+                        <div class="blank-head"><span class="num">17</span> Страна назначения</div>
+                        <div class="blank-value{% if not blank_map.g17.value %} placeholder{% endif %}">{% if blank_map.g17.value %}{{ blank_map.g17.value }}{% else %}—{% endif %}</div>
+                    </div>
+                </div>
+                <div class="blank-cell graph-cell dt-cell" data-graph-code="17" data-graph-name="Код страны назначения" data-use-holder="1" onclick="openGraphModal('17', this)">
+                    <div class="blank-head"><span class="num">17</span> Код страны назнач. <span style="margin-left:auto">a</span> <span style="margin-left:8px">b</span></div>
+                    <div class="blank-value{% if not blank_map.g17.value %} placeholder{% endif %}">{% if blank_map.g17.value %}{{ blank_map.g17.value }}{% else %}—{% endif %}</div>
+                </div>
+                <div class="dt-stack">
+                    <div class="blank-cell graph-cell dt-cell{% if blank_map.g20.value %} has-value{% endif %}" data-graph-code="20" data-graph-name="Условия поставки" data-use-holder="1" onclick="openGraphModal('20', this)">
+                        <div class="blank-head"><span class="num">20</span> Условия поставки</div>
+                        <div class="blank-value{% if not blank_map.g20.value %} placeholder{% endif %}">{% if blank_map.g20.value %}{{ blank_map.g20.value }}{% else %}—{% endif %}</div>
+                    </div>
+                    <div class="blank-cell graph-cell dt-cell" data-graph-code="19" data-graph-name="Контейнер" data-use-holder="1" onclick="openGraphModal('19', this)">
+                        <div class="blank-head"><span class="num">19</span> Конт.</div>
+                        <div class="blank-value{% if not blank_map.g19.value %} placeholder{% endif %}">{% if blank_map.g19.value %}{{ blank_map.g19.value }}{% else %}—{% endif %}</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Ряд 18-21-22-23-24 -->
+            <div class="dt-grid" style="grid-template-columns: 52.1% 24.7% 10.6% 12.6%;">
+                <div class="dt-stack">
+                    <div class="blank-cell graph-cell dt-cell{% if blank_map.g18.value %} has-value{% endif %}" data-graph-code="18" data-graph-name="Идентификация и страна регистр. ТС при отправлении/прибытии" data-use-holder="1" onclick="openGraphModal('18', this)">
+                        <div class="blank-head"><span class="num">18</span> Идентификация и страна регистр. ТС при отправлении/прибытии</div>
+                        <div class="blank-value{% if not blank_map.g18.value %} placeholder{% endif %}">{% if blank_map.g18.value %}{{ blank_map.g18.value }}{% else %}—{% endif %}</div>
+                    </div>
+                    <div class="blank-cell graph-cell dt-cell{% if blank_map.g21.value %} has-value{% endif %}" data-graph-code="21" data-graph-name="Идентификация и страна регистр. актив. ТС на границе" data-use-holder="1" onclick="openGraphModal('21', this)">
+                        <div class="blank-head"><span class="num">21</span> Идентификация и страна регистр. актив. ТС на границе</div>
+                        <div class="blank-value{% if not blank_map.g21.value %} placeholder{% endif %}">{% if blank_map.g21.value %}{{ blank_map.g21.value }}{% else %}—{% endif %}</div>
+                    </div>
+                </div>
+                <div class="blank-cell graph-cell dt-cell dt-tall{% if blank_map.g22.value %} has-value{% endif %}" data-graph-code="22" data-graph-name="Валюта и общая сумма по счёту" data-use-holder="1" onclick="openGraphModal('22', this)">
+                    <div class="blank-head"><span class="num">22</span> Валюта и общая сумма по счёту</div>
+                    <div class="blank-value{% if not blank_map.g22.value %} placeholder{% endif %}">{% if blank_map.g22.value %}{{ blank_map.g22.value }}{% else %}—{% endif %}</div>
+                </div>
+                <div class="blank-cell graph-cell dt-cell dt-tall{% if blank_map.g23.value %} has-value{% endif %}" data-graph-code="23" data-graph-name="Курс валюты" data-use-holder="1" onclick="openGraphModal('23', this)">
+                    <div class="blank-head"><span class="num">23</span> Курс валюты</div>
+                    <div class="blank-value{% if not blank_map.g23.value %} placeholder{% endif %}">{% if blank_map.g23.value %}{{ blank_map.g23.value }}{% else %}—{% endif %}</div>
+                </div>
+                <div class="blank-cell graph-cell dt-cell dt-tall{% if blank_map.g24.value %} has-value{% endif %}" data-graph-code="24" data-graph-name="Характер сделки" data-use-holder="1" onclick="openGraphModal('24', this)">
+                    <div class="blank-head"><span class="num">24</span> Характер сделки</div>
+                    <div class="blank-value{% if not blank_map.g24.value %} placeholder{% endif %}">{% if blank_map.g24.value %}{{ blank_map.g24.value }}{% else %}—{% endif %}</div>
+                </div>
+            </div>
+
+            <!-- Ряд 25-30 -->
+            <div class="dt-grid" style="grid-template-columns: 13.2% 13.1% 25.8% 24.7% 23.2%;">
+                <div class="blank-cell graph-cell dt-cell{% if blank_map.g25.value %} has-value{% endif %}" data-graph-code="25" data-graph-name="Вид транспорта на границе" data-use-holder="1" onclick="openGraphModal('25', this)">
+                    <div class="blank-head"><span class="num">25</span> Вид транспорта на границе</div>
+                    <div class="blank-value{% if not blank_map.g25.value %} placeholder{% endif %}">{% if blank_map.g25.value %}{{ blank_map.g25.value }}{% else %}—{% endif %}</div>
+                </div>
+                <div class="blank-cell graph-cell dt-cell{% if blank_map.g26.value %} has-value{% endif %}" data-graph-code="26" data-graph-name="Вид транспорта внутри страны" data-use-holder="1" onclick="openGraphModal('26', this)">
+                    <div class="blank-head"><span class="num">26</span> Вид транспорта внутри страны</div>
+                    <div class="blank-value{% if not blank_map.g26.value %} placeholder{% endif %}">{% if blank_map.g26.value %}{{ blank_map.g26.value }}{% else %}—{% endif %}</div>
+                </div>
+                <div class="dt-stack">
+                    <div class="blank-cell graph-cell dt-cell{% if blank_map.g29.value %} has-value{% endif %}" data-graph-code="29" data-graph-name="Таможенный орган" data-use-holder="1" onclick="openGraphModal('29', this)">
+                        <div class="blank-head"><span class="num">29</span> Орган въезда/выезда</div>
+                        <div class="blank-value{% if not blank_map.g29.value %} placeholder{% endif %}">{% if blank_map.g29.value %}{{ blank_map.g29.value }}{% else %}—{% endif %}</div>
+                    </div>
+                    <div class="blank-cell graph-cell dt-cell{% if blank_map.g30.value %} has-value{% endif %}" data-graph-code="30" data-graph-name="Местонахождение товаров" data-use-holder="1" onclick="openGraphModal('30', this)">
+                        <div class="blank-head"><span class="num">30</span> Местонахождение товаров</div>
+                        <div class="blank-value{% if not blank_map.g30.value %} placeholder{% endif %}">{% if blank_map.g30.value %}{{ blank_map.g30.value }}{% else %}—{% endif %}</div>
+                    </div>
+                </div>
+                <div class="blank-cell graph-cell dt-cell dt-tall{% if blank_map.g27.value %} has-value{% endif %}" data-graph-code="27" data-graph-name="Место погрузки/разгрузки" onclick="openGraphModal('27', this)">
+                    <div class="blank-head"><span class="num">27</span> Место погрузки/разгрузки</div>
+                    <div class="blank-value{% if not blank_map.g27.value %} placeholder{% endif %}">{% if blank_map.g27.value %}{{ blank_map.g27.value }}{% else %}—{% endif %}</div>
+                </div>
+                <div class="blank-cell graph-cell dt-cell dt-tall{% if blank_map.g28.value %} has-value{% endif %}" data-graph-code="28" data-graph-name="Финансовые и банковские сведения" onclick="openGraphModal('28', this)">
+                    <div class="blank-head"><span class="num">28</span> Финансовые и банк. сведения</div>
+                    <div class="blank-value{% if not blank_map.g28.value %} placeholder{% endif %}">{% if blank_map.g28.value %}{{ blank_map.g28.value }}{% else %}—{% endif %}</div>
+                </div>
+            </div>
+
+            <!-- Шапка товаров (как в печатной ДТ) -->
+            <div class="dt-goods-head">
+                <div class="dt-goods-no">№</div>
+                <div class="dt-goods-main">
+                    <div class="dt-grid" style="grid-template-columns: 58.4% 7.0% 11.5% 23.1%;">
+                        <div class="dt-gh"><span class="num">31</span> Грузовые места и описание товаров — Маркировка и количество — № контейнеров — Кол-во и отличит. особенности товаров</div>
+                        <div class="dt-gh"><span class="num">32</span> Товар №</div>
+                        <div class="dt-gh"><span class="num">33</span> Код товара</div>
+                        <div class="dt-gh"><span class="num">34</span> Страна происх. / <span class="num">35</span> Вес брутто (кг) / <span class="num">36</span> Преференция</div>
+                    </div>
+                </div>
+            </div>
         </div>
-        <div class="blank-footnote">Нажмите на любую графу бланка, чтобы открыть окно заполнения с подсказкой. Изменения сохраняются кнопкой «Сохранить декларацию».</div>
+
+        <div class="blank-footnote">Бланк оформлен по структуре печатной ДТ. Нажмите на графу, чтобы заполнить её в окне. Графы ДТ сохраняются кнопкой «Сохранить декларацию», графы товара — сразу.</div>
 
         <!-- Реальные поля формы ДТ (переносятся в окно графы при клике) -->
         <div id="blank-field-holder" style="display: none;">
@@ -407,7 +674,7 @@
                 {% for f in fields %}
                     {% if f.field and f.is_visible %}
                         <div class="field-cell graph-cell" data-graph-code="{{ f.code }}" data-graph-name="{{ f.name|escape }}" style="grid-column: span {{ f.width_span|default:1 }};">
-                            <div class="field-label graph-label-trigger" title="{{ f.name }} — нажмите, чтобы открыть графу в окне" onclick="openGraphModal('{{ f.code }}')">
+                            <div class="field-label graph-label-trigger" title="{{ f.name }} — нажмите, чтобы открыть графу в окне" onclick="openGraphModal('{{ f.code }}', this)">
                                 <span class="num">{{ f.code }}</span> {{ f.name }}
                                 <button type="button" class="graph-open-btn" title="Открыть графу в окне">↗</button>
                             </div>
@@ -550,42 +817,205 @@
     {% elif preset == 'custom' %}
         {% if blank_items %}
             {% for bi in blank_items %}
-                <div class="blank-item-card" style="margin: 12px;">
-                    <div class="blank-item-head">
-                        <span><b>Товар №{{ bi.item_number }}</b> · {{ bi.description|truncatechars:90|default:'без описания' }}</span>
-                        <span>
-                            <a href="{% url 'declaration_item_edit' declaration.id bi.id %}">✏️ Полная карточка</a>
-                            <a href="{% url 'declaration_item_delete' declaration.id bi.id %}" onclick="return confirm('Удалить товар?')" style="color: #b71c1c;">🗑️</a>
-                        </span>
-                    </div>
-                    {% for row in bi.rows %}
-                        <div class="blank-grid blank-item-grid">
-                            {% for cell in row %}
-                                <div class="blank-cell blank-item-cell{% if cell.value %} has-value{% endif %}"
-                                     style="grid-column: span {{ cell.span }};"
-                                     data-item-id="{{ bi.id }}"
-                                     data-item-graph="{{ cell.code }}"
-                                     data-item-field="{{ cell.field|default:'' }}"
-                                     data-value="{{ cell.value|escape }}"
-                                     title="Графа {{ cell.code }} — {{ cell.label }} (нажмите, чтобы заполнить)"
-                                     onclick="openItemGraphModal(this)">
-                                    <div class="blank-head"><span class="num">{{ cell.code }}</span> {{ cell.label }}</div>
-                                    <div class="blank-value{% if not cell.value %} placeholder{% endif %}">
-                                        {% if cell.value %}{{ cell.value }}{% elif cell.code == '44' %}📎 Документы →{% else %}—{% endif %}
-                                    </div>
-                                </div>
+                <div class="dt-item-head" style="max-width: 735px;">
+                    <span><b>Товар №{{ bi.item_number }}</b> · {{ bi.description|truncatechars:90|default:'без описания' }}</span>
+                    <span>
+                        <a href="{% url 'declaration_item_edit' declaration.id bi.id %}">✏️ Полная карточка</a>
+                        <a href="{% url 'declaration_item_delete' declaration.id bi.id %}" onclick="return confirm('Удалить товар?')" class="danger">🗑️</a>
+                    </span>
+                </div>
+                <div class="blank-item-card dt-item-card">
+                    <div class="dt-item-grid" style="grid-template-columns: 58.4% 41.6%;">
+                        <!-- Левая часть: 31 и 44 -->
+                        <div class="dt-stack dt-item-left">
+                            {% for row in bi.rows %}
+                                {% for cell in row %}
+                                    {% if cell.code == '31' or cell.code == '44' %}
+                                        <div class="blank-cell dt-item-cell{% if cell.value %} has-value{% endif %}"
+                                             data-item-id="{{ bi.id }}"
+                                             data-item-graph="{{ cell.code }}"
+                                             data-item-field="{{ cell.field|default:'' }}"
+                                             data-value="{{ cell.value|escape }}"
+                                             title="Графа {{ cell.code }} — {{ cell.label }} (нажмите, чтобы заполнить)"
+                                             onclick="openItemGraphModal(this)">
+                                            <div class="blank-head"><span class="num">{{ cell.code }}</span> {{ cell.label }}</div>
+                                            <div class="blank-value{% if not cell.value %} placeholder{% endif %}">
+                                                {% if cell.value %}{{ cell.value }}{% elif cell.code == '44' %}📎 Документы →{% else %}—{% endif %}
+                                            </div>
+                                        </div>
+                                    {% endif %}
+                                {% endfor %}
                             {% endfor %}
                         </div>
-                    {% endfor %}
+                        <!-- Правая часть: 32-46 в раскладке печатной ДТ -->
+                        <div class="dt-item-right">
+                            <div class="dt-item-grid" style="grid-template-columns: 18% 26% 56%;">
+                                {% for row in bi.rows %}{% for cell in row %}{% if cell.code == '32' %}
+                                    <div class="blank-cell dt-item-cell{% if cell.value %} has-value{% endif %}" data-item-id="{{ bi.id }}" data-item-graph="32" data-item-field="{{ cell.field|default:'' }}" data-value="{{ cell.value|escape }}" title="Графа 32 — {{ cell.label }}" onclick="openItemGraphModal(this)">
+                                        <div class="blank-head"><span class="num">32</span> {{ cell.label }}</div>
+                                        <div class="blank-value{% if not cell.value %} placeholder{% endif %}">{% if cell.value %}{{ cell.value }}{% else %}—{% endif %}</div>
+                                    </div>
+                                {% endif %}{% endfor %}{% endfor %}
+                                {% for row in bi.rows %}{% for cell in row %}{% if cell.code == '33' %}
+                                    <div class="blank-cell dt-item-cell{% if cell.value %} has-value{% endif %}" data-item-id="{{ bi.id }}" data-item-graph="33" data-item-field="{{ cell.field|default:'' }}" data-value="{{ cell.value|escape }}" title="Графа 33 — {{ cell.label }}" onclick="openItemGraphModal(this)">
+                                        <div class="blank-head"><span class="num">33</span> {{ cell.label }}</div>
+                                        <div class="blank-value{% if not cell.value %} placeholder{% endif %}">{% if cell.value %}{{ cell.value }}{% else %}—{% endif %}</div>
+                                    </div>
+                                {% endif %}{% endfor %}{% endfor %}
+                                <div class="blank-cell dt-item-cell" style="cursor: default;">
+                                    <div class="blank-head"><span class="num">34</span> Страна происх. / <span class="num">36</span> Преференция</div>
+                                    <div class="blank-value placeholder">—</div>
+                                </div>
+                            </div>
+                            <div class="dt-item-grid" style="grid-template-columns: 25% 45% 30%;">
+                                {% for row in bi.rows %}{% for cell in row %}{% if cell.code == '34' %}
+                                    <div class="blank-cell dt-item-cell{% if cell.value %} has-value{% endif %}" data-item-id="{{ bi.id }}" data-item-graph="34" data-item-field="{{ cell.field|default:'' }}" data-value="{{ cell.value|escape }}" title="Графа 34 — {{ cell.label }}" onclick="openItemGraphModal(this)">
+                                        <div class="blank-head"><span class="num">34</span> Страна происх. a / b</div>
+                                        <div class="blank-value{% if not cell.value %} placeholder{% endif %}">{% if cell.value %}{{ cell.value }}{% else %}—{% endif %}</div>
+                                    </div>
+                                {% endif %}{% endfor %}{% endfor %}
+                                {% for row in bi.rows %}{% for cell in row %}{% if cell.code == '35' %}
+                                    <div class="blank-cell dt-item-cell{% if cell.value %} has-value{% endif %}" data-item-id="{{ bi.id }}" data-item-graph="35" data-item-field="{{ cell.field|default:'' }}" data-value="{{ cell.value|escape }}" title="Графа 35 — {{ cell.label }}" onclick="openItemGraphModal(this)">
+                                        <div class="blank-head"><span class="num">35</span> {{ cell.label }}</div>
+                                        <div class="blank-value{% if not cell.value %} placeholder{% endif %}">{% if cell.value %}{{ cell.value }}{% else %}—{% endif %}</div>
+                                    </div>
+                                {% endif %}{% endfor %}{% endfor %}
+                                {% for row in bi.rows %}{% for cell in row %}{% if cell.code == '36' %}
+                                    <div class="blank-cell dt-item-cell{% if cell.value %} has-value{% endif %}" data-item-id="{{ bi.id }}" data-item-graph="36" data-item-field="{{ cell.field|default:'' }}" data-value="{{ cell.value|escape }}" title="Графа 36 — {{ cell.label }}" onclick="openItemGraphModal(this)">
+                                        <div class="blank-head"><span class="num">36</span> {{ cell.label }}</div>
+                                        <div class="blank-value{% if not cell.value %} placeholder{% endif %}">{% if cell.value %}{{ cell.value }}{% else %}—{% endif %}</div>
+                                    </div>
+                                {% endif %}{% endfor %}{% endfor %}
+                            </div>
+                            <div class="dt-item-grid" style="grid-template-columns: 25% 45% 30%;">
+                                {% for row in bi.rows %}{% for cell in row %}{% if cell.code == '37' %}
+                                    <div class="blank-cell dt-item-cell{% if cell.value %} has-value{% endif %}" data-item-id="{{ bi.id }}" data-item-graph="37" data-item-field="{{ cell.field|default:'' }}" data-value="{{ cell.value|escape }}" title="Графа 37 — {{ cell.label }}" onclick="openItemGraphModal(this)">
+                                        <div class="blank-head"><span class="num">37</span> {{ cell.label }}</div>
+                                        <div class="blank-value{% if not cell.value %} placeholder{% endif %}">{% if cell.value %}{{ cell.value }}{% else %}—{% endif %}</div>
+                                    </div>
+                                {% endif %}{% endfor %}{% endfor %}
+                                {% for row in bi.rows %}{% for cell in row %}{% if cell.code == '38' %}
+                                    <div class="blank-cell dt-item-cell{% if cell.value %} has-value{% endif %}" data-item-id="{{ bi.id }}" data-item-graph="38" data-item-field="{{ cell.field|default:'' }}" data-value="{{ cell.value|escape }}" title="Графа 38 — {{ cell.label }}" onclick="openItemGraphModal(this)">
+                                        <div class="blank-head"><span class="num">38</span> {{ cell.label }}</div>
+                                        <div class="blank-value{% if not cell.value %} placeholder{% endif %}">{% if cell.value %}{{ cell.value }}{% else %}—{% endif %}</div>
+                                    </div>
+                                {% endif %}{% endfor %}{% endfor %}
+                                {% for row in bi.rows %}{% for cell in row %}{% if cell.code == '39' %}
+                                    <div class="blank-cell dt-item-cell{% if cell.value %} has-value{% endif %}" data-item-id="{{ bi.id }}" data-item-graph="39" data-item-field="{{ cell.field|default:'' }}" data-value="{{ cell.value|escape }}" title="Графа 39 — {{ cell.label }}" onclick="openItemGraphModal(this)">
+                                        <div class="blank-head"><span class="num">39</span> {{ cell.label }}</div>
+                                        <div class="blank-value{% if not cell.value %} placeholder{% endif %}">{% if cell.value %}{{ cell.value }}{% else %}—{% endif %}</div>
+                                    </div>
+                                {% endif %}{% endfor %}{% endfor %}
+                            </div>
+                            <div class="dt-item-grid" style="grid-template-columns: 100%;">
+                                {% for row in bi.rows %}{% for cell in row %}{% if cell.code == '40' %}
+                                    <div class="blank-cell dt-item-cell{% if cell.value %} has-value{% endif %}" data-item-id="{{ bi.id }}" data-item-graph="40" data-item-field="{{ cell.field|default:'' }}" data-value="{{ cell.value|escape }}" title="Графа 40 — {{ cell.label }}" onclick="openItemGraphModal(this)">
+                                        <div class="blank-head"><span class="num">40</span> {{ cell.label }}</div>
+                                        <div class="blank-value{% if not cell.value %} placeholder{% endif %}">{% if cell.value %}{{ cell.value }}{% else %}—{% endif %}</div>
+                                    </div>
+                                {% endif %}{% endfor %}{% endfor %}
+                            </div>
+                            <div class="dt-item-grid" style="grid-template-columns: 44% 36% 20%;">
+                                {% for row in bi.rows %}{% for cell in row %}{% if cell.code == '41' %}
+                                    <div class="blank-cell dt-item-cell{% if cell.value %} has-value{% endif %}" data-item-id="{{ bi.id }}" data-item-graph="41" data-item-field="{{ cell.field|default:'' }}" data-value="{{ cell.value|escape }}" title="Графа 41 — {{ cell.label }}" onclick="openItemGraphModal(this)">
+                                        <div class="blank-head"><span class="num">41</span> {{ cell.label }}</div>
+                                        <div class="blank-value{% if not cell.value %} placeholder{% endif %}">{% if cell.value %}{{ cell.value }}{% else %}—{% endif %}</div>
+                                    </div>
+                                {% endif %}{% endfor %}{% endfor %}
+                                {% for row in bi.rows %}{% for cell in row %}{% if cell.code == '42' %}
+                                    <div class="blank-cell dt-item-cell{% if cell.value %} has-value{% endif %}" data-item-id="{{ bi.id }}" data-item-graph="42" data-item-field="{{ cell.field|default:'' }}" data-value="{{ cell.value|escape }}" title="Графа 42 — {{ cell.label }}" onclick="openItemGraphModal(this)">
+                                        <div class="blank-head"><span class="num">42</span> {{ cell.label }}</div>
+                                        <div class="blank-value{% if not cell.value %} placeholder{% endif %}">{% if cell.value %}{{ cell.value }}{% else %}—{% endif %}</div>
+                                    </div>
+                                {% endif %}{% endfor %}{% endfor %}
+                                {% for row in bi.rows %}{% for cell in row %}{% if cell.code == '43' %}
+                                    <div class="blank-cell dt-item-cell{% if cell.value %} has-value{% endif %}" data-item-id="{{ bi.id }}" data-item-graph="43" data-item-field="{{ cell.field|default:'' }}" data-value="{{ cell.value|escape }}" title="Графа 43 — {{ cell.label }}" onclick="openItemGraphModal(this)">
+                                        <div class="blank-head"><span class="num">43</span> {{ cell.label }}</div>
+                                        <div class="blank-value{% if not cell.value %} placeholder{% endif %}">{% if cell.value %}{{ cell.value }}{% else %}—{% endif %}</div>
+                                    </div>
+                                {% endif %}{% endfor %}{% endfor %}
+                            </div>
+                            <div class="dt-item-grid" style="grid-template-columns: 55% 45%;">
+                                {% for row in bi.rows %}{% for cell in row %}{% if cell.code == '45' %}
+                                    <div class="blank-cell dt-item-cell{% if cell.value %} has-value{% endif %}" data-item-id="{{ bi.id }}" data-item-graph="45" data-item-field="{{ cell.field|default:'' }}" data-value="{{ cell.value|escape }}" title="Графа 45 — {{ cell.label }}" onclick="openItemGraphModal(this)">
+                                        <div class="blank-head"><span class="num">45</span> {{ cell.label }}</div>
+                                        <div class="blank-value{% if not cell.value %} placeholder{% endif %}">{% if cell.value %}{{ cell.value }}{% else %}—{% endif %}</div>
+                                    </div>
+                                {% endif %}{% endfor %}{% endfor %}
+                                {% for row in bi.rows %}{% for cell in row %}{% if cell.code == '46' %}
+                                    <div class="blank-cell dt-item-cell{% if cell.value %} has-value{% endif %}" data-item-id="{{ bi.id }}" data-item-graph="46" data-item-field="{{ cell.field|default:'' }}" data-value="{{ cell.value|escape }}" title="Графа 46 — {{ cell.label }}" onclick="openItemGraphModal(this)">
+                                        <div class="blank-head"><span class="num">46</span> {{ cell.label }}</div>
+                                        <div class="blank-value{% if not cell.value %} placeholder{% endif %}">{% if cell.value %}{{ cell.value }}{% else %}—{% endif %}</div>
+                                    </div>
+                                {% endif %}{% endfor %}{% endfor %}
+                            </div>
+                        </div>
+                    </div>
                 </div>
             {% endfor %}
         {% else %}
-            <div class="empty-items">
+            <div class="empty-items" style="max-width: 735px;">
                 <p>Товаров пока нет. Добавьте первый товар, чтобы заполнить графы 31–46 бланка.</p>
             </div>
         {% endif %}
-        <div style="padding: 0 12px 14px; text-align: right;">
+        <div style="padding: 0 0 14px; max-width: 735px; text-align: right;">
             <a href="{% url 'declaration_item_add' declaration.id %}" class="btn" style="background: var(--accent); padding: 8px 18px;">➕ Добавить товар</a>
+        </div>
+
+        <!-- Нижние полосы печатной ДТ: 47/48/49, B, 51-54, C/D -->
+        <div class="dt-bottom-bands" style="max-width: 735px;">
+            <div class="dt-bottom-row" style="margin-bottom: 6px;">
+                <div class="blank-cell graph-cell" data-graph-code="47" data-graph-name="Исчисление платежей" onclick="openGraphModal('47', this)" style="min-height: 34px; padding: 2px 6px;">
+                    <div class="blank-head"><span class="num">47</span> ИСЧИСЛЕНИЕ ПЛАТЕЖЕЙ — Вид / Основа начисления / Ставка / Сумма / СП</div>
+                    <div class="blank-value placeholder">—</div>
+                </div>
+                <div style="display: grid; grid-template-columns: 39% 30% 31%; padding: 0;">
+                    <div class="blank-cell graph-cell" data-graph-code="48" data-graph-name="Отсрочка платежей" onclick="openGraphModal('48', this)" style="min-height: 34px; padding: 2px 6px;">
+                        <div class="blank-head"><span class="num">48</span> Отсрочка платежей</div>
+                        <div class="blank-value{% if blank_map.g48.value %}">{{ blank_map.g48.value }}{% else %} placeholder{% endif %}">{% if blank_map.g48.value %}{{ blank_map.g48.value }}{% else %}—{% endif %}</div>
+                    </div>
+                    <div class="blank-cell graph-cell" data-graph-code="49" data-graph-name="Реквизиты склада" onclick="openGraphModal('49', this)" style="min-height: 34px; padding: 2px 6px;">
+                        <div class="blank-head"><span class="num">49</span> Реквизиты склада</div>
+                        <div class="blank-value{% if blank_map.g49.value %}">{{ blank_map.g49.value }}{% else %} placeholder{% endif %}">{% if blank_map.g49.value %}{{ blank_map.g49.value }}{% else %}—{% endif %}</div>
+                    </div>
+                    <div class="blank-cell graph-cell" data-graph-code="B" data-graph-name="Подробности подсчёта" onclick="openGraphModal('B', this)" style="min-height: 34px; padding: 2px 6px; border-right: none;">
+                        <div class="blank-head"><span class="num">B</span> ПОДРОБНОСТИ ПОДСЧЁТА</div>
+                        <div class="blank-value{% if blank_map.gB.value %}">{{ blank_map.gB.value }}{% else %} placeholder{% endif %}">{% if blank_map.gB.value %}{{ blank_map.gB.value }}{% else %}—{% endif %}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="dt-bottom-row" style="margin-bottom: 6px;">
+                <div style="display: grid; grid-template-rows: 1fr 1fr;">
+                    <div class="blank-cell graph-cell" data-graph-code="51" data-graph-name="Предполагаемые органы транзита" onclick="openGraphModal('51', this)" style="min-height: 32px; padding: 2px 6px;">
+                        <div class="blank-head"><span class="num">51</span> Пр. органы (страна) транзита</div>
+                        <div class="blank-value{% if blank_map.g51.value %}">{{ blank_map.g51.value }}{% else %} placeholder{% endif %}">{% if blank_map.g51.value %}{{ blank_map.g51.value }}{% else %}—{% endif %}</div>
+                    </div>
+                    <div class="blank-cell graph-cell" data-graph-code="52" data-graph-name="Гарантия" onclick="openGraphModal('52', this)" style="min-height: 32px; padding: 2px 6px; border-top: 1px solid #000;">
+                        <div class="blank-head"><span class="num">52</span> Гарантия</div>
+                        <div class="blank-value{% if blank_map.g52.value %}">{{ blank_map.g52.value }}{% else %} placeholder{% endif %}">{% if blank_map.g52.value %}{{ blank_map.g52.value }}{% else %}—{% endif %}</div>
+                    </div>
+                </div>
+                <div style="display: grid; grid-template-rows: 1fr 1fr;">
+                    <div class="blank-cell graph-cell" data-graph-code="53" data-graph-name="Орган (и страна) назначения" onclick="openGraphModal('53', this)" style="min-height: 32px; padding: 2px 6px;">
+                        <div class="blank-head"><span class="num">53</span> Орган (и страна) назначения</div>
+                        <div class="blank-value{% if blank_map.g53.value %}">{{ blank_map.g53.value }}{% else %} placeholder{% endif %}">{% if blank_map.g53.value %}{{ blank_map.g53.value }}{% else %}—{% endif %}</div>
+                    </div>
+                    <div class="blank-cell graph-cell" data-graph-code="54" data-graph-name="Место и дата" data-use-holder="1" onclick="openGraphModal('54', this)" style="min-height: 32px; padding: 2px 6px; border-top: 1px solid #000;">
+                        <div class="blank-head"><span class="num">54</span> Место и дата</div>
+                        <div class="blank-value{% if not blank_map.g54.value %} placeholder{% endif %}">{% if blank_map.g54.value %}{{ blank_map.g54.value }}{% else %}—{% endif %}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="dt-bottom-row">
+                <div class="blank-cell graph-cell" data-graph-code="D" data-graph-name="Завершение таможенного оформления" data-use-holder="1" onclick="openGraphModal('D', this)" style="min-height: 30px; padding: 2px 6px;">
+                    <div class="blank-head"><span class="num">D</span> ЗАВЕРШЕНИЕ ТАМОЖЕННОГО ОФОРМЛЕНИЯ</div>
+                    <div class="blank-value{% if not blank_map.gD.value %} placeholder{% endif %}">{% if blank_map.gD.value %}{{ blank_map.gD.value }}{% else %}—{% endif %}</div>
+                </div>
+                <div class="blank-cell graph-cell" data-graph-code="C" data-graph-name="Служебные отметки" data-use-holder="1" onclick="openGraphModal('C', this)" style="min-height: 30px; padding: 2px 6px; border-right: none;">
+                    <div class="blank-head"><span class="num">C</span> СЛУЖЕБНЫЕ ОТМЕТКИ ДЕКЛАРАНТА</div>
+                    <div class="blank-value{% if not blank_map.gC.value %} placeholder{% endif %}">{% if blank_map.gC.value %}{{ blank_map.gC.value }}{% else %}—{% endif %}</div>
+                </div>
+            </div>
         </div>
     {% else %}
         {% if items %}
@@ -769,16 +1199,27 @@ const GRAPH_HINTS = {
     '44': {title: 'Документы', text: 'Документы, представляемые при декларировании (графа 44).', bullets: ['Контракт, инвойс, упаковочный, транспортные, разрешительные и др.', 'Открыть список документов можно кнопкой «Открыть графу 44».']},
     '47': {title: 'Исчисление платежей', text: 'Пошлины, НДС, акцизы и сборы рассчитываются по коду ТН ВЭД и таможенной стоимости.'},
     '48': {title: 'Отсрочка платежа', text: 'Отметка о предоставлении отсрочки/рассрочки уплаты платежей (при наличии).'},
+    '10': {title: 'Страна первого назначения / последнего отправления', text: 'Код страны первого назначения (импорт) или последней страны отправления (экспорт).'},
+    '13': {title: 'Поворотная ведомость', text: 'Отметка о наличии поворотной ведомости при вывозе товаров с таможенной территории.'},
+    '27': {title: 'Место погрузки/разгрузки', text: 'Пункт погрузки (экспорт) или разгрузки (импорт) по транспортным документам.'},
+    '28': {title: 'Финансовые и банковские сведения', text: 'Реквизиты банка и расчётного счёта плательщика, сведения о валютном контракте.'},
+    '49': {title: 'Реквизиты склада', text: 'Наименование и код склада временного хранения / таможенного склада.'},
+    '51': {title: 'Предполагаемые органы транзита', text: 'Коды таможенных органов (и стран) транзита при перевозке под таможенным контролем.'},
+    '52': {title: 'Гарантия', text: 'Сведения об обеспечении уплаты таможенных платежей (при транзите).'},
+    '53': {title: 'Орган (и страна) назначения', text: 'Код таможенного органа назначения при транзите.'},
     '54': {title: 'Место и дата', text: 'Место и дата составления/подписи декларации.'},
     'A': {title: 'Служебные отметки', text: 'Отметки таможенного органа, заполняются при регистрации/выпуске.'},
+    'B': {title: 'Подробности подсчёта', text: 'Детализация расчёта таможенных платежей по товарным позициям (графа 47).'},
     'C': {title: 'Служебные отметки декларанта', text: 'Служебные отметки и подпись декларанта.'},
     'D': {title: 'Завершение таможенного оформления', text: 'Отметки о выпуске товаров и завершении оформления.'}
 };
 
 let activeGraph = null;
 
-function openGraphModal(code) {
-    const cell = document.querySelector('.graph-cell[data-graph-code="' + CSS.escape(code) + '"]');
+function openGraphModal(code, cellEl) {
+    const cell = cellEl && cellEl.classList
+        ? cellEl
+        : document.querySelector('.graph-cell[data-graph-code="' + CSS.escape(code) + '"]');
     if (!cell) return;
     let slot = cell.querySelector('[data-graph-slot]');
     if (!slot && cell.dataset.useHolder === '1') {
@@ -920,8 +1361,8 @@ function refreshBlankCellDisplay(code) {
     if (!code) return;
     const holder = document.getElementById('blank-field-holder');
     const slot = holder ? holder.querySelector('[data-graph-slot="' + CSS.escape(code) + '"]') : null;
-    const cell = document.querySelector('.blank-cell[data-graph-code="' + CSS.escape(code) + '"][data-use-holder="1"]');
-    if (!slot || !cell) return;
+    const cells = document.querySelectorAll('.blank-cell[data-graph-code="' + CSS.escape(code) + '"]');
+    if (!slot || !cells.length) return;
     const parts = Array.from(slot.querySelectorAll('input,select,textarea')).map(el => {
         if (el.tagName === 'SELECT') {
             const opt = el.selectedOptions[0];
@@ -930,11 +1371,13 @@ function refreshBlankCellDisplay(code) {
         return (el.value || '').trim();
     }).filter(Boolean);
     const text = parts.join(' ');
-    const out = cell.querySelector('.blank-value');
-    if (!out) return;
-    out.textContent = text || (code === '44' ? '📎 Документы →' : '—');
-    out.classList.toggle('placeholder', !text);
-    cell.classList.toggle('has-value', !!text);
+    cells.forEach(cell => {
+        const out = cell.querySelector('.blank-value');
+        if (!out) return;
+        out.textContent = text || (code === '44' ? '📎 Документы →' : '—');
+        out.classList.toggle('placeholder', !text);
+        cell.classList.toggle('has-value', !!text);
+    });
 }
 
 function applyGraphValue() {
