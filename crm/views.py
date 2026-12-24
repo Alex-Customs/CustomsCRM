@@ -12,7 +12,6 @@ from pdf2image import convert_from_path
 from django.http import HttpResponse
 from decimal import Decimal, InvalidOperation
 from email.utils import parseaddr
-from crm.services_messaging import resolve_deal_for_message
 from dateutil.relativedelta import relativedelta
 
 from django.shortcuts import render, get_object_or_404, redirect
@@ -38,7 +37,7 @@ from .models import (
     Broker, ContactPerson, PipelineStage, DocumentChecklistItem, StageTaskTemplate,
     Document, BrokerContract, BrokerInvoice, ClosingDocument,
     DeclarationCheckReport, Supplier, DealPurchase, PurchaseDocument,
-    Project, ProjectNote,  
+    Project, ProjectNote, DealLink,
 )
 
 # --- ИМПОРТЫ ИЗ CORE ---
@@ -72,7 +71,7 @@ from .forms import (
     TaskForm, TaskEditForm, DocumentForm, ProjectForm, CalculationForm,
     DealForm, DealEditForm, ContactForm, CompanyForm,
     BrokerContractForm, BrokerInvoiceForm, ClosingDocumentForm,
-    CloseDealForm
+    CloseDealForm, DealLinkForm
 )
 from core.forms import UserProfileForm, GlobalSettingsForm, ChildForm
 from declarations.forms import (
@@ -85,13 +84,17 @@ from .services import get_company_by_inn
 from .documents import generate_contract_docx, generate_contract_pdf, generate_invoice_pdf
 from .services_messaging import (
     send_telegram_message, send_email_message, send_wazzup_message,
+    resolve_deal_for_message, create_inbound_messages, detect_wazzup_chat_type,
+    find_company_contact, get_open_deals_for_contact,
 )
 from .utils import create_default_checklist, create_tasks_for_stage
 
 def unread_messages_count(request):
     if request.user.is_authenticated:
         return {
-            'unassigned_messages_count': Message.objects.filter(deal__isnull=True, direction='in').count()
+            'unassigned_messages_count': Message.objects.filter(
+                deal__isnull=True, direction='in', is_rejected=False
+            ).count()
         }
     return {}
 
@@ -751,6 +754,12 @@ def update_deal_stage(request):
 # ============================================================
 #  КАРТОЧКА СДЕЛКИ
 # ============================================================
+def _attach_other_deal(link, deal):
+    """Добавляет к связи вторую сделку относительно текущей (для шаблона)."""
+    link.other_deal = link.get_other(deal)
+    return link
+
+
 @login_required
 def deal_detail(request, deal_id):
     deal = get_object_or_404(Deal, id=deal_id)
@@ -892,6 +901,11 @@ def deal_detail(request, deal_id):
         'client_contract': client_contract,
         'current_op': current_op,
         'messages_list': messages_list,
+        'deal_links': [
+            _attach_other_deal(link, deal) for link in DealLink.objects.filter(
+                Q(from_deal=deal) | Q(to_deal=deal)
+            ).select_related('from_deal', 'from_deal__company', 'to_deal', 'to_deal__company')
+        ],
     })
 
 
@@ -1554,18 +1568,10 @@ def toggle_payment(request):
 #  ЖУРНАЛ УЧЁТА
 # ============================================================
 @login_required
-def work_log(request):
+def _render_work_log(request, active_tab='summary'):
+    """Отрисовка журнала работ (используется внутри Реестра)."""
     if not (request.user.is_superuser or request.user.is_staff):
         raise PermissionDenied
-
-    try:
-        with open('/home/crm/CustomsCRM/worklog_debug.log', 'a', encoding='utf-8') as f:
-            f.write(f"CALLED tab={request.GET.get('tab')} export={request.GET.get('export')} search_company={request.GET.get('search_company')!r}\n")
-    except Exception as e:
-        print("DEBUG LOG ERROR:", e)
-
-
-    active_tab = request.GET.get('tab', 'summary')
 
     if active_tab == 'history':
         history_qs = DealHistory.objects.select_related('deal', 'deal__company', 'user').all()
@@ -1730,6 +1736,17 @@ def work_log(request):
         })
 
 
+@login_required
+def work_log(request):
+    """Старый адрес журнала работ: перенесён в Реестр (вкладка «Журнал работ»)."""
+    params = request.GET.copy()
+    if params.get('tab') == 'history':
+        params['tab'] = 'history'
+    else:
+        params['tab'] = 'summary'
+    return redirect(f"{reverse('deal_registry')}?{params.urlencode()}")
+
+
 # ============================================================
 #  РЕЕСТР
 # ============================================================
@@ -1738,7 +1755,46 @@ def deal_registry(request):
     if not (request.user.is_superuser or request.user.is_staff):
         raise PermissionDenied
 
-    active_tab = request.GET.get('tab', 'deals')
+    active_tab = request.GET.get('tab', 'summary')
+
+    # Журнал работ (сводка и история изменений) теперь является частью Реестра
+    if active_tab in ('summary', 'worklog', 'history'):
+        return _render_work_log(request, 'history' if active_tab == 'history' else 'summary')
+
+    if active_tab == 'links':
+        links = DealLink.objects.select_related(
+            'from_deal', 'from_deal__company', 'to_deal', 'to_deal__company', 'created_by'
+        ).all()
+        search = request.GET.get('search')
+        if search:
+            links = links.filter(
+                Q(from_deal__index__icontains=search) | Q(from_deal__title__icontains=search) |
+                Q(to_deal__index__icontains=search) | Q(to_deal__title__icontains=search) |
+                Q(from_deal__company__name__icontains=search) | Q(to_deal__company__name__icontains=search) |
+                Q(comment__icontains=search)
+            )
+        relation_type = request.GET.get('relation_type')
+        if relation_type:
+            links = links.filter(relation_type=relation_type)
+
+        if request.GET.get('export') == 'excel':
+            response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+            response['Content-Disposition'] = 'attachment; filename="deal_links.csv"'
+            writer = csv.writer(response, delimiter=';')
+            writer.writerow(['Сделка 1', 'Сделка 2', 'Тип связи', 'Комментарий', 'Кто связал', 'Дата'])
+            for l in links:
+                writer.writerow([
+                    l.from_deal.index, l.to_deal.index, l.get_relation_type_display(),
+                    l.comment or '—', l.created_by.username if l.created_by else '—',
+                    l.created_at.strftime('%d.%m.%Y %H:%M'),
+                ])
+            return response
+
+        return render(request, 'crm/deal_registry.html', {
+            'active_tab': 'links',
+            'links': links[:500],
+            'relation_types': DealLink.RELATION_TYPE_CHOICES,
+        })
 
     if active_tab == 'clients':
         companies = Company.objects.all().order_by('name')
@@ -1827,10 +1883,11 @@ def deal_registry(request):
             response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
             response['Content-Disposition'] = 'attachment; filename="invoices_registry.csv"'
             writer = csv.writer(response, delimiter=';')
-            writer.writerow(['Номер', 'Брокер', 'Клиент', 'Дата', 'Сумма', 'Статус', 'Сделка'])
+            writer.writerow(['Номер', 'Брокер', 'Договор', 'Клиент', 'Дата', 'Сумма', 'Статус', 'Сделка'])
             for i in invoices:
                 writer.writerow([
-                    i.invoice_number, i.broker.name, 
+                    i.invoice_number, i.broker.name,
+                    i.contract.contract_number if i.contract else "—",
                     i.company.name if i.company else "—",
                     i.invoice_date.strftime('%d.%m.%Y') if i.invoice_date else "—", 
                     i.amount, "Оплачен" if i.is_paid else "Не оплачен",
@@ -1950,6 +2007,117 @@ def contract_registry_delete(request, contract_id):
 
 
 @login_required
+def deal_link_edit(request, link_id=None, deal_id=None):
+    """Добавление/редактирование связи между сделками."""
+    link = get_object_or_404(DealLink, id=link_id) if link_id else None
+    deal = get_object_or_404(Deal, id=deal_id) if deal_id else None
+
+    if request.method == 'POST':
+        form = DealLinkForm(request.POST, instance=link)
+        if form.is_valid():
+            obj = form.save(commit=False)
+            if not obj.created_by_id:
+                obj.created_by = request.user
+            obj.save()
+            flash_messages.success(request, 'Связь сделок сохранена.')
+            if deal:
+                return redirect('deal_detail', deal_id=deal.id)
+            return redirect(f"{reverse('deal_registry')}?tab=links")
+    else:
+        initial = {}
+        if deal and not link:
+            initial['from_deal'] = deal
+        form = DealLinkForm(instance=link, initial=initial)
+
+    return render(request, 'crm/deal_link_form.html', {
+        'form': form,
+        'deal': deal,
+        'title': 'Связь между сделками',
+        'back_url': reverse('deal_detail', kwargs={'deal_id': deal.id}) if deal else f"{reverse('deal_registry')}?tab=links",
+    })
+
+
+@login_required
+@require_POST
+def deal_link_delete(request, link_id):
+    link = get_object_or_404(DealLink, id=link_id)
+    deal_id = request.POST.get('deal_id') or request.GET.get('deal')
+    link.delete()
+    flash_messages.success(request, 'Связь удалена.')
+    if deal_id:
+        return redirect('deal_detail', deal_id=deal_id)
+    return redirect(f"{reverse('deal_registry')}?tab=links")
+
+
+def resolve_invoice_broker_and_contract(deal=None, company=None, broker_id=None, contract_id=None):
+    """
+    Подбирает договор с брокером и брокера для счёта.
+    Приоритет договора: выбранный вручную -> по сделке -> по компании -> по брокеру.
+    Если брокер не выбран, он подставляется из договора (затем из сделки).
+    Возвращает (Broker|None, BrokerContract|None).
+    """
+    if not company and deal:
+        company = deal.company
+
+    broker_id = broker_id or None
+    contract_id = contract_id or None
+    broker = Broker.objects.filter(id=broker_id).first() if broker_id else None
+    contract = (
+        BrokerContract.objects.filter(id=contract_id).select_related('broker').first()
+        if contract_id else None
+    )
+
+    if not contract:
+        if deal:
+            contract = (
+                BrokerContract.objects.filter(deal=deal)
+                .select_related('broker').order_by('-contract_date', '-id').first()
+            )
+        if not contract and company:
+            contract = (
+                BrokerContract.objects.filter(company=company)
+                .select_related('broker').order_by('-contract_date', '-id').first()
+            )
+
+    # Если пользователь выбрал брокера вручную, договор должен быть этого брокера
+    if broker and contract and contract.broker_id != broker.id:
+        contract = (
+            BrokerContract.objects.filter(broker=broker)
+            .select_related('broker').order_by('-contract_date', '-id').first()
+        )
+    if not contract and broker:
+        contract = (
+            BrokerContract.objects.filter(broker=broker)
+            .select_related('broker').order_by('-contract_date', '-id').first()
+        )
+
+    if contract and not broker:
+        broker = contract.broker
+    if not broker and deal and deal.broker_id:
+        broker = deal.broker
+        if not contract:
+            contract = (
+                BrokerContract.objects.filter(broker=broker)
+                .select_related('broker').order_by('-contract_date', '-id').first()
+            )
+    return broker, contract
+
+
+def next_broker_invoice_number(broker):
+    """Следующий номер счёта для брокера в текущем году."""
+    if not broker:
+        return None
+    last_invoice = BrokerInvoice.objects.filter(
+        broker=broker, invoice_date__year=timezone.now().year
+    ).order_by('-id').first()
+    if last_invoice and last_invoice.invoice_number:
+        nums = re.findall(r'\d+', last_invoice.invoice_number)
+        if nums:
+            return str(int(nums[-1]) + 1)
+    return "1"
+
+
+@login_required
 def invoice_registry_edit(request, invoice_id=None):
     if not (request.user.is_superuser or request.user.is_staff): 
         raise PermissionDenied
@@ -1972,6 +2140,23 @@ def invoice_registry_edit(request, invoice_id=None):
             # Автозаполнение компании из сделки, если не указана
             if not saved_invoice.company and saved_invoice.deal:
                 saved_invoice.company = saved_invoice.deal.company
+
+            # Автоподстановка договора и брокера (если не выбраны вручную)
+            saved_invoice.broker, saved_invoice.contract = resolve_invoice_broker_and_contract(
+                deal=saved_invoice.deal,
+                company=saved_invoice.company,
+                broker_id=saved_invoice.broker_id,
+                contract_id=saved_invoice.contract_id,
+            )
+            if not saved_invoice.broker:
+                form.add_error('broker', 'Не удалось определить брокера. Выберите брокера или договор с брокером.')
+                return render(request, 'crm/registry_form.html', {
+                    'form': form,
+                    'title': 'Счёт брокера',
+                    'back_url': f"{reverse('deal_registry')}?tab=invoices",
+                })
+            if not saved_invoice.invoice_number:
+                saved_invoice.invoice_number = next_broker_invoice_number(saved_invoice.broker) or "1"
             
             saved_invoice.save()
             
@@ -1986,45 +2171,26 @@ def invoice_registry_edit(request, invoice_id=None):
         if not invoice:
             deal_id = request.GET.get('deal')
             broker_id = request.GET.get('broker')
-            
-            if deal_id:
-                deal = Deal.objects.filter(id=deal_id).first()
-                if deal:
-                    initial_data['deal'] = deal
-                    initial_data['company'] = deal.company
-                    initial_data['amount'] = deal.amount
-                    
-                    # Пытаемся взять брокера из сделки
-                    if deal.broker:
-                        initial_data['broker'] = deal.broker
-                        broker_id = deal.broker.id
-                    else:
-                        # Если у сделки нет брокера, ищем его в договоре
-                        contract = BrokerContract.objects.filter(deal=deal).first()
-                        if contract and contract.broker:
-                            initial_data['broker'] = contract.broker
-                            broker_id = contract.broker.id
+            contract_id = request.GET.get('contract')
 
-            broker = Broker.objects.filter(id=broker_id).first() if broker_id else None
+            deal = Deal.objects.filter(id=deal_id).first() if deal_id else None
+
+            if deal:
+                initial_data['deal'] = deal
+                initial_data['company'] = deal.company
+                initial_data['amount'] = deal.amount
+
+            broker, contract = resolve_invoice_broker_and_contract(
+                deal=deal,
+                company=deal.company if deal else None,
+                broker_id=broker_id,
+                contract_id=contract_id,
+            )
             if broker:
-                current_year = timezone.now().year
-                last_invoice = BrokerInvoice.objects.filter(
-                    broker=broker, 
-                    invoice_date__year=current_year
-                ).order_by('-id').first()
-
-                if last_invoice and last_invoice.invoice_number:
-                    # Извлекаем цифры из номера (на случай, если там есть буквы)
-                    import re
-                    nums = re.findall(r'\d+', last_invoice.invoice_number)
-                    if nums:
-                        # Берем последнее число и прибавляем 1
-                        last_num = int(nums[-1])
-                        initial_data['invoice_number'] = str(last_num + 1)
-                    else:
-                        initial_data['invoice_number'] = "1"
-                else:
-                    initial_data['invoice_number'] = "1"
+                initial_data['broker'] = broker
+                initial_data['invoice_number'] = next_broker_invoice_number(broker)
+            if contract:
+                initial_data['contract'] = contract
 
             initial_data['invoice_date'] = timezone.now().strftime('%Y-%m-%d')
             
@@ -2587,19 +2753,23 @@ def telegram_webhook(request, channel_id):
     sender_name = f"{from_user.get('first_name', '')} {from_user.get('last_name', '')}".strip()
     chat_id = str(msg.get('chat', {}).get('id'))
     external_id = str(msg.get('message_id'))
-    contact = ContactPerson.objects.filter(phone__contains=chat_id).first()
-    
+    contact = find_company_contact(
+        chat_id=chat_id,
+        username=from_user.get('username', ''),
+        name=sender_name,
+    )
+    contact_data = {'username': from_user.get('username', ''), 'name': sender_name}
 
-    Message.objects.create(
-        channel=channel,
-        direction='in',
-        external_id=external_id,
-        external_chat_id=chat_id,
+    create_inbound_messages(
+        channel,
+        text=text,
         sender=sender_name or chat_id,
         recipient='Бот',
-        text=text,
+        chat_id=chat_id,
+        message_id=external_id,
+        chat_type=msg.get('chat', {}).get('type'),
         contact=contact,
-        company=contact.company if contact else None,
+        contact_data=contact_data,
     )
     return JsonResponse({'ok': True})
 
@@ -2645,8 +2815,11 @@ def wazzup_webhook(request):
             if not channel:
                 continue
 
-            # Ищем или создаём контакт по external_chat_id
-            contact = ContactPerson.objects.filter(external_chat_id=chat_id).first()
+            # Сначала ищем контакт в карточке компании клиента (по chatId/телефону/username)
+            company_contact = find_company_contact(
+                chat_id=chat_id, phone=phone, username=username, name=sender_name
+            )
+            contact = company_contact or ContactPerson.objects.filter(external_chat_id=chat_id).first()
             if not contact:
                 contact = ContactPerson.objects.create(
                     full_name=sender_name or chat_id,
@@ -2669,19 +2842,18 @@ def wazzup_webhook(request):
                 if changed:
                     contact.save(update_fields=changed)
 
-            deal = resolve_deal_for_message(channel, chat_id, contact)
-
-            Message.objects.create(
-                channel=channel,
-                direction='in',
-                external_id=message_id,
-                external_chat_id=chat_id,
+            # Контакт из карточки компании клиента -> привязываем ко всем открытым сделкам.
+            # Точный chatType сохраняем, чтобы ответ ушёл в тот же чат/группу.
+            create_inbound_messages(
+                channel,
+                text=text,
                 sender=sender_name or chat_id,
                 recipient='CRM',
-                text=text,
+                chat_id=chat_id,
+                message_id=message_id,
+                chat_type=chat_type,
                 contact=contact,
-                company=contact.company if contact else None,
-                deal=deal,
+                contact_data=contact_data,
             )
 
         return JsonResponse({'status': 'ok'})
@@ -2711,6 +2883,8 @@ def send_message_view(request, channel_id):
         return JsonResponse({'status': 'error', 'message': 'Требуется текст или файл'}, status=400)
 
     author_name = request.user.get_full_name() or request.user.username
+
+    reply_chat_type = None
 
     # --- EMAIL ---
     if channel.channel_type == 'email':
@@ -2749,11 +2923,17 @@ def send_message_view(request, channel_id):
         # Подпись сотрудника в текст (для мессенджеров)
         text_with_signature = f"{author_name}:\n{text}\n---\n Таможенная CRM" if text else ''
 
+        # Отвечаем в тот же чат/группу, откуда пришло входящее сообщение
+        last_in = Message.objects.filter(
+            channel=channel, external_chat_id=recipient, direction='in',
+        ).exclude(chat_type__isnull=True).exclude(chat_type='').order_by('-id').first()
+        reply_chat_type = last_in.chat_type if last_in else None
+
         # Wazzup: нельзя одновременно text и contentUri.
         # Если и текст, и файл — отправляем два сообщения.
         if text_with_signature and content_uri:
-            r1 = send_wazzup_message(channel, recipient, text_with_signature)
-            r2 = send_wazzup_message(channel, recipient, '', content_uri=content_uri)
+            r1 = send_wazzup_message(channel, recipient, text_with_signature, chat_type=reply_chat_type)
+            r2 = send_wazzup_message(channel, recipient, '', content_uri=content_uri, chat_type=reply_chat_type)
             result = r2 if r2.get('success') else r1
         else:
             result = send_wazzup_message(
@@ -2761,6 +2941,7 @@ def send_message_view(request, channel_id):
                 recipient,
                 text_with_signature,
                 content_uri=content_uri,
+                chat_type=reply_chat_type,
             )
 
     else:
@@ -2786,6 +2967,7 @@ def send_message_view(request, channel_id):
             sender='CRM',
             recipient=recipient,
             external_chat_id=recipient,
+            chat_type=reply_chat_type if channel.channel_type not in ('email',) else None,
             text=text,
             external_id=result.get('message_id'),
             author=request.user,
@@ -2800,21 +2982,16 @@ def send_message_view(request, channel_id):
         status=200,
     )
 
-def send_wazzup_message(channel, chat_id, text, content_uri=None):
-    """Отправка сообщения через Wazzup24 (WhatsApp/Telegram/Avito)."""
+def send_wazzup_message(channel, chat_id, text, content_uri=None, chat_type=None):
+    """Отправка сообщения через Wazzup24 (WhatsApp/Telegram/группы/Avito)."""
     if not channel.wazzup_api_key:
         return {'success': False, 'error': 'Не задан API-ключ Wazzup'}
     if not channel.wazzup_channel_id:
         return {'success': False, 'error': 'Не задан ID канала Wazzup'}
 
-    chat_type_map = {
-        'whatsapp': 'whatsapp',
-        'telegram': 'telegram',
-        'avito': 'avito',
-        'max': 'max',
-        'maxgroup': 'maxgroup',
-    }
-    chat_type = chat_type_map.get(channel.channel_type, 'whatsapp')
+    # Важно: для Telegram-групп chatType из входящего вебхука может отличаться
+    # от типа канала. Всегда повторяем точный chatType входящего чата.
+    chat_type = chat_type or detect_wazzup_chat_type(channel, chat_id)
 
     url = "https://api.wazzup24.com/v3/message"
     headers = {
@@ -2923,30 +3100,21 @@ def fetch_emails(request, channel_id):
                 body = body.replace('&nbsp;', ' ').replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>').replace('&quot;', '"')
                 body = re.sub(r'\n\s*\n', '\n\n', body)
 
-            # --- ЛОГИКА ПОИСКА КОМПАНИИ И СДЕЛКИ (ТЕПЕРЬ НА СВОЕМ МЕСТЕ) ---
-            company = Company.objects.filter(email__icontains=sender).first()
-            contact = ContactPerson.objects.filter(email__icontains=sender).first()
-            if not company and contact:
-                company = contact.company
+            # --- ПОИСК КОНТАКТА КОМПАНИИ И ПРИВЯЗКА КО ВСЕМ ОТКРЫТЫМ СДЕЛКАМ ---
+            contact = find_company_contact(email=sender)
+            company = contact.company if contact else Company.objects.filter(email__icontains=sender).first()
 
-            # Сначала — по чату (channel + external_chat_id = sender)
-            # (последняя open-сделка этого чата, иначе — единственная open-сделка компании)
-            deal = resolve_deal_for_message(channel, sender, contact)
-
-            # Fallback: если не нашли по чату — по компании (как было)
-            if not deal and company:
-                deal = Deal.objects.filter(
-                    company=company
-                ).exclude(closing_status__in=['won', 'lost']).first()
-            
-            Message.objects.create(
-                channel=channel, direction='in',
-                sender=sender, recipient=channel.email_login,
-                external_chat_id=sender,
+            create_inbound_messages(
+                channel,
+                sender=parseaddr(sender)[1] or sender,
+                recipient=channel.email_login,
+                chat_id=parseaddr(sender)[1] or sender,
+                message_id=msg.get('Message-ID'),
+                chat_type='email',
                 text=f"Тема: {subject}\n\n{body.strip()}",
-                company=company,
                 contact=contact,
-                deal=deal,
+                company=company,
+                contact_data={'email': parseaddr(sender)[1] or sender},
                 attachments=json.dumps(attach_list) if attach_list else None,
             )
             count += 1
@@ -3888,7 +4056,10 @@ def declaration_detail(request, declaration_id):
     if request.method == 'POST' and 'save_declaration' in request.POST:
         form = DeclarationForm(request.POST, instance=declaration)
         if form.is_valid():
-            form.save()
+            obj = form.save(commit=False)
+            if 'dt_declaration_number' in request.POST:
+                obj.gtd_number = request.POST['dt_declaration_number'].strip()[:30]
+            obj.save()
             flash_messages.success(request, 'Декларация сохранена.')
             return redirect('declaration_detail', declaration_id=declaration.id)
     else:
@@ -4662,12 +4833,34 @@ def deal_add_invoice(request, deal_id):
         if form.is_valid():
             invoice = form.save(commit=False)
             invoice.deal = deal # Привязываем к сделке
-            invoice.save()
-            flash_messages.success(request, f'Счёт №{invoice.invoice_number} успешно выставлен!')
-            return redirect('deal_detail', deal_id=deal.id)
+            if not invoice.company:
+                invoice.company = deal.company
+            invoice.broker, invoice.contract = resolve_invoice_broker_and_contract(
+                deal=deal,
+                company=invoice.company,
+                broker_id=invoice.broker_id,
+                contract_id=invoice.contract_id,
+            )
+            if not invoice.broker:
+                form.add_error('broker', 'Не удалось определить брокера. Выберите брокера или договор с брокером.')
+            else:
+                if not invoice.invoice_number:
+                    invoice.invoice_number = next_broker_invoice_number(invoice.broker) or "1"
+                invoice.save()
+                flash_messages.success(request, f'Счёт №{invoice.invoice_number} успешно выставлен!')
+                return redirect('deal_detail', deal_id=deal.id)
     else:
-        # Предзаполняем форму текущей сделкой
-        form = BrokerInvoiceForm(initial={'deal': deal})
+        # Предзаполняем форму сделкой, компанией, брокером и договором
+        broker, contract = resolve_invoice_broker_and_contract(deal=deal)
+        form = BrokerInvoiceForm(initial={
+            'deal': deal,
+            'company': deal.company,
+            'amount': deal.amount,
+            'broker': broker,
+            'contract': contract,
+            'invoice_number': next_broker_invoice_number(broker),
+            'invoice_date': timezone.now().strftime('%Y-%m-%d'),
+        })
 
     return render(request, 'crm/deal_add_invoice.html', {
         'deal': deal,
@@ -5405,6 +5598,7 @@ def send_message_from_deal(request, deal_id):
 
     # --- Отправка ---
     result = None
+    reply_chat_type = None
 
     # EMAIL
     if channel.channel_type == 'email':
@@ -5431,15 +5625,28 @@ def send_message_from_deal(request, deal_id):
 
         text_with_signature = f"{author_name}:\n{text}\n---\nТаможенная CRM" if text else ''
 
+        # Повторяем точный chatType входящего сообщения (в т.ч. для Telegram-групп)
+        last_in_chat = Message.objects.filter(
+            channel=channel, external_chat_id=recipient, direction='in',
+        ).exclude(chat_type__isnull=True).exclude(chat_type='').order_by('-id').first()
+        if not last_in_chat:
+            last_in_chat = deal.messages.filter(
+                channel=channel, direction='in',
+            ).exclude(chat_type__isnull=True).exclude(chat_type='').order_by('-id').first()
+        reply_chat_type = last_in_chat.chat_type if last_in_chat else None
+
         if text_with_signature and content_uri:
-            r1 = send_wazzup_message(channel, recipient, text_with_signature)
-            r2 = send_wazzup_message(channel, recipient, '', content_uri=content_uri)
+            r1 = send_wazzup_message(channel, recipient, text_with_signature, chat_type=reply_chat_type)
+            r2 = send_wazzup_message(channel, recipient, '', content_uri=content_uri, chat_type=reply_chat_type)
             if not r1.get('success') or not r2.get('success'):
                 result = {'success': False, 'error': f"Текст: {r1.get('error')}; Файл: {r2.get('error')}"}
             else:
                 result = r2
         else:
-            result = send_wazzup_message(channel, recipient, text_with_signature, content_uri=content_uri)
+            result = send_wazzup_message(
+                channel, recipient, text_with_signature,
+                content_uri=content_uri, chat_type=reply_chat_type,
+            )
 
     else:
         flash_messages.error(request, f'Канал {channel.channel_type} не поддерживается.')
@@ -5472,6 +5679,7 @@ def send_message_from_deal(request, deal_id):
         sender=author_name,
         recipient=recipient or '—',
         external_chat_id=external_chat_id,
+        chat_type=reply_chat_type if channel.channel_type not in ('email',) else None,
         external_id=result.get('message_id'),
         attachments=json.dumps(attach_list, ensure_ascii=False) if attach_list else None,
     )

@@ -1,5 +1,40 @@
 # Дневник разработки
 
+## 2026-12-24 — Шесть правок по счетам, Реестру, связям и сообщениям
+
+1. **Автоподстановка брокера и договора в счёт.** Добавлено поле
+   `BrokerInvoice.contract` (FK `BrokerContract`, `crm.0035`), форма
+   `BrokerInvoiceForm` с необязательными `broker`/`contract`, единый резолвер
+   `resolve_invoice_broker_and_contract` (приоритет: ручной выбор → договор по
+   сделке → по компании → по брокеру → `deal.broker`), вызываемый и на GET, и на
+   POST в `deal_add_invoice` и `invoice_registry_edit`. Номер счёта берётся по
+   брокеру (`next_broker_invoice_number`). Печатная форма и реестр счетов
+   выводят договор; поправлен `BrokerContractForm.__init__` (`fts_password`).
+2. **Журнал работ перенесён в Реестр.** Вкладки «Сводка по сделкам» и «История
+   изменений» (`_render_work_log`) теперь часть `deal_registry`, в сайдбаре
+   оставлен только «Реестр», `/work-log/` перенаправляет в `/registry/`.
+   По умолчанию Реестр открывается на «Сводке по сделкам» и показывает
+   «Журнал учёта работы». Исправлен вывод сделки без ответственного.
+3. **Связи между сделками.** Through-модель `DealLink` (`from_deal`, `to_deal`,
+   `relation_type`, `comment`, `created_by`), формы `DealLinkForm`, вьюхи
+   `deal_link_edit`/`deal_link_add`/`deal_link_delete`, блок «Связанные сделки»
+   в `deal_detail.html` и вкладка `?tab=links` в Реестре с фильтрами и CSV.
+4. **Автопривязка входящих и отклонение.** `find_company_contact` ищет контакт
+   по `external_chat_id`, телефону, username, email и ФИО; `get_open_deals_for_contact`
+   отдаёт открытые сделки компании; `create_inbound_messages` создаёт по одной
+   копии `Message` на сделку без дублей (`external_id` + `external_chat_id` +
+   `deal`), при отсутствии открытых сделок сообщения остаются в «Неразобранном».
+   Кнопка «✕ Отклонить от сделки» помечает `is_rejected` только нужную копию;
+   счётчик непрочитанных исключает отклонённые.
+5. **Ответ Wazzup в Telegram-группу.** Добавлено `Message.chat_type`
+   (`messaging.0007`), из входящего вебхука сохраняется `chatType` и
+   переиспользуется при отправке `send_wazzup_message(chat_type=...)`; fallback —
+   `detect_wazzup_chat_type` и тип канала.
+6. **Проверки.** `manage.py check` — 0 ошибок; `manage.py test crm declarations`
+   — 25 тестов OK (включая 11 новых в `crm/tests_crm_fixes.py`); браузерный
+   smoke на dev: `/registry/`, вкладки `links`/`invoices`, `/deal/36/`,
+   `/deal/36/add-invoice/`, `/registry/invoice/add/?deal=36`, печать счёта.
+
 ## 2026-12-23 — Слитный бланк в теме CRM и функциональная панель ДТ
 
 - Товарные графы 31–46 перенесены внутрь `.dt-form` сразу после шапки 31–36:

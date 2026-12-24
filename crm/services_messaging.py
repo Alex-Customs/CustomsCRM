@@ -1,3 +1,4 @@
+import re
 import requests
 import smtplib
 from email.mime.text import MIMEText
@@ -126,6 +127,153 @@ def send_wazzup_message(channel, chat_id, text):
 # МОДУЛЬ ПРИВЯЗКИ СДЕЛКИ И СООБЩЕНИЙ
 #====================================
 
+# ============================================================
+#  ПРИВЯЗКА ВХОДЯЩИХ СООБЩЕНИЙ ПО КОНТАКТАМ КОМПАНИЙ
+# ============================================================
+
+def normalize_phone(value):
+    """Приводит телефон к последним 10 цифрам для сравнения."""
+    digits = re.sub(r'\D', '', value or '')
+    return digits[-10:] if len(digits) >= 10 else digits
+
+
+def find_company_contact(chat_id='', phone='', username='', email='', name=''):
+    """
+    Ищет контакт в карточке компании клиента по external_chat_id / телефону / username / email / ФИО.
+    Возвращает ContactPerson с заполненным company или None.
+    """
+    qs = ContactPerson.objects.filter(company__isnull=False).select_related('company')
+    chat_id = str(chat_id or '').strip()
+    norm_chat_digits = re.sub(r'\D', '', chat_id)
+
+    if chat_id:
+        exact = qs.filter(external_chat_id=chat_id).first()
+        if exact:
+            return exact
+        # Wazzup часто отдаёт chatId вида '79161234567@c.us'
+        if norm_chat_digits and not chat_id.startswith('-') and len(norm_chat_digits) <= 12:
+            norm = normalize_phone(norm_chat_digits)
+            for c in qs.exclude(external_chat_id__isnull=True).exclude(external_chat_id=''):
+                if normalize_phone(c.external_chat_id) == norm:
+                    return c
+
+    norm_phone = normalize_phone(phone)
+    if norm_phone:
+        for c in qs.exclude(phone__isnull=True).exclude(phone=''):
+            if normalize_phone(c.phone) == norm_phone:
+                return c
+
+    if username:
+        uname = username.strip().lstrip('@').lower()
+        for c in qs.exclude(external_chat_id__isnull=True).exclude(external_chat_id=''):
+            if c.external_chat_id.strip().lstrip('@').lower() == uname:
+                return c
+
+    if email:
+        found = qs.filter(email__iexact=email.strip()).first()
+        if found:
+            return found
+
+    if name:
+        found = qs.filter(full_name__iexact=name.strip()).first()
+        if found:
+            return found
+
+    return None
+
+
+def get_open_deals_for_contact(contact):
+    """Все открытые сделки компании контакта."""
+    if not contact or not contact.company_id:
+        return []
+    return list(Deal.objects.filter(company_id=contact.company_id, closing_status='open').order_by('-created_at'))
+
+
+def create_inbound_messages(
+    channel, *, text, sender, recipient='CRM',
+    chat_id='', message_id='', chat_type='',
+    contact=None, company=None, contact_data=None, attachments=None,
+):
+    """
+    Сохраняет входящее сообщение: по одной копии на каждую открытую сделку компании,
+    к которой привязан контакт. Если открытых сделок нет — оставляет в «Неразобранных».
+    Возвращает список созданных Message.
+    """
+    contact_data = contact_data or {}
+    found = find_company_contact(
+        chat_id=chat_id,
+        phone=contact_data.get('phone') or (contact.phone if contact else ''),
+        username=contact_data.get('username') or '',
+        email=contact_data.get('email') or (contact.email if contact else ''),
+        name=contact_data.get('name') or (contact.full_name if contact else ''),
+    )
+    if found:
+        contact = found
+        company = found.company
+
+    if not company and contact and contact.company_id:
+        company = contact.company
+
+    deals = get_open_deals_for_contact(contact)
+    targets = deals or [None]
+    ext_id = str(message_id) if message_id else None
+
+    created = []
+    for deal in targets:
+        existing = Message.objects.filter(
+            channel=channel, direction='in', deal=deal,
+            external_chat_id=chat_id or None,
+        )
+        if ext_id:
+            existing = existing.filter(external_id=ext_id)
+        else:
+            existing = existing.filter(text=text, sender=sender)
+        if existing.exists():
+            continue
+        created.append(Message.objects.create(
+            channel=channel,
+            direction='in',
+            external_id=ext_id,
+            external_chat_id=chat_id or None,
+            chat_type=chat_type or None,
+            sender=sender,
+            recipient=recipient,
+            text=text,
+            contact=contact,
+            company=company,
+            deal=deal,
+            attachments=attachments,
+        ))
+    return created
+
+
+def detect_wazzup_chat_type(channel, chat_id='', text=None):
+    """
+    Возвращает chatType для отправки через Wazzup.
+    Приоритет: точный chatType из последнего входящего сообщения этого чата
+    (в том числе для Telegram-групп), затем тип по каналу.
+    """
+    chat_type_map = {
+        'whatsapp': 'whatsapp',
+        'telegram': 'telegram',
+        'avito': 'avito',
+        'max': 'max',
+        'maxgroup': 'maxgroup',
+    }
+    if chat_id:
+        last_in = Message.objects.filter(
+            channel=channel, external_chat_id=chat_id, direction='in',
+        ).exclude(chat_type__isnull=True).exclude(chat_type='').order_by('-id').first()
+        if last_in and last_in.chat_type:
+            return last_in.chat_type
+        last_any = Message.objects.filter(
+            channel=channel, external_chat_id=chat_id,
+        ).exclude(chat_type__isnull=True).exclude(chat_type='').order_by('-id').first()
+        if last_any and last_any.chat_type:
+            return last_any.chat_type
+    return chat_type_map.get(channel.channel_type, 'whatsapp')
+
+
 def resolve_deal_for_message(channel, chat_id, contact=None):
     """
     Определяет сделку для нового сообщения из чата (channel + chat_id).
@@ -147,6 +295,13 @@ def resolve_deal_for_message(channel, chat_id, contact=None):
 
     # 2. Если у компании/контакта ровно одна активная сделка
     company = contact.company if contact else None
+    if not company:
+        found = find_company_contact(
+            chat_id=chat_id,
+            phone=contact.phone if contact else '',
+            email=contact.email if contact else '',
+        )
+        company = found.company if found else None
     if company:
         active = Deal.objects.filter(company=company, closing_status='open')
         if active.count() == 1:

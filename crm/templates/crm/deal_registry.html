@@ -74,12 +74,16 @@
         <a href="{% url 'closing_doc_registry_edit' %}" class="btn-add">+ Добавить документ</a>
     {% elif active_tab == 'clients' %}
         <a href="{% url 'company_create' %}?next=registry" class="btn-add">+ Добавить клиента</a>
+    {% elif active_tab == 'links' %}
+        <a href="{% url 'deal_link_edit' %}" class="btn-add">+ Добавить связь</a>
     {% endif %}
 </div>
 
 <!-- Вкладки -->
 <div class="tabs">
-    <a href="?tab=deals" class="tab-btn {% if active_tab == 'deals' %}active{% endif %}">📁 Сделки</a>
+    <a href="?tab=summary" class="tab-btn {% if active_tab == 'summary' %}active{% endif %}">📊 Журнал работ</a>
+    <a href="?tab=history" class="tab-btn {% if active_tab == 'history' %}active{% endif %}">🕒 История изменений</a>
+    <a href="?tab=links" class="tab-btn {% if active_tab == 'links' %}active{% endif %}">🔗 Связанные сделки</a>
     <a href="?tab=clients" class="tab-btn {% if active_tab == 'clients' %}active{% endif %}">🏢 Клиенты</a>
     <a href="?tab=contracts" class="tab-btn {% if active_tab == 'contracts' %}active{% endif %}">📄 Договоры (Брокеры)</a>
     <a href="?tab=invoices" class="tab-btn {% if active_tab == 'invoices' %}active{% endif %}">💰 Счета (Брокеры)</a>
@@ -262,6 +266,7 @@
                 <tr>
                     <th>Номер</th>
                     <th>Брокер</th>
+                    <th>Договор</th>
                     <th>Дата</th>
                     <th>Сумма</th>
                     <th>Сделка</th>
@@ -275,6 +280,7 @@
                 <tr>
                     <td><strong style="color: var(--accent);">{{ i.invoice_number }}</strong></td>
                     <td>{{ i.broker.name }}</td>
+                    <td>{% if i.contract %}№{{ i.contract.contract_number }}{% else %}—{% endif %}</td>
                     <td>{{ i.invoice_date|date:"d.m.Y" }}</td>
                     <td style="font-weight: bold;">{{ i.amount|floatformat:2 }} ₽</td>
                     <td>
@@ -305,7 +311,7 @@
                     </td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 30px;">Счетов не найдено.</td></tr>
+                <tr><td colspan="9" style="text-align: center; color: var(--text-muted); padding: 30px;">Счетов не найдено.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
@@ -383,7 +389,68 @@
         </table>
     </div>
 
-<!-- ================= СДЕЛКИ (По умолчанию) ================= -->
+<!-- ================= СВЯЗАННЫЕ СДЕЛКИ ================= -->
+{% elif active_tab == 'links' %}
+    <form method="GET" class="filters-panel">
+        <input type="hidden" name="tab" value="links">
+        <div class="filter-group">
+            <label>Поиск (индекс, название, клиент)</label>
+            <input type="text" name="search" class="filter-input" placeholder="26-DT-1 или название..." value="{{ request.GET.search|default:'' }}">
+        </div>
+        <div class="filter-group">
+            <label>Тип связи</label>
+            <select name="relation_type" class="filter-input">
+                <option value="">Все типы</option>
+                {% for code, label in relation_types %}
+                    <option value="{{ code }}" {% if request.GET.relation_type == code %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="filter-actions">
+            <a href="?tab=links" class="btn-reset">Сбросить</a>
+            <button type="submit" class="btn-filter">Фильтр</button>
+        </div>
+        <a href="?tab=links&export=excel&{{ request.GET.urlencode }}" class="btn-export">📥 Экспорт</a>
+    </form>
+
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>Сделка 1</th>
+                    <th>Сделка 2</th>
+                    <th>Тип связи</th>
+                    <th>Комментарий</th>
+                    <th>Кто связал</th>
+                    <th>Дата</th>
+                    <th>Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for l in links %}
+                <tr>
+                    <td><a href="{% url 'deal_detail' l.from_deal.id %}" class="badge-deal">{{ l.from_deal.index }}</a><div style="font-size: 12px; color: var(--text-muted);">{{ l.from_deal.title }}</div></td>
+                    <td><a href="{% url 'deal_detail' l.to_deal.id %}" class="badge-deal">{{ l.to_deal.index }}</a><div style="font-size: 12px; color: var(--text-muted);">{{ l.to_deal.title }}</div></td>
+                    <td>{{ l.get_relation_type_display }}</td>
+                    <td>{{ l.comment|default:"—" }}</td>
+                    <td>{{ l.created_by.username|default:"—" }}</td>
+                    <td>{{ l.created_at|date:"d.m.Y H:i" }}</td>
+                    <td>
+                        <a href="{% url 'deal_link_edit' l.id %}" class="btn-edit" title="Редактировать">✏️</a>
+                        <form method="POST" action="{% url 'deal_link_delete' l.id %}" style="display:inline;">
+                            {% csrf_token %}
+                            <button type="submit" class="btn-delete" onclick="return confirm('Удалить связь?');">🗑️</button>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 30px;">Связей между сделками не найдено.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+<!-- ================= СДЕЛКИ (старый упрощённый вид) ================= -->
 {% else %}
     <div class="stats-row">
         <div class="stat-card">

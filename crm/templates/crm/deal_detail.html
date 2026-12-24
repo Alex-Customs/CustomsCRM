@@ -392,7 +392,15 @@
             
             <div style="max-height: 400px; overflow-y: auto; padding-right: 5px;">
                 {% for msg in deal.messages.all %}
-                    <div style="background: var(--bg-main); padding: 12px; border-radius: 8px; margin-bottom: 10px; border-left: 3px solid {% if msg.direction == 'in' %}var(--accent){% else %}var(--warning){% endif %};">
+                {% if not msg.is_rejected %}
+                    <div class="deal-message-card" id="deal-msg-{{ msg.id }}" style="background: var(--bg-main); padding: 12px; border-radius: 8px; margin-bottom: 10px; border-left: 3px solid {% if msg.direction == 'in' %}var(--accent){% else %}var(--warning){% endif %};">
+                        {% if msg.direction == 'in' %}
+                            <button type="button" onclick="rejectDealMessage({{ msg.id }})"
+                                    title="Отклонить сообщение только от этой сделки"
+                                    style="float: right; background: transparent; border: 1px solid var(--border-color); color: var(--text-muted); border-radius: 6px; padding: 2px 8px; font-size: 11px; cursor: pointer;">
+                                ✕ Отклонить от сделки
+                            </button>
+                        {% endif %}
                         <div style="display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 12px;">
                             <div>
                                 <b style="color: var(--text-main);">
@@ -414,6 +422,7 @@
                                     style="margin-top: 8px; font-size: 12px;"></div>
                             {% endif %}
                     </div>
+                {% endif %}
                 {% empty %}
                     <p style="color: var(--text-muted); text-align: center; padding: 20px;">Нет сообщений по этой сделке.</p>
                 {% endfor %}
@@ -770,7 +779,7 @@
                     <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed var(--border-color); padding: 8px 0; font-size: 13px;">
                         <div>
                             <div style="font-weight: bold;">№{{ inv.invoice_number }} от {{ inv.invoice_date|date:"d.m.Y" }}</div>
-                            <div style="color: var(--text-muted);">{{ inv.broker.name }}</div>
+                            <div style="color: var(--text-muted);">{{ inv.broker.name }}{% if inv.contract %} · договор №{{ inv.contract.contract_number }}{% endif %}</div>
                             <a href="{% url 'print_invoice' inv.id %}" target="_blank" style="font-size: 12px; color: var(--accent); text-decoration: none; display: inline-block; margin-top: 5px;">🖨️ Печать</a>
                         </div>
                         <div style="text-align: right;">
@@ -785,6 +794,35 @@
                     <p style="color: var(--text-muted); font-size: 13px;">Счетов пока нет.</p>
                 {% endif %}
             </div> <!-- ЗАКРЫЛИ БЛОК СЧЕТОВ -->
+
+            <!-- СВЯЗАННЫЕ СДЕЛКИ -->
+            <div class="panel">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">
+                    <h3 style="margin: 0; font-size: 16px; color: var(--text-muted); text-transform: uppercase; border: none; padding: 0;">🔗 Связанные сделки</h3>
+                    <a href="{% url 'deal_link_add' deal.id %}" class="btn" style="background: var(--bg-hover); color: var(--accent); border: 1px solid var(--accent); font-size: 12px; padding: 4px 10px; text-decoration: none; border-radius: 4px;">➕ Добавить связь</a>
+                </div>
+                {% for link in deal_links %}
+                    {% with other=link.other_deal %}
+                    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px dashed var(--border-color); padding: 8px 0; font-size: 13px;">
+                        <div>
+                            <a href="{% url 'deal_detail' other.id %}" class="badge-deal">{{ other.index }}</a>
+                            <span style="margin-left: 6px;">{{ other.title }}</span>
+                            <div style="color: var(--text-muted); font-size: 12px; margin-top: 3px;">
+                                {{ link.get_relation_type_display }}{% if link.comment %} · {{ link.comment }}{% endif %}
+                            </div>
+                        </div>
+                        <form method="POST" action="{% url 'deal_link_delete' link.id %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="deal_id" value="{{ deal.id }}">
+                            <button type="submit" class="btn" style="background: transparent; color: var(--danger); border: none; font-size: 12px;" title="Удалить связь">✕</button>
+                        </form>
+                    </div>
+                    {% endwith %}
+                {% empty %}
+                    <p style="color: var(--text-muted); font-size: 13px;">Связей пока нет (например, ДТ ↔ ДТС или ДТ ↔ КТС).</p>
+                {% endfor %}
+                <a href="{% url 'deal_registry' %}?tab=links" style="font-size: 12px; color: var(--accent); display: inline-block; margin-top: 10px;">➡ Реестр связанных сделок</a>
+            </div> <!-- ЗАКРЫЛИ БЛОК СВЯЗАННЫХ СДЕЛОК -->
 
             <!-- ОПЛАТА и НОМЕР ДТ (ОТДЕЛЬНАЯ КАРТОЧКА) -->
             <div class="panel">
@@ -1328,6 +1366,26 @@ function deleteDoc(docId) {
             });
         }
     );
+}
+
+function rejectDealMessage(messageId) {
+    fetch(`/messages/${messageId}/reject/`, {
+        method: 'POST',
+        headers: { 'X-CSRFToken': '{{ csrf_token }}' }
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.status === 'success') {
+            const card = document.getElementById(`deal-msg-${messageId}`);
+            if (card) card.style.display = 'none';
+            if (typeof showToast === 'function') showToast('Сообщение отклонено от этой сделки');
+        } else {
+            if (typeof showToast === 'function') showToast('Ошибка: ' + (data.message || 'не удалось отклонить'), 'error');
+        }
+    })
+    .catch(() => {
+        if (typeof showToast === 'function') showToast('Ошибка сети', 'error');
+    });
 }
 </script>
 <!-- Модалка для добавления документа в чек-лист -->

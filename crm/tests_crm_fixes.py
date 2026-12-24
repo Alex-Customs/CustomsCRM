@@ -1,0 +1,212 @@
+import json
+from unittest.mock import patch
+
+from django.contrib.auth.models import User
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from core.models import GlobalSettings, UserProfile
+from crm.forms import BrokerContractForm, BrokerInvoiceForm
+from crm.models import (
+    Broker, BrokerContract, BrokerInvoice, Company, ContactPerson, Deal, DealLink,
+)
+from messaging.models import Channel, Message
+
+
+class CrmFixesTests(TestCase):
+    def setUp(self):
+        GlobalSettings.objects.get_or_create(id=1, defaults={'modules_enabled': ['crm']})
+        self.user = User.objects.create_superuser('crmfix_admin', 'admin@example.com', 'pass')
+        self.profile, _ = UserProfile.objects.get_or_create(user=self.user)
+        self.client.force_login(self.user)
+
+        self.company = Company.objects.create(name='ООО Ромашка', email='info@romashka.ru')
+        self.broker = Broker.objects.create(name='ИП Брокеров')
+        self.contract = BrokerContract.objects.create(
+            broker=self.broker, company=self.company,
+            contract_number='15/2026', contract_date=timezone.now().date(),
+        )
+        self.deal1 = Deal.objects.create(
+            company=self.company, title='ДТ партия 1', index='26-DT-1',
+            work_type='DT', amount=150000, broker=self.broker, closing_status='open',
+        )
+        self.deal2 = Deal.objects.create(
+            company=self.company, title='ДТС партия 1', index='26-DTS-1',
+            work_type='SERT', amount=50000, closing_status='open',
+        )
+        self.deal_closed = Deal.objects.create(
+            company=self.company, title='Закрытая', index='26-DT-0',
+            work_type='DT', closing_status='won',
+        )
+        self.contact = ContactPerson.objects.create(
+            company=self.company, full_name='Иван Петров',
+            phone='+7 (916) 123-45-67', external_chat_id='79161234567@c.us',
+        )
+        self.channel = Channel.objects.create(
+            name='Wazzup TG', channel_type='telegram',
+            wazzup_api_key='key', wazzup_channel_id='waz-chan-1',
+        )
+
+    # --- 1/2: счёт подтягивает договор и брокера ---
+    def test_invoice_autofill_from_deal_on_get_and_post(self):
+        resp = self.client.get(reverse('deal_add_invoice', args=[self.deal2.id]))
+        self.assertEqual(resp.status_code, 200)
+        form = resp.context['form']
+        self.assertEqual(form.initial['broker'], self.broker)
+        self.assertEqual(form.initial['contract'], self.contract)
+        self.assertEqual(form.initial['company'], self.company)
+
+        resp = self.client.post(reverse('deal_add_invoice', args=[self.deal2.id]), {
+            'invoice_number': '101',
+            'invoice_date': timezone.now().date().isoformat(),
+            'amount': '50000.00',
+        })
+        self.assertEqual(resp.status_code, 302)
+        inv = BrokerInvoice.objects.get(invoice_number='101')
+        self.assertEqual(inv.broker, self.broker)
+        self.assertEqual(inv.contract, self.contract)
+        self.assertEqual(inv.deal, self.deal2)
+        self.assertEqual(inv.company, self.company)
+
+    def test_invoice_autofill_in_registry_form_on_post(self):
+        resp = self.client.post(reverse('invoice_registry_edit'), {
+            'deal': self.deal1.id,
+            'invoice_number': '102',
+            'invoice_date': timezone.now().date().isoformat(),
+            'amount': '150000.00',
+        })
+        self.assertEqual(resp.status_code, 302)
+        inv = BrokerInvoice.objects.get(invoice_number='102')
+        self.assertEqual(inv.broker, self.broker)
+        self.assertEqual(inv.contract, self.contract)
+
+    def test_print_invoice_shows_contract(self):
+        inv = BrokerInvoice.objects.create(
+            broker=self.broker, contract=self.contract, deal=self.deal1,
+            company=self.company, invoice_number='77', amount=100,
+        )
+        resp = self.client.get(reverse('print_invoice', args=[inv.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn('15/2026', resp.content.decode('utf-8'))
+
+    def test_broker_contract_form_edit_no_attribute_error(self):
+        form = BrokerContractForm(instance=self.contract)
+        self.assertEqual(form.instance.pk, self.contract.pk)
+
+    # --- 3: журнал работ внутри реестра ---
+    def test_registry_default_is_worklog_and_old_url_redirects(self):
+        resp = self.client.get(reverse('deal_registry'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertTemplateUsed(resp, 'crm/work_log.html')
+        self.assertEqual(resp.context['active_tab'], 'summary')
+
+        resp = self.client.get(reverse('work_log') + '?tab=history')
+        self.assertRedirects(resp, reverse('deal_registry') + '?tab=history')
+
+    def test_sidebar_only_has_registry_link(self):
+        resp = self.client.get(reverse('deal_registry'))
+        html = resp.content.decode('utf-8')
+        self.assertIn(reverse('deal_registry'), html)
+        self.assertEqual(html.count('Журнал работ</a>'), 0)
+
+    # --- 4: связи сделок ---
+    def test_deal_link_create_and_registry(self):
+        resp = self.client.post(reverse('deal_link_add', args=[self.deal1.id]), {
+            'from_deal': self.deal1.id,
+            'to_deal': self.deal2.id,
+            'relation_type': 'dt_dts',
+            'comment': 'ДТС к этой ДТ',
+        })
+        self.assertEqual(resp.status_code, 302)
+        link = DealLink.objects.get()
+        self.assertEqual(link.from_deal, self.deal1)
+        self.assertEqual(link.to_deal, self.deal2)
+
+        resp = self.client.get(reverse('deal_registry') + '?tab=links')
+        self.assertEqual(resp.status_code, 200)
+        self.assertTemplateUsed(resp, 'crm/deal_registry.html')
+        self.assertIn('26-DTS-1', resp.content.decode('utf-8'))
+
+        resp = self.client.get(reverse('deal_detail', args=[self.deal1.id]))
+        self.assertIn('26-DTS-1', resp.content.decode('utf-8'))
+
+        resp = self.client.post(reverse('deal_link_delete', args=[link.id]), {'deal_id': self.deal1.id})
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(DealLink.objects.count(), 0)
+
+    # --- 5: авто-привязка входящих и отклонение ---
+    def test_wazzup_inbound_attaches_to_all_open_deals_of_company(self):
+        body = {'messages': [{
+            'isEcho': False, 'type': 'text',
+            'channelId': 'waz-chan-1', 'chatId': '79161234567@c.us',
+            'chatType': 'telegramGroup', 'messageId': 'm-1',
+            'text': 'Документы готовы',
+            'contact': {'name': 'Иван Петров', 'phone': '+7 (916) 123-45-67'},
+        }]}
+        resp = self.client.post(
+            reverse('wazzup_webhook'), data=json.dumps(body), content_type='application/json'
+        )
+        self.assertEqual(resp.status_code, 200)
+        msgs = Message.objects.filter(direction='in', external_id='m-1')
+        self.assertEqual(msgs.count(), 2)
+        self.assertEqual(set(msgs.values_list('deal_id', flat=True)), {self.deal1.id, self.deal2.id})
+        self.assertEqual(set(msgs.values_list('chat_type', flat=True)), {'telegramGroup'})
+
+        # Повторный вебхук с тем же messageId не создаёт дублей
+        self.client.post(reverse('wazzup_webhook'), data=json.dumps(body), content_type='application/json')
+        self.assertEqual(Message.objects.filter(external_id='m-1').count(), 2)
+
+    def test_reject_message_only_affects_one_deal_copy(self):
+        body = {'messages': [{
+            'isEcho': False, 'type': 'text',
+            'channelId': 'waz-chan-1', 'chatId': '79161234567@c.us',
+            'chatType': 'telegramGroup', 'messageId': 'm-2', 'text': 'Спам',
+        }]}
+        self.client.post(reverse('wazzup_webhook'), data=json.dumps(body), content_type='application/json')
+        msg = Message.objects.filter(external_id='m-2', deal=self.deal1).get()
+        resp = self.client.post(reverse('reject_message', args=[msg.id]))
+        self.assertEqual(resp.status_code, 200)
+        msg.refresh_from_db()
+        self.assertTrue(msg.is_rejected)
+        self.assertFalse(Message.objects.get(external_id='m-2', deal=self.deal2).is_rejected)
+
+        html = self.client.get(reverse('deal_detail', args=[self.deal1.id])).content.decode('utf-8')
+        self.assertNotIn(f'id="deal-msg-{msg.id}"', html)
+
+    def test_telegram_webhook_uses_company_contact(self):
+        body = {'message': {
+            'message_id': 42,
+            'chat': {'id': '79161234567@c.us', 'type': 'group'},
+            'from': {'first_name': 'Иван', 'username': 'ivan'},
+            'text': 'Здравствуйте',
+        }}
+        resp = self.client.post(
+            reverse('telegram_webhook', args=[self.channel.id]),
+            data=json.dumps(body), content_type='application/json',
+        )
+        self.assertEqual(resp.status_code, 200)
+        msgs = Message.objects.filter(external_id='42')
+        self.assertEqual(msgs.count(), 2)
+        self.assertEqual(msgs.first().chat_type, 'group')
+
+    # --- 6: Wazzup отвечает в исходный чат/группу ---
+    @patch('crm.views.requests.post')
+    def test_send_from_deal_reuses_inbound_chat_type(self, mock_post):
+        mock_post.return_value.status_code = 200
+        mock_post.return_value.json.return_value = {'messageId': 'out-1'}
+        Message.objects.create(
+            channel=self.channel, direction='in',
+            sender='Иван', recipient='CRM', text='Вопрос из группы',
+            external_chat_id='-100123456@c.us', chat_type='telegramGroup',
+            contact=self.contact, company=self.company, deal=self.deal1,
+        )
+        resp = self.client.post(reverse('send_message_from_deal', args=[self.deal1.id]), {
+            'channel': self.channel.id,
+            'recipient': '-100123456@c.us',
+            'text': 'Ответ из CRM',
+        })
+        self.assertEqual(resp.status_code, 302)
+        payload = mock_post.call_args.kwargs['json']
+        self.assertEqual(payload['chatType'], 'telegramGroup')
+        self.assertEqual(payload['chatId'], '-100123456@c.us')

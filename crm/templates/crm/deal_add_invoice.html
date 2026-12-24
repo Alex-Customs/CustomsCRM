@@ -9,6 +9,12 @@
         <div class="form-group">
             <label>Брокер (ИП):</label>
             {{ form.broker }}
+            {% if form.broker.errors %}<div style="color: var(--danger); font-size: 12px;">{{ form.broker.errors }}</div>{% endif %}
+        </div>
+        <div class="form-group">
+            <label>Договор с брокером:</label>
+            {{ form.contract }}
+            {% if form.contract.errors %}<div style="color: var(--danger); font-size: 12px;">{{ form.contract.errors }}</div>{% endif %}
         </div>
         <div class="form-group">
             <label>Номер счёта:</label>

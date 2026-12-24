@@ -56,6 +56,10 @@ urlpatterns = [
     # Журнал и реестр
     path('work-log/', views.work_log, name='work_log'),
     path('registry/', views.deal_registry, name='deal_registry'),
+    path('registry/link/add/', views.deal_link_edit, name='deal_link_edit'),
+    path('registry/link/<int:link_id>/edit/', views.deal_link_edit, name='deal_link_edit'),
+    path('registry/link/<int:link_id>/delete/', views.deal_link_delete, name='deal_link_delete'),
+    path('deal/<int:deal_id>/link/add/', views.deal_link_edit, name='deal_link_add'),
     
     # Управление реестром договоров (добавление и редактирование вручную)
     path('registry/contract/add/', views.contract_registry_edit, name='contract_registry_edit'),

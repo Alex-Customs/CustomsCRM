@@ -369,6 +369,42 @@ class Deal(models.Model):
         return f"[{self.index}] {self.title}"
 
 
+class DealLink(models.Model):
+    """Связь между сделками (например, ДТ ↔ ДТС, ДТ ↔ КТС / юридическая работа)."""
+    RELATION_TYPE_CHOICES = (
+        ('dt_dts', 'ДТ ↔ ДТС'),
+        ('dt_kts', 'ДТ ↔ КТС'),
+        ('dt_legal', 'ДТ ↔ Юридическая работа'),
+        ('primary', 'Основная / дополнительная'),
+        ('related', 'Связанная сделка'),
+        ('other', 'Другая связь'),
+    )
+
+    from_deal = models.ForeignKey(Deal, on_delete=models.CASCADE, related_name='links_from', verbose_name="Сделка 1")
+    to_deal = models.ForeignKey(Deal, on_delete=models.CASCADE, related_name='links_to', verbose_name="Сделка 2")
+    relation_type = models.CharField("Тип связи", max_length=20, choices=RELATION_TYPE_CHOICES, default='related')
+    comment = models.TextField("Комментарий", blank=True, null=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Кто связал")
+    created_at = models.DateTimeField("Дата создания", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Связь сделок"
+        verbose_name_plural = "Связи сделок"
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(fields=['from_deal', 'to_deal', 'relation_type'], name='unique_deal_link'),
+        ]
+
+    def __str__(self):
+        return f"{self.from_deal.index} ↔ {self.to_deal.index} ({self.get_relation_type_display()})"
+
+    def get_other(self, deal):
+        """Возвращает вторую сделку связи относительно переданной."""
+        if deal and self.from_deal_id == deal.id:
+            return self.to_deal
+        return self.from_deal
+
+
 class Task(models.Model):
     TASK_TYPES = (
         ('call', 'Звонок'),
@@ -601,6 +637,10 @@ def upload_invoice_to(instance, filename):
 
 class BrokerInvoice(models.Model):
     broker = models.ForeignKey(Broker, on_delete=models.CASCADE, related_name='invoices', verbose_name="Брокер")
+    contract = models.ForeignKey(
+        BrokerContract, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='invoices', verbose_name="Договор с брокером"
+    )
     deal = models.ForeignKey(Deal, on_delete=models.SET_NULL, null=True, blank=True, related_name='invoices', verbose_name="Сделка")
     company = models.ForeignKey(Company, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Клиент (компания)")
     invoice_number = models.CharField("Номер счёта", max_length=50)

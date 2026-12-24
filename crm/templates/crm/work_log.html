@@ -94,7 +94,7 @@
 {% endblock %}
 
 {% block content %}
-<h1 style="margin-top: 0; margin-bottom: 20px;">Журнал учёта работы</h1>
+<h1 style="margin-top: 0; margin-bottom: 20px;">Реестр — Журнал учёта работы</h1>
 
 <!-- Вкладки -->
 <div class="tabs">
@@ -104,6 +104,11 @@
     <a href="?tab=history" class="tab-btn {% if active_tab == 'history' %}active{% endif %}">
         📋 История изменений
     </a>
+    <a href="?tab=links" class="tab-btn">🔗 Связанные сделки</a>
+    <a href="?tab=clients" class="tab-btn">🏢 Клиенты</a>
+    <a href="?tab=contracts" class="tab-btn">📄 Договоры</a>
+    <a href="?tab=invoices" class="tab-btn">💰 Счета</a>
+    <a href="?tab=closing" class="tab-btn">📑 Закрывающие</a>
 </div>
 
 {% if active_tab == 'history' %}
@@ -310,7 +315,7 @@
                             —
                         {% endfor %}
                     </td>
-                    <td><span class="user-badge">{{ deal.responsible.get_full_name|default:deal.responsible.username }}</span></td>
+                    <td><span class="user-badge">{% if deal.responsible %}{{ deal.responsible.get_full_name|default:deal.responsible.username }}{% else %}—{% endif %}</span></td>
                 </tr>
                 {% empty %}
                 <tr><td colspan="9" style="text-align: center; color: var(--text-muted); padding: 30px;">Сделок пока нет.</td></tr>

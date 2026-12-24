@@ -1,10 +1,11 @@
 from django import forms
 from django.contrib.auth.models import User
+from django.db.models import Q
 
 from .models import (
     Task, Document, Deal, Company, ContactPerson, PipelineStage,
     BrokerContract, Broker, BrokerInvoice, ClosingDocument,
-    Service, Project,
+    Service, Project, DealLink,
 )
 from core.models import UserProfile, GlobalSettings, Child, WORK_TYPES
 from hr.models import (
@@ -341,10 +342,6 @@ class BrokerContractForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Если это редактирование существующей компании (instance.pk существует)
-        # и у неё уже есть пароль, меняем подсказку в поле.
-        if self.instance and self.instance.pk and self.instance.fts_password:
-            self.fields['fts_password'].widget.attrs['placeholder'] = 'Пароль уже сохранен. Введите новый, чтобы изменить'
         self.fields['deal'].required = False # <--- Делаем сделку необязательной
         self.fields['deal'].empty_label = "— Без привязки к сделке (архив) —" # <--- Русский текст
         self.fields['broker'].empty_label = "— Выберите брокера —" # <--- Русский текст
@@ -359,9 +356,10 @@ class BrokerInvoiceForm(forms.ModelForm):
     
     class Meta:
         model = BrokerInvoice
-        fields = ['broker', 'deal', 'company', 'invoice_number', 'invoice_date', 'amount', 'services', 'file', 'is_paid', 'comment']
+        fields = ['broker', 'contract', 'deal', 'company', 'invoice_number', 'invoice_date', 'amount', 'services', 'file', 'is_paid', 'comment']
         widgets = {
             'broker': forms.Select(attrs={'class': 'form-input'}),
+            'contract': forms.Select(attrs={'class': 'form-input'}),
             'deal': forms.Select(attrs={'class': 'form-input'}),
             'company': forms.Select(attrs={'class': 'form-input'}),
             'invoice_number': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Например: 1'}),
@@ -374,11 +372,50 @@ class BrokerInvoiceForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['broker'].empty_label = "— Выберите брокера —"
+        self.fields['broker'].empty_label = "— Автоматически по договору —"
+        self.fields['broker'].required = False
+        self.fields['contract'].empty_label = "— Автоматически по сделке / компании —"
+        self.fields['contract'].required = False
         self.fields['deal'].empty_label = "— Без привязки к сделке —"
         self.fields['deal'].required = False
         self.fields['company'].empty_label = "— Без привязки к компании —"
         self.fields['company'].required = False
+
+
+class DealLinkForm(forms.ModelForm):
+    """Форма добавления/редактирования связи между сделками."""
+
+    class Meta:
+        model = DealLink
+        fields = ['from_deal', 'to_deal', 'relation_type', 'comment']
+        widgets = {
+            'from_deal': forms.Select(attrs={'class': 'form-input'}),
+            'to_deal': forms.Select(attrs={'class': 'form-input'}),
+            'relation_type': forms.Select(attrs={'class': 'form-input'}),
+            'comment': forms.Textarea(attrs={'class': 'form-input', 'rows': 2, 'placeholder': 'Пояснение к связи'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['from_deal'].empty_label = "— Выберите сделку —"
+        self.fields['to_deal'].empty_label = "— Выберите сделку —"
+        self.fields['comment'].required = False
+
+    def clean(self):
+        cleaned = super().clean()
+        a, b = cleaned.get('from_deal'), cleaned.get('to_deal')
+        if a and b and a.pk == b.pk:
+            raise forms.ValidationError("Нельзя связать сделку саму с собой.")
+        if a and b:
+            rtype = cleaned.get('relation_type')
+            qs = DealLink.objects.filter(relation_type=rtype).filter(
+                Q(from_deal=a, to_deal=b) | Q(from_deal=b, to_deal=a)
+            )
+            if self.instance and self.instance.pk:
+                qs = qs.exclude(pk=self.instance.pk)
+            if qs.exists():
+                raise forms.ValidationError("Такая связь между этими сделками уже существует.")
+        return cleaned
 
 class ClosingDocumentForm(forms.ModelForm):
     class Meta:

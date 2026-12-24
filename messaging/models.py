@@ -52,6 +52,7 @@ class Message(models.Model):
     text = models.TextField("Текст")
     external_id = models.CharField("ID во внешней системе", max_length=255, blank=True, null=True)
     external_chat_id = models.CharField("ID чата во внешней системе", max_length=255, blank=True, null=True)
+    chat_type = models.CharField("Тип чата во внешней системе (chatType)", max_length=50, blank=True, null=True)
     contact = models.ForeignKey(ContactPerson, on_delete=models.SET_NULL, null=True, blank=True, related_name='messages', verbose_name="Контакт")
     company = models.ForeignKey(Company, on_delete=models.SET_NULL, null=True, blank=True, related_name='messages', verbose_name="Компания")
     deal = models.ForeignKey(Deal, on_delete=models.SET_NULL, null=True, blank=True, related_name='messages', verbose_name="Сделка")

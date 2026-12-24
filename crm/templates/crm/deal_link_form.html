@@ -1,0 +1,28 @@
+{% extends 'crm/base.html' %}
+{% block title %}{{ title }} — Таможенная CRM{% endblock %}
+
+{% block content %}
+<div class="panel" style="max-width: 650px; margin: 0 auto;">
+    <h2>{{ title }}</h2>
+    {% if deal %}
+    <p style="color: var(--text-muted);">Сделка: <b>{{ deal.index }}</b> — {{ deal.title }}</p>
+    {% endif %}
+    <form method="POST">
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+            <div style="color: var(--danger); margin-bottom: 15px;">{{ form.non_field_errors }}</div>
+        {% endif %}
+        {% for field in form %}
+            <div class="form-group" style="margin-bottom: 18px;">
+                <label style="display: block; margin-bottom: 6px; color: var(--text-muted); font-size: 14px;">{{ field.label }}</label>
+                {{ field }}
+                {% if field.errors %}<div style="color: var(--danger); font-size: 12px; margin-top: 4px;">{{ field.errors }}</div>{% endif %}
+            </div>
+        {% endfor %}
+        <div style="display: flex; gap: 12px; margin-top: 20px;">
+            <button type="submit" class="btn" style="background: var(--accent); color: #fff;">💾 Сохранить</button>
+            <a href="{{ back_url }}" class="btn btn-secondary">Отмена</a>
+        </div>
+    </form>
+</div>
+{% endblock %}
