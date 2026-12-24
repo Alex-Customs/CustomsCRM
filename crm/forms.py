@@ -194,7 +194,7 @@ class DealEditForm(forms.ModelForm):
         fields = ['title', 'company', 'work_type', 'amount', 'responsible', 
                   'stage_ref', 'dt_number', 'start_date', 'end_date',
                   'result_code', 'security_amount', 'security_deadline',
-                  'payment_type', 'is_paid', 'payment_date', 'broker', 'contract_number', 'contract_date']
+                  'payment_type', 'is_paid', 'payment_date', 'broker', 'contract_number', 'contract_date', 'notes']
         widgets = {
             'title': forms.TextInput(attrs={'class': 'form-input'}),
             'company': forms.Select(attrs={'class': 'form-input'}),
@@ -212,6 +212,11 @@ class DealEditForm(forms.ModelForm):
             'payment_type': forms.Select(attrs={'class': 'form-input'}),
             'is_paid': forms.CheckboxInput(attrs={'style': 'width: 20px; height: 20px;'}),
             'payment_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'notes': forms.Textarea(attrs={
+                'rows': 5,
+                'class': 'form-input',
+                'placeholder': 'Что было по сделке: вводные, договорённости, что уже сделано, риски...',
+            }),
         }
 
     def __init__(self, *args, **kwargs):

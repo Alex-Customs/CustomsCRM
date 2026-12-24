@@ -234,6 +234,12 @@ class Deal(models.Model):
     start_date = models.DateField("Дата начала работ", null=True, blank=True)
     end_date = models.DateField("Дата завершения", null=True, blank=True)
     salary_accrued = models.BooleanField("Зарплата начислена", default=False)
+    notes = models.TextField(
+        'Пояснения по сделке',
+        blank=True,
+        default='',
+        help_text='Свободные заметки: что было, вводные, договорённости, история.'
+    )
 
     # --- ПОЛЯ ДЛЯ ЗАКРЫТИЯ, УСПЕШНОГО И НЕУСПЕШНОГО ---
     CLOSING_STATUS_CHOICES = (
@@ -561,6 +567,17 @@ class DealHistory(models.Model):
         ordering = ['-changed_at']
         verbose_name = "История изменений"
         verbose_name_plural = "История изменений"
+
+class DealNote(models.Model):
+    deal = models.ForeignKey(Deal, on_delete=models.CASCADE, related_name='note_history')
+    text = models.TextField('Текст пояснения')
+    author = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'Пояснение по сделке'
+        verbose_name_plural = 'Пояснения по сделкам'
 
 
 class DocumentChecklistItem(models.Model):

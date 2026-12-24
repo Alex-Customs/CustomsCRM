@@ -837,6 +837,22 @@ def deal_detail(request, deal_id):
                     total_payments=calc_result['total_payments'],
                 )
 
+        elif 'save_notes' in request.POST:
+            new_notes = (request.POST.get('notes') or '').strip()
+            if new_notes != (deal.notes or ''):
+                old = deal.notes or '—'
+                deal.notes = new_notes
+                deal.save(update_fields=['notes'])
+                DealHistory.objects.create(
+                    deal=deal,
+                    user=request.user,
+                    field_name="Пояснения",
+                    old_value=old[:200],
+                    new_value=new_notes[:200],
+                )
+                flash_messages.success(request, 'Пояснения сохранены.')
+            return redirect('deal_detail', deal_id=deal.id)
+
     # Считаем прогресс по чек-листу документов
     # Берем тип из GET-параметра (если нажали кнопку), иначе — из базы (если возвращаемся)
     # Определяем тип чек-листа по умолчанию в зависимости от типа работы
