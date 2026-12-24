@@ -5757,7 +5757,7 @@ def purchase_add(request, deal_id):
             )
 
         messages.success(request, f'Закупка на {purchase.amount} ₽ добавлена. Маржа пересчитана.')
-    return redirect('deal_detail', pk=deal.id)
+    return redirect('deal_detail', deal_id=deal.id)
 
 
 def purchase_delete(request, purchase_id):
