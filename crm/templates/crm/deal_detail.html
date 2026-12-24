@@ -272,31 +272,6 @@
             </div>
     </div>
 
-    <!-- ПОЯСНЕНИЯ ПО СДЕЛКЕ -->
-<div class="panel">
-    <h3>📝 Пояснения по сделке</h3>
-
-    <form method="POST">
-        {% csrf_token %}
-        <input type="hidden" name="save_notes" value="1">
-        <textarea name="notes"
-                  class="form-input"
-                  rows="6"
-                  placeholder="Что было по сделке: вводные, договорённости, что уже сделано, риски, особые условия..."
-                  style="width: 100%; resize: vertical; margin-bottom: 10px;">{{ deal.notes }}</textarea>
-        <button type="submit" class="btn" style="background: var(--accent); color: #fff; width: 100%;">
-            💾 Сохранить пояснения
-        </button>
-    </form>
-
-    {% if deal.notes %}
-        <div class="deal-note" style="margin-top: 12px;">
-            <b>Обновлено:</b> {{ deal.updated_at|date:"d.m.Y H:i"|default:"—" }}
-        </div>
-    {% endif %}
-</div>
-
-
     <div class="header-actions">
         <!-- Ряд 1: Основные действия -->
         <div class="header-actions-row">
@@ -351,6 +326,30 @@
 <div class="deal-grid">
     <!-- ЛЕВАЯ КОЛОНКА -->
     <div>
+        <!-- ПОЯСНЕНИЯ ПО СДЕЛКЕ -->
+        <div class="panel">
+            <h3>📝 Пояснения по сделке</h3>
+
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="save_notes" value="1">
+                <textarea name="notes"
+                        class="form-input"
+                        rows="6"
+                        placeholder="Что было по сделке: вводные, договорённости, что уже сделано, риски, особые условия..."
+                        style="width: 100%; resize: vertical; margin-bottom: 10px;">{{ deal.notes }}</textarea>
+                <button type="submit" class="btn" style="background: var(--accent); color: #fff; width: 100%;">
+                    💾 Сохранить пояснения
+                </button>
+            </form>
+
+            {% if deal.notes %}
+                <div class="deal-note" style="margin-top: 12px;">
+                    <b>Обновлено:</b> {{ deal.updated_at|date:"d.m.Y H:i"|default:"—" }}
+                </div>
+            {% endif %}
+        </div>
+
         <!-- Задачи -->
         <div class="panel">
             <h3>Задачи</h3>
