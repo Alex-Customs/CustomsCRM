@@ -1,4 +1,4 @@
-import csv, os, datetime, json, random, qrcode, base64, re, traceback, requests, time, imaplib, email
+import csv, os, datetime, json, random, qrcode, base64, re, traceback, requests, time, imaplib, email, shutil
 
 from docx import Document as DocxDocument
 from docx.oxml.ns import qn
@@ -23,7 +23,6 @@ from django.contrib.auth.models import User
 from django.db import IntegrityError
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 from datetime import timedelta
@@ -2859,8 +2858,6 @@ def wazzup_webhook(request):
         return JsonResponse({'status': 'ok'})
 
     except Exception:
-        import traceback, os, time
-        from django.conf import settings
         log_path = os.path.join(settings.BASE_DIR, 'wazzup_webhook_error.log')
         with open(log_path, 'a', encoding='utf-8') as f:
             f.write(f"\n=== {time.time()} ===\n")
@@ -4571,9 +4568,6 @@ def add_attachment_to_checklist(request, message_id):
 
     # Создаем документ в сделке
     # Нам нужно скопировать файл из media/email_attachments в media/deals/{index}/
-    import os
-    import shutil
-    from django.conf import settings
     
     filename = attach_url.split('/')[-1]
     src_path = os.path.join(settings.MEDIA_ROOT, 'email_attachments', filename)
@@ -5767,7 +5761,7 @@ def purchase_delete(request, purchase_id):
     if request.method == 'POST':
         purchase.delete()
         messages.success(request, 'Закупка удалена.')
-    return redirect('deal_detail', pk=deal_id)
+    return redirect('deal_detail', deal_id=deal_id)
 
 
 def purchase_upload_doc(request, purchase_id):
@@ -5782,7 +5776,7 @@ def purchase_upload_doc(request, purchase_id):
             uploaded_by=request.user,
         )
         messages.success(request, 'Документ загружен.')
-    return redirect('deal_detail', pk=purchase.deal.id)
+    return redirect('deal_detail', deal_id=purchase.deal.id)
 
 
 def purchase_doc_delete(request, doc_id):
@@ -5793,7 +5787,7 @@ def purchase_doc_delete(request, doc_id):
         doc.file.delete(save=False)
         doc.delete()
         messages.success(request, 'Документ удалён.')
-    return redirect('deal_detail', pk=deal_id)
+    return redirect('deal_detail', deal_id=deal_id)
 
 
 def supplier_list(request):
