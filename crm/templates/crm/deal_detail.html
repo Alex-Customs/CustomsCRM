@@ -891,7 +891,7 @@
                             {% else %}
                                 <form method="POST" action="{% url 'deal_update_dt' deal.id %}" style="display: flex; gap: 5px; align-items: center;">
                                     {% csrf_token %}
-                                    <input type="text" name="dt_number" placeholder="Введите номер ДТ" 
+                                    <input type="text" name="dt_number" placeholder="Введите номер ДТ, документа" 
                                         class="form-input" style="padding: 4px 8px; font-size: 13px; width: 180px;">
                                     <button type="submit" class="btn" style="padding: 4px 10px; font-size: 12px; background: var(--accent); color: white;">Сохранить</button>
                                 </form>
