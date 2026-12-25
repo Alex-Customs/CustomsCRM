@@ -391,6 +391,40 @@
             .content { margin-left: 0; width: 100%; padding: 15px; padding-top: 70px; }
             .mobile-header { display: flex; position: fixed; top: 0; left: 0; right: 0; z-index: 90; }
         }
+
+        .message-dropzone { position: relative; transition: background-color .15s, box-shadow .15s; }
+        .message-dropzone.drag-over {
+            outline: 2px dashed var(--accent);
+            outline-offset: -3px;
+            background-color: rgba(0, 150, 255, 0.08) !important;
+            box-shadow: inset 0 0 30px rgba(0, 150, 255, 0.12);
+        }
+        .message-dropzone.drag-over::after {
+            content: '📎 Отпустите файлы, чтобы прикрепить';
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            font-size: 15px;
+            font-weight: bold;
+            color: var(--accent);
+            background: rgba(0, 0, 0, 0.25);
+            z-index: 10;
+        }
+        .message-attach-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+        .message-attach-chip {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 4px 8px; border-radius: 6px; font-size: 12px;
+            background: var(--bg-hover); border: 1px solid var(--border-color);
+            color: var(--text-main); max-width: 280px;
+        }
+        .message-attach-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .message-attach-chip button {
+            background: none; border: none; color: var(--danger);
+            cursor: pointer; font-size: 13px; padding: 0 2px; line-height: 1;
+        }
     </style>
     {% block extra_css %}{% endblock %}
 </head>
@@ -1086,6 +1120,93 @@ document.addEventListener('DOMContentLoaded', () => {
                 }, 500);
             }).catch(() => showToast('Нет доступа к микрофону', 'error'));
         });
+    };
+
+    /**
+     * Вставка файлов из буфера (скриншоты по Ctrl+V), drag&drop и добавление
+     * нескольких файлов к сообщению. Файлы складываются в input[type=file] формы.
+     */
+    window.setupMessageDropzone = function(options) {
+        const zone = options.zone;
+        const input = options.input;
+        if (!zone || !input) return {addFiles: function() {}};
+        const maxSizeMB = options.maxSizeMB || 20;
+
+        function addFiles(fileList) {
+            const incoming = Array.from(fileList || []).filter(Boolean);
+            if (!incoming.length) return;
+            const accepted = [];
+            for (const f of incoming) {
+                if (f.size > maxSizeMB * 1024 * 1024) {
+                    showToast(`Файл «${f.name}» слишком большой (максимум ${maxSizeMB} МБ).`, 'error');
+                    continue;
+                }
+                accepted.push(f);
+            }
+            if (!accepted.length) return;
+            if (typeof DataTransfer === 'undefined') {
+                showToast('Браузер не поддерживает добавление файлов этим способом.', 'error');
+                return;
+            }
+            const dt = new DataTransfer();
+            if (input.multiple && input.files) {
+                for (const f of input.files) dt.items.add(f);
+            }
+            for (const f of accepted) dt.items.add(f);
+            input.files = dt.files;
+            input.dispatchEvent(new Event('change', {bubbles: true}));
+            if (typeof options.onFilesAdded === 'function') options.onFilesAdded(accepted);
+        }
+
+        let dragDepth = 0;
+        zone.addEventListener('dragenter', e => {
+            e.preventDefault(); e.stopPropagation();
+            dragDepth++;
+            zone.classList.add('drag-over');
+        });
+        zone.addEventListener('dragover', e => {
+            e.preventDefault(); e.stopPropagation();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+            zone.classList.add('drag-over');
+        });
+        zone.addEventListener('dragleave', e => {
+            e.preventDefault(); e.stopPropagation();
+            dragDepth = Math.max(0, dragDepth - 1);
+            if (!dragDepth) zone.classList.remove('drag-over');
+        });
+        zone.addEventListener('drop', e => {
+            e.preventDefault(); e.stopPropagation();
+            dragDepth = 0;
+            zone.classList.remove('drag-over');
+            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+                addFiles(e.dataTransfer.files);
+            }
+        });
+
+        document.addEventListener('paste', e => {
+            const active = document.activeElement;
+            const focusInZone = !active || active === document.body || active === document.documentElement || zone.contains(active);
+            if (!focusInZone) return;
+            const items = e.clipboardData && e.clipboardData.items;
+            if (!items) return;
+            const files = [];
+            for (const item of items) {
+                if (item.kind !== 'file') continue;
+                const blob = item.getAsFile();
+                if (!blob) continue;
+                const ext = (blob.type.split('/')[1] || 'png')
+                    .replace('jpeg', 'jpg').replace('svg+xml', 'svg')
+                    .replace('+xml', '').replace(/\W/g, '') || 'png';
+                const name = blob.name || `screenshot_${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}.${ext}`;
+                files.push(new File([blob], name, {type: blob.type, lastModified: Date.now()}));
+            }
+            if (!files.length) return;
+            e.preventDefault();
+            addFiles(files);
+            showToast(`Прикреплено файлов: ${files.length}`, 'success');
+        });
+
+        return {addFiles: addFiles};
     };
 </script>
 <!-- Универсальная модалка подтверждения -->

@@ -453,7 +453,9 @@
                 {% endfor %}
             </div>
             <div style="margin-top: 15px; border-top: 1px solid var(--border-color); padding-top: 15px;">
-                <form method="POST" action="{% url 'send_message_from_deal' deal.id %}" enctype="multipart/form-data" id="deal-reply-form">
+                <form method="POST" action="{% url 'send_message_from_deal' deal.id %}" enctype="multipart/form-data"
+                      id="deal-reply-form" class="message-dropzone"
+                      title="Можно перетащить файлы или вставить скриншот по Ctrl+V">
                     {% csrf_token %}
                     <div style="display: flex; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; align-items: center;">
                         <label style="font-size: 13px; color: var(--text-muted);">Канал:</label>
@@ -487,7 +489,7 @@
                     <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 8px;">
                         Ответ уходит в исходный чат по сохранённому <code>chatType</code> (для Telegram-группы — <code>telegroup</code>). Если группы нет в списке, пришлите в неё сообщение, чтобы CRM получила webhook.
                     </div>
-                    <textarea name="text" id="deal-reply-text" class="form-input" rows="3" placeholder="Написать сообщение..."></textarea>
+                    <textarea name="text" id="deal-reply-text" class="form-input" rows="3" placeholder="Написать сообщение... (Ctrl+V — вставить скриншот, можно перетащить файлы)"></textarea>
                     <div style="display: flex; gap: 10px; margin-top: 10px; align-items: center; flex-wrap: wrap;">
                         <input type="file" name="attachments" id="deal-reply-file" multiple
                                accept="image/*,audio/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip,.rar,.ogg,.mp3,.mp4,.wav,.m4a,.webm"
@@ -497,6 +499,7 @@
                         <button type="submit" class="btn" style="background: var(--accent); color: #fff;">📤 Отправить</button>
                     </div>
                     <div id="deal-reply-file-label" style="font-size: 12px; color: var(--text-muted); margin-top: 6px;"></div>
+                    <div id="deal-reply-file-chips" class="message-attach-chips"></div>
                 </form>
             </div>
         </div>
@@ -1091,17 +1094,59 @@ document.addEventListener('DOMContentLoaded', () => {
         syncRecipient();
     }
 
+    // Drag&drop и вставка скриншотов/файлов по Ctrl+V в форму ответа
+    let dealMessageDrop = null;
+    if (typeof window.setupMessageDropzone === 'function') {
+        dealMessageDrop = window.setupMessageDropzone({zone: form, input: fileInput});
+    }
+
+    const fileChips = document.getElementById('deal-reply-file-chips');
+    function renderDealFileChips() {
+        if (!fileLabel || !fileInput) return;
+        const files = Array.from(fileInput.files || []);
+        if (!files.length) {
+            fileLabel.textContent = '';
+            if (fileChips) fileChips.innerHTML = '';
+            return;
+        }
+        fileLabel.textContent = `📎 Файлы (${files.length}):`;
+        if (!fileChips) return;
+        fileChips.innerHTML = '';
+        files.forEach((f, idx) => {
+            const chip = document.createElement('div');
+            chip.className = 'message-attach-chip';
+            const name = document.createElement('span');
+            name.innerText = `${f.name} (${Math.max(1, Math.round(f.size / 1024))} КБ)`;
+            name.title = f.name;
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.innerText = '✖';
+            del.title = 'Убрать файл';
+            del.onclick = () => {
+                const dt = new DataTransfer();
+                files.forEach((item, i) => { if (i !== idx) dt.items.add(item); });
+                fileInput.files = dt.files;
+                fileInput.dispatchEvent(new Event('change', {bubbles: true}));
+            };
+            chip.appendChild(name);
+            chip.appendChild(del);
+            fileChips.appendChild(chip);
+        });
+    }
+
+    if (fileInput) fileInput.addEventListener('change', renderDealFileChips);
+
     if (voiceBtn && fileInput && typeof window.setupVoiceRecorder === 'function') {
         window.setupVoiceRecorder(voiceBtn, file => {
-            const dt = new DataTransfer();
-            dt.items.add(file);
-            fileInput.files = dt.files;
-            if (fileLabel) fileLabel.textContent = `🎤 Голосовое: ${file.name} (${Math.round(file.size / 1024)} КБ)`;
-        });
-        fileInput.addEventListener('change', () => {
-            if (fileInput.files && fileInput.files.length && fileLabel) {
-                fileLabel.textContent = '📎 ' + Array.from(fileInput.files).map(f => f.name).join(', ');
+            if (dealMessageDrop) {
+                dealMessageDrop.addFiles([file]);
+            } else {
+                const dt = new DataTransfer();
+                dt.items.add(file);
+                fileInput.files = dt.files;
+                fileInput.dispatchEvent(new Event('change', {bubbles: true}));
             }
+            if (fileLabel) fileLabel.textContent = `🎤 Голосовое: ${file.name} (${Math.max(1, Math.round(file.size / 1024))} КБ)`;
         });
     }
 

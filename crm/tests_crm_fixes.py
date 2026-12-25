@@ -1,6 +1,11 @@
 import json
+import os
+import shutil
+import tempfile
 from unittest.mock import patch
 
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
@@ -287,3 +292,75 @@ class CrmFixesTests(TestCase):
         self.assertIn('id="chat-list-search"', html)
         self.assertIn('id="chat-message-search"', html)
         self.assertIn('id="chat-deals-btn"', html)
+        self.assertIn('id="chat-input-zone"', html)
+        self.assertIn('setupMessageDropzone', html)
+
+    # --- 8: несколько вложений (вставка скриншотов / drag&drop) ---
+    @patch('crm.views.send_wazzup_message')
+    def test_send_message_view_accepts_multiple_attachments_and_text(self, mock_send):
+        tmp = tempfile.mkdtemp()
+        try:
+            with override_settings(MEDIA_ROOT=tmp):
+                mock_send.return_value = {'success': True, 'message_id': 'out-1', 'chatType': 'telegroup'}
+                Message.objects.create(
+                    channel=self.channel, direction='in', sender='Иван', recipient='CRM',
+                    external_chat_id='-100123456@c.us', chat_type='telegroup', text='Привет',
+                )
+                f1 = SimpleUploadedFile('screenshot.png', b'img1', content_type='image/png')
+                f2 = SimpleUploadedFile('screenshot.png', b'img2', content_type='image/png')
+                resp = self.client.post(reverse('send_message', args=[self.channel.id]), {
+                    'text': 'Ответ',
+                    'recipient': '-100123456@c.us',
+                    'file': [f1, f2],
+                })
+                self.assertEqual(resp.status_code, 200)
+                self.assertEqual(resp.json()['status'], 'success')
+                self.assertEqual(mock_send.call_count, 3)
+                self.assertEqual(mock_send.call_args_list[0].args[2], "crmfix_admin:\nОтвет\n---\n Таможенная CRM")
+                self.assertEqual(mock_send.call_args_list[0].kwargs['chat_type'], 'telegroup')
+                uris = [c.kwargs['content_uri'] for c in mock_send.call_args_list[1:]]
+                self.assertEqual(len(uris), 2)
+                self.assertEqual(len(set(uris)), 2)
+                self.assertTrue(all(u.startswith('https://crm.e-10.ru/media/') for u in uris))
+                out = Message.objects.filter(direction='out').order_by('-id').first()
+                self.assertEqual(len(json.loads(out.attachments)), 2)
+                attach_dir = os.path.join(tmp, 'email_attachments')
+                self.assertEqual(len([n for n in os.listdir(attach_dir) if n.endswith('screenshot.png')]), 2)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    @patch('crm.views.send_wazzup_message')
+    def test_send_from_deal_accepts_multiple_attachments(self, mock_send):
+        tmp = tempfile.mkdtemp()
+        try:
+            with override_settings(MEDIA_ROOT=tmp):
+                mock_send.return_value = {'success': True, 'message_id': 'out-2', 'chatType': 'whatsapp'}
+                Message.objects.create(
+                    channel=self.channel, direction='in', sender='Иван', recipient='CRM',
+                    external_chat_id='79161234567@c.us', chat_type='whatsapp',
+                    text='Здравствуйте', deal=self.deal1,
+                )
+                f1 = SimpleUploadedFile('scan.pdf', b'pdf1', content_type='application/pdf')
+                f2 = SimpleUploadedFile('photo.jpg', b'jpg2', content_type='image/jpeg')
+                resp = self.client.post(reverse('send_message_from_deal', args=[self.deal1.id]), {
+                    'channel_id': self.channel.id,
+                    'recipient': '79161234567@c.us',
+                    'text': 'Документы',
+                    'attachments': [f1, f2],
+                })
+                self.assertEqual(resp.status_code, 302)
+                self.assertEqual(mock_send.call_count, 3)
+                self.assertTrue(all(c.kwargs['chat_type'] == 'whatsapp' for c in mock_send.call_args_list))
+                out = Message.objects.filter(direction='out', deal=self.deal1).order_by('-id').first()
+                self.assertEqual(len(json.loads(out.attachments)), 2)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_templates_have_dropzone_and_paste_support(self):
+        with open('crm/templates/crm/base.html', encoding='utf-8') as f:
+            base = f.read()
+        self.assertIn('window.setupMessageDropzone', base)
+        with open('crm/templates/crm/deal_detail.html', encoding='utf-8') as f:
+            deal = f.read()
+        self.assertIn('id="deal-reply-form" class="message-dropzone"', deal)
+        self.assertIn('setupMessageDropzone', deal)

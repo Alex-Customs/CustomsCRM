@@ -1,4 +1,4 @@
-import csv, os, datetime, json, random, qrcode, base64, re, traceback, requests, time, imaplib, email, shutil
+import csv, os, datetime, json, random, qrcode, base64, re, traceback, requests, time, imaplib, email, shutil, uuid
 
 from docx import Document as DocxDocument
 from docx.oxml.ns import qn
@@ -2089,6 +2089,32 @@ def deal_link_delete(request, link_id):
 
 
 
+def _save_uploaded_message_files(files):
+    """
+    Сохраняет загруженные/вставленные/перетащенные файлы в MEDIA_ROOT/email_attachments.
+    Уникальное имя на диске исключает перезапись при отправке нескольких скриншотов
+    или файлов с одинаковым названием.
+    """
+    attach_dir = os.path.join(settings.MEDIA_ROOT, 'email_attachments')
+    os.makedirs(attach_dir, exist_ok=True)
+    result = []
+    for f in files:
+        if not f:
+            continue
+        name = re.sub(r'[^\w\.-]', '_', os.path.basename(f.name or 'file')) or 'file'
+        unique_name = f"{uuid.uuid4().hex[:8]}_{name}"
+        with open(os.path.join(attach_dir, unique_name), 'wb+') as dest:
+            for chunk in f.chunks():
+                dest.write(chunk)
+        url = f"{settings.MEDIA_URL}email_attachments/{unique_name}"
+        result.append({
+            'name': name,
+            'url': url,
+            'content_uri': f"https://crm.e-10.ru{url}",
+        })
+    return result
+
+
 def _normalize_attachments(raw):
     if not raw:
         return []
@@ -3052,15 +3078,17 @@ def send_message_view(request, channel_id):
 
     text = (request.POST.get('text') or '').strip()
     recipient = (request.POST.get('recipient') or '').strip()
-    file = request.FILES.get('file')
+    files = request.FILES.getlist('file') or request.FILES.getlist('attachments')
 
-    if not text and not file:
+    if not text and not files:
         return JsonResponse({'status': 'error', 'message': 'Требуется текст или файл'}, status=400)
 
     author_name = request.user.get_full_name() or request.user.username
 
     reply_chat_type = None
-    attach_data = None
+    attach_list = []
+    saved_files = []
+    result = None
 
     # --- EMAIL ---
     if channel.channel_type == 'email':
@@ -3074,29 +3102,19 @@ def send_message_view(request, channel_id):
             to_email,
             'Сообщение из CRM',
             text + signature,
-            attachment=file,
+            attachments=files,
         )
+        saved_files = _save_uploaded_message_files(files)
 
     # --- Telegram напрямую (без Wazzup) ---
     elif channel.channel_type == 'telegram' and not channel.wazzup_api_key:
-        result = send_telegram_message(channel, recipient, text)
+        result = send_telegram_message(channel, recipient, text, attachments=files)
+        saved_files = _save_uploaded_message_files(files)
 
-    # --- Wazzup (WhatsApp / Telegram / Avito) ---
+    # --- Wazzup (WhatsApp / Telegram / Avito / Max) ---
     elif channel.channel_type in ('telegram', 'whatsapp', 'avito', 'max'):
-        # Сохраняем файл ДО отправки, чтобы получить публичный URL
-        content_uri = None
-        attach_data = None
-        if file:
-            attach_dir = os.path.join(settings.MEDIA_ROOT, 'email_attachments')
-            os.makedirs(attach_dir, exist_ok=True)
-            safe_name = re.sub(r'[^\w\.-]', '_', file.name)
-            filepath = os.path.join(attach_dir, safe_name)
-            with open(filepath, 'wb+') as dest:
-                for chunk in file.chunks():
-                    dest.write(chunk)
-            url = f"{settings.MEDIA_URL}email_attachments/{safe_name}"
-            content_uri = f"https://crm.e-10.ru{url}"
-            attach_data = json.dumps([{'name': safe_name, 'url': url}], ensure_ascii=False)
+        # Сохраняем файлы ДО отправки, чтобы получить публичные URL
+        saved_files = _save_uploaded_message_files(files)
 
         # Подпись сотрудника в текст (для мессенджеров)
         text_with_signature = f"{author_name}:\n{text}\n---\n Таможенная CRM" if text else ''
@@ -3109,39 +3127,34 @@ def send_message_view(request, channel_id):
         if channel.channel_type == 'telegram' and str(recipient).strip().startswith('-') and not reply_chat_type:
             reply_chat_type = 'telegroup'
 
-        # Wazzup: нельзя одновременно text и contentUri.
-        # Если и текст, и файл — отправляем два сообщения.
-        if text_with_signature and content_uri:
-            r1 = send_wazzup_message(channel, recipient, text_with_signature, chat_type=reply_chat_type)
-            r2 = send_wazzup_message(channel, recipient, '', content_uri=content_uri, chat_type=reply_chat_type)
-            result = r2 if r2.get('success') else r1
-            reply_chat_type = (r2.get('chatType') or r1.get('chatType') or reply_chat_type)
-        else:
-            result = send_wazzup_message(
-                channel,
-                recipient,
-                text_with_signature,
-                content_uri=content_uri,
-                chat_type=reply_chat_type,
-            )
-            reply_chat_type = result.get('chatType') or reply_chat_type
+        # Wazzup: нельзя одновременно text и contentUri — отправляем отдельными запросами
+        errors = []
+        message_id = None
+        if text_with_signature:
+            r = send_wazzup_message(channel, recipient, text_with_signature, chat_type=reply_chat_type)
+            if not r.get('success'):
+                errors.append(f"Текст: {r.get('error')}")
+            else:
+                message_id = r.get('message_id')
+                reply_chat_type = r.get('chatType') or reply_chat_type
+        for item in saved_files:
+            r = send_wazzup_message(channel, recipient, '', content_uri=item['content_uri'], chat_type=reply_chat_type)
+            if not r.get('success'):
+                errors.append(f"Файл: {r.get('error')}")
+            else:
+                message_id = r.get('message_id') or message_id
+                reply_chat_type = r.get('chatType') or reply_chat_type
+        if not text_with_signature and not saved_files:
+            errors.append('Пустое сообщение')
+        result = {'success': not errors, 'error': '; '.join(errors), 'message_id': message_id}
 
     else:
         return JsonResponse({'status': 'error', 'message': f'Канал {channel.channel_type} не поддерживается'}, status=400)
 
-    if result.get('success'):
-        # --- СОХРАНЯЕМ ФАЙЛ (для email/если не сохранили выше) ---
-        if file and not attach_data:
-            attach_dir = os.path.join(settings.MEDIA_ROOT, 'email_attachments')
-            os.makedirs(attach_dir, exist_ok=True)
-            safe_name = re.sub(r'[^\w\.-]', '_', file.name)
-            filepath = os.path.join(attach_dir, safe_name)
-            with open(filepath, 'wb+') as dest:
-                for chunk in file.chunks():
-                    dest.write(chunk)
-            url = f"{settings.MEDIA_URL}email_attachments/{safe_name}"
-            attach_data = json.dumps([{'name': safe_name, 'url': url}])
+    attach_list = [{'name': item['name'], 'url': item['url']} for item in saved_files]
+    attach_data = json.dumps(attach_list, ensure_ascii=False) if attach_list else None
 
+    if result.get('success'):
         Message.objects.create(
             channel=channel,
             direction='out',
@@ -5741,18 +5754,9 @@ def send_message_from_deal(request, deal_id):
 
     author_name = request.user.get_full_name() or request.user.username
 
-    # --- Вложения (сохраняем в MEDIA) ---
-    attach_list = []
-    attach_dir = os.path.join(settings.MEDIA_ROOT, 'email_attachments')
-    os.makedirs(attach_dir, exist_ok=True)
-
-    for f in files:
-        safe_name = re.sub(r'[^\w\.-]', '_', f.name)
-        filepath = os.path.join(attach_dir, safe_name)
-        with open(filepath, 'wb+') as dest:
-            for chunk in f.chunks():
-                dest.write(chunk)
-        attach_list.append({'name': safe_name, 'url': f"{settings.MEDIA_URL}email_attachments/{safe_name}"})
+    # --- Вложения (сохраняем в MEDIA с уникальными именами) ---
+    saved_files = _save_uploaded_message_files(files)
+    attach_list = [{'name': item['name'], 'url': item['url']} for item in saved_files]
 
     # --- Отправка ---
     result = None
@@ -5767,19 +5771,16 @@ def send_message_from_deal(request, deal_id):
         signature = f"\n\n--\nС уважением,\n{author_name}\nОтвет сформирован в сервисе Таможенная CRM"
         result = send_email_message(
             channel, to_email, subject, text + signature,
-            attachment=files[0] if files else None,
+            attachments=files,
         )
 
     # Telegram напрямую (без Wazzup)
     elif channel.channel_type == 'telegram' and not channel.wazzup_api_key:
-        result = send_telegram_message(channel, recipient, text)
+        result = send_telegram_message(channel, recipient, text, attachments=files)
 
     # Wazzup (Telegram / WhatsApp / Avito / Max)
     elif channel.channel_type in ('telegram', 'whatsapp', 'avito', 'max'):
-        content_uris = []
-        for a in attach_list:
-            url0 = a['url']
-            content_uris.append(url0 if url0.startswith('http') else f"https://crm.e-10.ru{url0}")
+        content_uris = [item['content_uri'] for item in saved_files]
 
         text_with_signature = f"{author_name}:\n{text}\n---\nТаможенная CRM" if text else ''
 

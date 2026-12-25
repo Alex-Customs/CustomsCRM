@@ -27,25 +27,53 @@ def wazzup_error_message(code):
     return WAZZUP_ERROR_MESSAGES.get(code, code)
 
 
-def send_telegram_message(channel, chat_id, text):
-    """Отправка сообщения в Telegram через бота."""
+def send_telegram_message(channel, chat_id, text, attachments=None):
+    """Отправка сообщения в Telegram через бота (текст и/или файлы)."""
     if not channel.bot_token:
         return {'success': False, 'error': 'Не задан bot_token'}
 
-    url = f"https://api.telegram.org/bot{channel.bot_token}/sendMessage"
-    payload = {'chat_id': chat_id, 'text': text}
+    files = [f for f in (attachments or []) if f]
+    api = f"https://api.telegram.org/bot{channel.bot_token}"
 
     try:
-        resp = requests.post(url, json=payload, timeout=10)
-        data = resp.json()
-        if data.get('ok'):
-            return {'success': True, 'message_id': data['result']['message_id']}
-        return {'success': False, 'error': data.get('description', 'Ошибка Telegram')}
+        if text:
+            resp = requests.post(f"{api}/sendMessage", json={'chat_id': chat_id, 'text': text}, timeout=10)
+            data = resp.json()
+            if not data.get('ok'):
+                return {'success': False, 'error': data.get('description', 'Ошибка Telegram')}
+            message_id = data['result']['message_id']
+        else:
+            message_id = None
+
+        errors = []
+        for f in files:
+            name = getattr(f, 'name', 'file')
+            is_image = (getattr(f, 'content_type', '') or '').startswith('image/')
+            endpoint = 'sendPhoto' if is_image else 'sendDocument'
+            field = 'photo' if is_image else 'document'
+            try:
+                f.seek(0)
+            except (AttributeError, OSError):
+                pass
+            resp = requests.post(
+                f"{api}/{endpoint}",
+                data={'chat_id': chat_id},
+                files={field: (name, f.read(), getattr(f, 'content_type', None) or 'application/octet-stream')},
+                timeout=30,
+            )
+            data = resp.json()
+            if data.get('ok'):
+                message_id = message_id or data['result'].get('message_id')
+            else:
+                errors.append(data.get('description', f'Ошибка отправки {name}'))
+        if errors:
+            return {'success': False, 'error': '; '.join(errors), 'message_id': message_id}
+        return {'success': True, 'message_id': message_id}
     except Exception as e:
         return {'success': False, 'error': str(e)}
 
 
-def send_email_message(channel, to_email, subject, text, attachment=None):
+def send_email_message(channel, to_email, subject, text, attachment=None, attachments=None):
     import smtplib
     from email.mime.text import MIMEText
     from email.mime.multipart import MIMEMultipart
@@ -59,16 +87,18 @@ def send_email_message(channel, to_email, subject, text, attachment=None):
     msg['From'] = channel.email_login
     msg['To'] = to_email
     msg['Subject'] = subject
-    msg.attach(MIMEText(text, 'plain', 'utf-8'))
+    msg.attach(MIMEText(text or '', 'plain', 'utf-8'))
 
-    # Прикрепляем файл, если он есть
-    if attachment:
+    all_files = ([attachment] if attachment else []) + list(attachments or [])
+    for f in all_files:
+        if not f:
+            continue
         part = MIMEBase('application', 'octet-stream')
-        part.set_payload(attachment.read())
+        part.set_payload(f.read())
         encoders.encode_base64(part)
         part.add_header(
             'Content-Disposition',
-            f'attachment; filename="{attachment.name}"'
+            f'attachment; filename="{getattr(f, "name", "file")}"'
         )
         msg.attach(part)
 

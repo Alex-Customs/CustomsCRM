@@ -435,12 +435,15 @@
                 <!-- История сообщений -->
             </div>
 
-            <form class="chat-input-area" onsubmit="event.preventDefault(); sendMessage();">
-                <input type="text" id="message-input" placeholder="Введите сообщение..." autocomplete="off" style="flex: 1;">
+            <form class="chat-input-area message-dropzone" id="chat-input-zone" onsubmit="event.preventDefault(); sendMessage();"
+                  title="Можно перетащить файлы или вставить скриншот по Ctrl+V">
+                <input type="text" id="message-input" placeholder="Введите сообщение... (Ctrl+V — вставить скриншот, можно перетащить файлы)" autocomplete="off" style="flex: 1;">
                 
                 <!-- Кнопка прикрепления файла -->
-                <input type="file" id="file-input" style="display: none;" onchange="handleFileSelect(this)">
-                <button type="button" onclick="document.getElementById('file-input').click();" style="background: var(--bg-hover); border: 1px solid var(--border-color); color: var(--text-main); border-radius: 8px; padding: 0 15px; cursor: pointer; font-size: 18px;" title="Прикрепить файл">📎</button>
+                <input type="file" id="file-input" multiple
+                       accept="image/*,audio/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip,.rar,.ogg,.mp3,.mp4,.wav,.m4a,.webm"
+                       style="display: none;" onchange="handleFileSelect(this)">
+                <button type="button" onclick="document.getElementById('file-input').click();" style="background: var(--bg-hover); border: 1px solid var(--border-color); color: var(--text-main); border-radius: 8px; padding: 0 15px; cursor: pointer; font-size: 18px;" title="Прикрепить файлы">📎</button>
                 <button type="button" id="voice-btn" data-idle-label="🎤"
                         style="background: var(--bg-hover); border: 1px solid var(--border-color); color: var(--text-main); border-radius: 8px; padding: 0 15px; cursor: pointer; font-size: 18px; white-space: nowrap;"
                         title="Записать голосовое сообщение">🎤</button>
@@ -448,10 +451,13 @@
                 <button type="submit" id="send-btn">Отправить</button>
             </form>
 
-            <!-- Превью прикрепленного файла -->
+            <!-- Превью прикреплённых файлов -->
             <div id="file-preview" style="display: none; padding: 10px 20px; background: var(--bg-panel); border-top: 1px solid var(--border-color); font-size: 13px; color: var(--text-muted);">
-                <span id="file-preview-label">📎 Прикреплен файл:</span> <span id="file-name" style="color: var(--text-main); font-weight: bold;"></span>
-                <button onclick="clearFile()" style="background: none; border: none; color: var(--danger); cursor: pointer; margin-left: 10px;">✖</button>
+                <div style="display: flex; align-items: center; justify-content: space-between;">
+                    <span id="file-preview-label">📎 Прикреплены файлы:</span>
+                    <button onclick="clearFile()" style="background: none; border: none; color: var(--danger); cursor: pointer;">Очистить ✖</button>
+                </div>
+                <div class="message-attach-chips" id="file-chips"></div>
             </div>
         </div>
     </div>
@@ -484,7 +490,7 @@
     // --- Глобальные переменные ---
     let currentChannelId = null;
     let currentChatId = null;
-    let selectedFile = null;
+    let selectedFiles = [];
     let activeDeals = [];
     let createDealUrl = '';
 
@@ -590,6 +596,7 @@
         currentChannelId = channelId;
         currentChatId = chatId;
         document.getElementById('chat-message-search').value = '';
+        clearFile();
         closeDealsMenu();
 
         const avatarEl = document.getElementById('chat-header-avatar');
@@ -762,7 +769,7 @@
     function sendMessage() {
         const input = document.getElementById('message-input');
         const text = input.value.trim();
-        if (!text && !selectedFile) return;
+        if (!text && !selectedFiles.length) return;
 
         const btn = document.getElementById('send-btn');
         btn.disabled = true;
@@ -771,9 +778,7 @@
         const formData = new FormData();
         formData.append('text', text);
         formData.append('recipient', currentChatId);
-        if (selectedFile) {
-            formData.append('file', selectedFile);
-        }
+        selectedFiles.forEach(f => formData.append('file', f));
 
         fetch(`/api/send-message/${currentChannelId}/`, {
             method: 'POST',
@@ -815,30 +820,77 @@
         });
     }
 
-    // --- Работа с файлами ---
-    function setSelectedFile(file, isVoice = false) {
-        selectedFile = file;
-        document.getElementById('file-name').innerText = file.name;
-        document.getElementById('file-preview-label').innerText = isVoice ? '🎤 Голосовое сообщение:' : '📎 Прикреплен файл:';
-        document.getElementById('file-preview').style.display = 'block';
+    // --- Работа с файлами (выбор, drag&drop, вставка скриншотов, голосовые) ---
+    function setSelectedFiles(files, isVoice = false) {
+        selectedFiles = Array.from(files || []);
+        renderFilePreview(isVoice);
+    }
+
+    function renderFilePreview(isVoice = false) {
+        const preview = document.getElementById('file-preview');
+        const label = document.getElementById('file-preview-label');
+        const chips = document.getElementById('file-chips');
+        chips.innerHTML = '';
+        if (!selectedFiles.length) {
+            preview.style.display = 'none';
+            return;
+        }
+        label.innerText = isVoice
+            ? '🎤 Голосовое сообщение:'
+            : `📎 Прикреплены файлы (${selectedFiles.length}):`;
+        selectedFiles.forEach((f, idx) => {
+            const chip = document.createElement('div');
+            chip.className = 'message-attach-chip';
+            const name = document.createElement('span');
+            name.innerText = `${f.name} (${Math.max(1, Math.round(f.size / 1024))} КБ)`;
+            name.title = f.name;
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.innerText = '✖';
+            del.title = 'Убрать файл';
+            del.onclick = () => removeSelectedFile(idx);
+            chip.appendChild(name);
+            chip.appendChild(del);
+            chips.appendChild(chip);
+        });
+        preview.style.display = 'block';
+    }
+
+    function removeSelectedFile(index) {
+        const dt = new DataTransfer();
+        selectedFiles.forEach((f, i) => { if (i !== index) dt.items.add(f); });
+        document.getElementById('file-input').files = dt.files;
+        setSelectedFiles(dt.files);
     }
 
     function handleFileSelect(input) {
-        if (input.files && input.files[0]) {
-            setSelectedFile(input.files[0]);
-        }
+        setSelectedFiles(input.files);
     }
 
     function clearFile() {
-        selectedFile = null;
+        selectedFiles = [];
         document.getElementById('file-input').value = '';
-        document.getElementById('file-preview').style.display = 'none';
+        renderFilePreview();
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+        let messageDrop = null;
+        if (typeof window.setupMessageDropzone === 'function') {
+            messageDrop = window.setupMessageDropzone({
+                zone: document.getElementById('chat-input-zone'),
+                input: document.getElementById('file-input'),
+            });
+        }
         const voiceBtn = document.getElementById('voice-btn');
         if (voiceBtn && typeof window.setupVoiceRecorder === 'function') {
-            window.setupVoiceRecorder(voiceBtn, file => setSelectedFile(file, true));
+            window.setupVoiceRecorder(voiceBtn, file => {
+                if (messageDrop) {
+                    messageDrop.addFiles([file]);
+                } else {
+                    setSelectedFiles([file], true);
+                }
+                renderFilePreview(true);
+            });
         }
     });
 </script>
