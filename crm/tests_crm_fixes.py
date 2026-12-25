@@ -210,3 +210,80 @@ class CrmFixesTests(TestCase):
         payload = mock_post.call_args.kwargs['json']
         self.assertEqual(payload['chatType'], 'telegramGroup')
         self.assertEqual(payload['chatId'], '-100123456@c.us')
+
+    # --- 7: поиск по сообщениям и сделки из чата ---
+    def test_chat_history_search_text_and_attachment_name_and_deals(self):
+        chat_id = '-100123456@c.us'
+        msg1 = Message.objects.create(
+            channel=self.channel, direction='in', sender='Иван', recipient='CRM',
+            external_chat_id=chat_id, chat_type='telegroup',
+            text='Документы готовы', deal=self.deal1,
+            attachments=json.dumps([
+                {'name': 'ДТ_15_2026.pdf', 'url': 'https://example.com/dt.pdf', 'type': 'document'},
+            ]),
+        )
+        msg2 = Message.objects.create(
+            channel=self.channel, direction='in', sender='Иван', recipient='CRM',
+            external_chat_id=chat_id, chat_type='telegroup',
+            text='Проверка отправки', deal=self.deal2,
+        )
+
+        resp = self.client.get(reverse('get_chat_history'), {
+            'channel_id': self.channel.id, 'chat_id': chat_id, 'q': 'ДТ_15',
+        })
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual([m['id'] for m in data['messages']], [msg1.id])
+        self.assertEqual(len(data['deals']), 2)
+        self.assertEqual(data['create_deal_url'], reverse('create_deal_from_message', args=[msg2.id]))
+
+        resp = self.client.get(reverse('get_chat_history'), {
+            'channel_id': self.channel.id, 'chat_id': chat_id, 'q': 'отправки',
+        })
+        self.assertEqual(len(resp.json()['messages']), 1)
+        self.assertNotEqual(resp.json()['messages'][0]['id'], msg1.id)
+
+        # Без поиска сообщения помечаются прочитанными
+        self.assertFalse(Message.objects.get(id=msg1.id).is_read)
+        resp = self.client.get(reverse('get_chat_history'), {
+            'channel_id': self.channel.id, 'chat_id': chat_id,
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.json()['messages']), 2)
+        self.assertTrue(Message.objects.get(id=msg1.id).is_read)
+
+    def test_chat_history_create_deal_url_without_deals(self):
+        resp = self.client.get(reverse('get_chat_history'), {
+            'channel_id': self.channel.id, 'chat_id': '-100999999@c.us',
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()['deals'], [])
+        self.assertEqual(resp.json()['create_deal_url'], reverse('deal_create'))
+
+    def test_chat_history_finds_deals_by_contact_and_searches_attachment_type(self):
+        msg = Message.objects.create(
+            channel=self.channel, direction='in', sender='Иван Петров', recipient='CRM',
+            external_chat_id=self.contact.external_chat_id, chat_type='whatsapp',
+            text='Привет',
+            attachments=json.dumps([{'name': 'scan.pdf', 'url': 'https://example.com/scan.pdf', 'type': 'document'}]),
+        )
+        resp = self.client.get(reverse('get_chat_history'), {
+            'channel_id': self.channel.id, 'chat_id': self.contact.external_chat_id,
+            'q': 'document',
+        })
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual([m['id'] for m in data['messages']], [msg.id])
+        self.assertEqual({d['id'] for d in data['deals']}, {self.deal1.id, self.deal2.id})
+        self.assertEqual(data['create_deal_url'], reverse('create_deal_from_message', args=[msg.id]))
+
+    def test_messages_inbox_has_chat_and_message_search(self):
+        gs = GlobalSettings.objects.get(id=1)
+        gs.modules_enabled = list(set(gs.modules_enabled or []) | {'messaging'})
+        gs.save(update_fields=['modules_enabled'])
+        resp = self.client.get(reverse('messages_inbox'))
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode('utf-8')
+        self.assertIn('id="chat-list-search"', html)
+        self.assertIn('id="chat-message-search"', html)
+        self.assertIn('id="chat-deals-btn"', html)

@@ -37,6 +37,83 @@
         font-weight: bold;
         color: var(--text-main);
     }
+    .chat-search-box {
+        padding: 12px 15px;
+        border-bottom: 1px solid var(--border-color);
+        background: var(--bg-panel);
+    }
+    .chat-search-box input {
+        width: 100%;
+        padding: 9px 12px;
+        border-radius: 8px;
+        border: 1px solid var(--border-color);
+        background: var(--bg-main);
+        color: var(--text-main);
+        font-family: inherit;
+        font-size: 13px;
+        box-sizing: border-box;
+    }
+    .chat-search-box input:focus { outline: none; border-color: var(--accent); }
+    .chat-search-bar {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 8px 20px;
+        border-bottom: 1px solid var(--border-color);
+        background: var(--bg-panel);
+    }
+    .chat-search-bar input {
+        flex: 1;
+        padding: 7px 12px;
+        border-radius: 6px;
+        border: 1px solid var(--border-color);
+        background: var(--bg-main);
+        color: var(--text-main);
+        font-family: inherit;
+        font-size: 13px;
+    }
+    .chat-search-bar button {
+        padding: 6px 10px;
+        border: 1px solid var(--border-color);
+        border-radius: 6px;
+        background: var(--bg-hover);
+        color: var(--text-main);
+        cursor: pointer;
+        font-size: 12px;
+    }
+    .chat-deals-menu {
+        position: relative;
+    }
+    .chat-deals-dropdown {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 6px);
+        min-width: 260px;
+        max-width: 360px;
+        background: var(--bg-panel);
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+        z-index: 50;
+        padding: 8px;
+        display: none;
+    }
+    .chat-deals-dropdown a {
+        display: block;
+        padding: 8px 10px;
+        border-radius: 6px;
+        color: var(--text-main);
+        text-decoration: none;
+        font-size: 13px;
+    }
+    .chat-deals-dropdown a:hover { background: var(--bg-hover); }
+    .msg-highlight {
+        background: #ffe082;
+        color: #212121;
+        border-radius: 3px;
+        padding: 0 2px;
+    }
+    .chat-item.hidden { display: none; }
     .chat-items {
         flex: 1;
         overflow-y: auto;
@@ -285,9 +362,12 @@
             {% endfor %}
         </div>
     </div>
+    <div class="chat-search-box">
+        <input type="text" id="chat-list-search" placeholder="🔍 Поиск чатов (имя, chatId, сообщение)..." autocomplete="off" oninput="filterChatList()">
+    </div>
     <div class="chat-items" id="chat-list-container">
         {% for chat in chats %}
-            <div class="chat-item" 
+            <div class="chat-item" data-chat-search="{{ chat.name }} {{ chat.chat_id }} {{ chat.last_message }} {{ chat.channel_name }}"
                 onclick="openChat(this, '{{ chat.channel_id }}', '{{ chat.chat_id }}', '{{ chat.name|escapejs }}', '{{ chat.channel_name|escapejs }}')">
                 <div style="display: flex; align-items: center; gap: 10px;">
                     {% if chat.avatar_url %}
@@ -332,8 +412,24 @@
                     <div id="chat-header-avatar" style="width: 36px; height: 36px; border-radius: 50%; background: var(--bg-hover); display: flex; align-items: center; justify-content: center; font-weight: bold; color: var(--text-muted); flex-shrink: 0;"></div>
                     <h3 id="chat-header-name">Имя контакта</h3>
                 </div>
-                <span id="chat-header-channel" style="font-size: 12px; color: var(--text-muted);"></span>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <span id="chat-header-channel" style="font-size: 12px; color: var(--text-muted);"></span>
+                    <div class="chat-deals-menu" id="chat-deals-menu">
+                        <button type="button" id="chat-deals-btn" class="btn"
+                                style="background: var(--bg-hover); color: var(--accent); border: 1px solid var(--accent); font-size: 12px; padding: 5px 10px; border-radius: 6px; cursor: pointer;"
+                                onclick="toggleDealsMenu(event)">📁 Сделки</button>
+                        <div class="chat-deals-dropdown" id="chat-deals-dropdown"></div>
+                    </div>
+                </div>
             </div>
+
+            <div class="chat-search-bar">
+                <input type="text" id="chat-message-search" placeholder="🔍 Поиск по тексту или названию файла в этом чате..." autocomplete="off"
+                       onkeydown="if (event.key === 'Enter') { event.preventDefault(); searchInChat(); }">
+                <button type="button" onclick="searchInChat()">Найти</button>
+                <button type="button" onclick="clearChatSearch()">Сбросить</button>
+            </div>
+            <div id="chat-search-status" style="display: none; padding: 6px 20px; font-size: 12px; color: var(--text-muted); background: var(--bg-panel); border-bottom: 1px solid var(--border-color);"></div>
             
             <div class="chat-messages" id="chat-messages-container">
                 <!-- История сообщений -->
@@ -389,6 +485,102 @@
     let currentChannelId = null;
     let currentChatId = null;
     let selectedFile = null;
+    let activeDeals = [];
+    let createDealUrl = '';
+
+    // --- Поиск чатов в левой колонке ---
+    function filterChatList() {
+        const q = (document.getElementById('chat-list-search').value || '').trim().toLowerCase();
+        document.querySelectorAll('#chat-list-container .chat-item').forEach(el => {
+            const hay = (el.getAttribute('data-chat-search') || '').toLowerCase();
+            el.classList.toggle('hidden', Boolean(q) && !hay.includes(q));
+        });
+    }
+
+    // --- Поиск внутри активного чата ---
+    function searchInChat() {
+        if (!currentChannelId || !currentChatId) return;
+        loadHistory(document.getElementById('chat-message-search').value);
+    }
+
+    function clearChatSearch() {
+        document.getElementById('chat-message-search').value = '';
+        loadHistory();
+    }
+
+    function toggleDealsMenu(e) {
+        if (e) e.stopPropagation();
+        const menu = document.getElementById('chat-deals-dropdown');
+        menu.style.display = menu.style.display === 'block' ? 'none' : 'block';
+    }
+
+    function closeDealsMenu() {
+        const menu = document.getElementById('chat-deals-dropdown');
+        if (menu) menu.style.display = 'none';
+    }
+
+    document.addEventListener('click', closeDealsMenu);
+
+    function renderDealsMenu() {
+        const dropdown = document.getElementById('chat-deals-dropdown');
+        const btn = document.getElementById('chat-deals-btn');
+        if (!dropdown || !btn) return;
+        dropdown.innerHTML = '';
+        dropdown.style.display = 'none';
+        if (activeDeals.length === 1) {
+            btn.textContent = '📁 К сделке ' + (activeDeals[0].index || '');
+            btn.onclick = () => { window.location.href = activeDeals[0].url; };
+            return;
+        }
+        if (activeDeals.length === 0 && createDealUrl) {
+            btn.textContent = '➕ Создать сделку';
+            btn.onclick = () => { window.location.href = createDealUrl; };
+            return;
+        }
+        btn.textContent = activeDeals.length > 1 ? `📁 Сделки (${activeDeals.length})` : '📁 Сделки';
+        btn.onclick = toggleDealsMenu;
+        if (activeDeals.length > 1) {
+            const header = document.createElement('div');
+            header.style.cssText = 'font-size:11px;color:var(--text-muted);padding:4px 10px;';
+            header.innerText = 'Выберите активную сделку:';
+            dropdown.appendChild(header);
+            activeDeals.forEach(d => {
+                const a = document.createElement('a');
+                a.href = d.url;
+                a.innerText = `${d.index || ''} ${d.title || ''}${d.company ? ' — ' + d.company : ''}`;
+                dropdown.appendChild(a);
+            });
+        }
+        if (createDealUrl) {
+            const a = document.createElement('a');
+            a.href = createDealUrl;
+            a.style.cssText = 'border-top:1px solid var(--border-color);margin-top:4px;font-weight:bold;color:var(--accent);';
+            a.innerText = '➕ Создать сделку из чата';
+            dropdown.appendChild(a);
+        }
+    }
+
+    function highlightQuery(text, query) {
+        const safe = document.createElement('span');
+        safe.innerText = text || '';
+        const q = (query || '').trim();
+        if (!q) return safe;
+        const lower = safe.innerText.toLowerCase();
+        const qLower = q.toLowerCase();
+        const html = [];
+        let pos = 0, idx = lower.indexOf(qLower, pos);
+        const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        while (idx !== -1) {
+            html.push(esc(safe.innerText.slice(pos, idx)));
+            html.push('<mark class="msg-highlight">' + esc(safe.innerText.slice(idx, idx + q.length)) + '</mark>');
+            pos = idx + q.length;
+            idx = lower.indexOf(qLower, pos);
+        }
+        html.push(esc(safe.innerText.slice(pos)));
+        const span = document.createElement('span');
+        span.innerHTML = html.join('');
+        return span;
+    }
 
     // --- Работа с чатом ---
     function openChat(element, channelId, chatId, name, channelName) {
@@ -397,6 +589,8 @@
 
         currentChannelId = channelId;
         currentChatId = chatId;
+        document.getElementById('chat-message-search').value = '';
+        closeDealsMenu();
 
         const avatarEl = document.getElementById('chat-header-avatar');
         // Ищем аватар в DOM списка (если есть img) — или просто ставим инициал
@@ -417,6 +611,7 @@
             document.getElementById('chat-list-panel').classList.add('hidden');
         }
 
+        renderDealsMenu();
         loadHistory();
         setTimeout(() => document.getElementById('message-input').focus(), 100);
     }
@@ -428,13 +623,28 @@
     }
 
     // --- Загрузка истории ---
-    function loadHistory() {
+    function loadHistory(query = '') {
         const container = document.getElementById('chat-messages-container');
+        const statusEl = document.getElementById('chat-search-status');
+        const q = (query || '').trim();
         container.innerHTML = '<div style="text-align:center; color:var(--text-muted); margin:auto;">Загрузка...</div>';
 
-        fetch(`/api/chat-history/?channel_id=${currentChannelId}&chat_id=${currentChatId}`)
+        const params = new URLSearchParams({channel_id: currentChannelId, chat_id: currentChatId});
+        if (q) params.set('q', q);
+        fetch(`/api/chat-history/?${params.toString()}`)
             .then(res => res.json())
             .then(data => {
+                if (data.status === 'success' && Array.isArray(data.deals)) {
+                    activeDeals = data.deals;
+                    createDealUrl = data.create_deal_url || '';
+                    renderDealsMenu();
+                }
+                if (statusEl) {
+                    statusEl.style.display = q ? 'block' : 'none';
+                    statusEl.innerText = q
+                        ? `Результаты поиска «${q}»: ${(data.messages || []).length}`
+                        : '';
+                }
                 container.innerHTML = '';
                 if (data.status === 'success' && data.messages.length > 0) {
                     data.messages.forEach(msg => {
@@ -459,8 +669,7 @@
                             bubble.appendChild(contactSpan);
                         }
 
-                        const textNode = document.createTextNode(msg.text);
-                        bubble.appendChild(textNode);
+                        bubble.appendChild(highlightQuery(msg.text, q));
                         
                         if (msg.attachments) {
                             let attachments = msg.attachments;
@@ -522,7 +731,7 @@
 
                                     const nameEl = document.createElement('div');
                                     nameEl.className = 'att-name';
-                                    nameEl.innerText = name;
+                                    nameEl.appendChild(highlightQuery(name, q));
                                     tile.appendChild(icon);
                                     tile.appendChild(nameEl);
                                     list.appendChild(tile);

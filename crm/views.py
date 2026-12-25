@@ -2792,7 +2792,7 @@ def messages_inbox(request):
                 'avatar_url': contact.avatar_url if contact else None,
                 'channel_name': msg.channel.get_channel_type_display(),
                 'channel_type': msg.channel.channel_type,
-                'last_message': msg.text[:60] + ('...' if len(msg.text) > 60 else ''),
+                'last_message': (msg.text or '')[:60] + ('...' if len(msg.text or '') > 60 else ''),
                 'timestamp': msg.created_at,
             }
 
@@ -2808,13 +2808,15 @@ def messages_inbox(request):
 def get_chat_history(request):
     channel_id = request.GET.get('channel_id')
     chat_id = request.GET.get('chat_id')
+    q = (request.GET.get('q') or '').strip()
     if not channel_id or not chat_id:
         return JsonResponse({'status': 'error', 'message': 'Не переданы параметры'}, status=400)
 
-    Message.objects.filter(
-        channel_id=channel_id, external_chat_id=chat_id,
-        direction='in', is_read=False,
-    ).update(is_read=True)
+    if not q:
+        Message.objects.filter(
+            channel_id=channel_id, external_chat_id=chat_id,
+            direction='in', is_read=False,
+        ).update(is_read=True)
 
     messages = Message.objects.filter(
         channel_id=channel_id, external_chat_id=chat_id
@@ -2823,6 +2825,54 @@ def get_chat_history(request):
         messages = Message.objects.filter(
             channel_id=channel_id
         ).filter(Q(sender=chat_id) | Q(recipient=chat_id)).order_by('created_at')
+
+    # Активные сделки чата + сообщение для создания сделки
+    chat_messages = list(messages)
+    deal_ids = list(dict.fromkeys(
+        m.deal_id for m in chat_messages if m.deal_id
+    ))
+    deals_qs = Deal.objects.filter(id__in=deal_ids, closing_status='open').select_related('company')
+    # Если сделки не привязаны напрямую, пробуем по контакту/компании
+    if not deals_qs.exists():
+        company_id = None
+        last_contact_msg = next((m for m in reversed(chat_messages) if m.contact_id), None)
+        if last_contact_msg and last_contact_msg.contact.company_id:
+            company_id = last_contact_msg.contact.company_id
+        else:
+            last_in = next((m for m in reversed(chat_messages) if m.direction == 'in'), None)
+            contact = find_company_contact(
+                chat_id=chat_id,
+                name=(last_in.sender or '') if last_in else '',
+            )
+            if contact and contact.company_id:
+                company_id = contact.company_id
+        if company_id:
+            deals_qs = Deal.objects.filter(company_id=company_id, closing_status='open').select_related('company')
+    deals = [{
+        'id': d.id,
+        'index': d.index,
+        'title': d.title,
+        'company': d.company.name if d.company else '',
+        'url': reverse('deal_detail', args=[d.id]),
+    } for d in deals_qs.order_by('-created_at')]
+
+    last_in = next((m for m in reversed(chat_messages) if m.direction == 'in'), None)
+    create_deal_url = reverse('create_deal_from_message', args=[last_in.id]) if last_in else reverse('deal_create')
+
+    if q:
+        q_lower = q.lower()
+        filtered = []
+        for m in chat_messages:
+            text_match = q_lower in ((m.clean_text or '').lower()) or q_lower in ((m.sender or '').lower())
+            attach_match = any(
+                q_lower in ' '.join(str(a.get(k) or '') for k in ('name', 'type', 'url')).lower()
+                for a in _normalize_attachments(m.attachments)
+            )
+            if text_match or attach_match:
+                filtered.append(m)
+        messages = filtered
+    else:
+        messages = chat_messages
 
     data = [{
         'id': m.id,
@@ -2836,7 +2886,10 @@ def get_chat_history(request):
         'chat_type': m.chat_type or '',
         'chat_id': m.external_chat_id or '',
     } for m in messages]
-    return JsonResponse({'status': 'success', 'messages': data})
+    return JsonResponse({
+        'status': 'success', 'messages': data, 'query': q,
+        'deals': deals, 'create_deal_url': create_deal_url,
+    })
 
 @csrf_exempt
 def telegram_webhook(request, channel_id):
