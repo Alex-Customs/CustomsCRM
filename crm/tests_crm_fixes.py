@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import tempfile
+from html.parser import HTMLParser
 from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -364,3 +365,44 @@ class CrmFixesTests(TestCase):
             deal = f.read()
         self.assertIn('id="deal-reply-form" class="message-dropzone"', deal)
         self.assertIn('setupMessageDropzone', deal)
+
+    def test_deal_detail_html_is_balanced_and_has_two_columns(self):
+        class GridChecker(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.stack = []
+                self.errors = []
+                self.grid_depth = None
+                self.grid_children = []
+                self.grid_closed = False
+
+            def handle_starttag(self, tag, attrs):
+                if tag not in ('div', 'form', 'table', 'section', 'ul'):
+                    return
+                attrs = dict(attrs)
+                if attrs.get('class') == 'deal-grid' and self.grid_depth is None:
+                    self.grid_depth = len(self.stack)
+                if self.grid_depth is not None and not self.grid_closed and len(self.stack) == self.grid_depth + 1:
+                    self.grid_children.append(tag)
+                self.stack.append(tag)
+
+            def handle_endtag(self, tag):
+                if tag not in ('div', 'form', 'table', 'section', 'ul'):
+                    return
+                if not self.stack:
+                    self.errors.append('extra closing </%s>' % tag)
+                    return
+                if self.stack[-1] != tag:
+                    self.errors.append('mismatched </%s> for <%s>' % (tag, self.stack[-1]))
+                opened = self.stack.pop()
+                if self.grid_depth is not None and len(self.stack) == self.grid_depth and opened == 'div':
+                    if self.grid_children:
+                        self.grid_closed = True
+
+        resp = self.client.get(reverse('deal_detail', args=[self.deal1.id]))
+        self.assertEqual(resp.status_code, 200)
+        checker = GridChecker()
+        checker.feed(resp.content.decode('utf-8'))
+        self.assertEqual(checker.errors, [])
+        self.assertEqual(checker.stack, [])
+        self.assertEqual(checker.grid_children, ['div', 'div'])
