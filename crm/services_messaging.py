@@ -87,20 +87,14 @@ def send_email_message(channel, to_email, subject, text, attachment=None):
         return {'success': False, 'error': str(e)}
 
 
-def send_wazzup_message(channel, chat_id, text):
-    """Отправка сообщения через Wazzup24 (WhatsApp/Telegram/Avito)."""
+def send_wazzup_message(channel, chat_id, text='', content_uri=None, chat_type=None):
+    """Отправка сообщения через Wazzup24 (WhatsApp/Telegram/Avito/Max и группы)."""
     if not channel.wazzup_api_key:
         return {'success': False, 'error': 'Не задан API-ключ Wazzup'}
     if not channel.wazzup_channel_id:
         return {'success': False, 'error': 'Не задан ID канала Wazzup'}
 
-    # Определяем chatType по типу канала
-    chat_type_map = {
-        'whatsapp': 'whatsapp',
-        'telegram': 'telegram',
-        'avito': 'avito',
-    }
-    chat_type = chat_type_map.get(channel.channel_type, 'whatsapp')
+    chat_type = str(chat_type or detect_wazzup_chat_type(channel, chat_id)).strip()
 
     url = "https://api.wazzup24.com/v3/message"
     headers = {
@@ -109,19 +103,36 @@ def send_wazzup_message(channel, chat_id, text):
     }
     payload = {
         'channelId': channel.wazzup_channel_id,
-        'chatId': chat_id,
+        'chatId': str(chat_id),
         'chatType': chat_type,
-        'text': text,
     }
+    if content_uri and not text:
+        payload['contentUri'] = content_uri
+    elif text and not content_uri:
+        payload['text'] = text
+    elif text and content_uri:
+        # Wazzup v3 не принимает text+contentUri вместе; вызывающий код должен слать отдельно.
+        return {'success': False, 'error': 'Нужно указать либо text, либо contentUri', 'chatType': chat_type}
+    else:
+        return {'success': False, 'error': 'Пустое сообщение', 'chatType': chat_type}
 
     try:
-        resp = requests.post(url, json=payload, headers=headers, timeout=15)
-        data = resp.json()
+        resp = requests.post(url, json=payload, headers=headers, timeout=20)
+        data = resp.json() if resp.content else {}
+        print(f"[WAZZUP] SEND: chatId={payload['chatId']} chatType={chat_type} status={resp.status_code} resp={str(data)[:500]}")
         if resp.status_code in (200, 201) and (data.get('messageId') or data.get('key')):
-            return {'success': True, 'message_id': data.get('messageId') or data.get('key')}
-        return {'success': False, 'error': data.get('error', data.get('message', 'Ошибка Wazzup'))}
+            return {
+                'success': True,
+                'message_id': data.get('messageId') or data.get('key'),
+                'chatType': chat_type,
+            }
+        error = data.get('error') or data.get('message') or f'Ошибка Wazzup ({resp.status_code})'
+        description = data.get('description') or ''
+        if description and description != error:
+            error = f'{error}: {description}'
+        return {'success': False, 'error': error, 'chatType': chat_type, 'response': data}
     except Exception as e:
-        return {'success': False, 'error': str(e)}
+        return {'success': False, 'error': str(e), 'chatType': chat_type}
 
 #====================================
 # МОДУЛЬ ПРИВЯЗКИ СДЕЛКИ И СООБЩЕНИЙ
@@ -249,9 +260,9 @@ def create_inbound_messages(
 
 def detect_wazzup_chat_type(channel, chat_id='', text=None):
     """
-    Возвращает chatType для отправки через Wazzup.
-    Приоритет: точный chatType из последнего входящего сообщения этого чата
-    (в том числе для Telegram-групп), затем тип по каналу.
+    Return chatType for Wazzup v3 send.
+    Priority: exact chatType from latest message for this chat (critical for Telegram groups),
+    then fallback by channel type / chatId shape.
     """
     chat_type_map = {
         'whatsapp': 'whatsapp',
@@ -260,6 +271,7 @@ def detect_wazzup_chat_type(channel, chat_id='', text=None):
         'max': 'max',
         'maxgroup': 'maxgroup',
     }
+    chat_id = str(chat_id or '').strip()
     if chat_id:
         last_in = Message.objects.filter(
             channel=channel, external_chat_id=chat_id, direction='in',
@@ -271,6 +283,9 @@ def detect_wazzup_chat_type(channel, chat_id='', text=None):
         ).exclude(chat_type__isnull=True).exclude(chat_type='').order_by('-id').first()
         if last_any and last_any.chat_type:
             return last_any.chat_type
+    # Safety net for Telegram groups: group chat IDs are negative.
+    if channel.channel_type == 'telegram' and chat_id.startswith('-'):
+        return 'telegroup'
     return chat_type_map.get(channel.channel_type, 'whatsapp')
 
 

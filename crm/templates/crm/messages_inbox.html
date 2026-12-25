@@ -345,13 +345,16 @@
                 <!-- Кнопка прикрепления файла -->
                 <input type="file" id="file-input" style="display: none;" onchange="handleFileSelect(this)">
                 <button type="button" onclick="document.getElementById('file-input').click();" style="background: var(--bg-hover); border: 1px solid var(--border-color); color: var(--text-main); border-radius: 8px; padding: 0 15px; cursor: pointer; font-size: 18px;" title="Прикрепить файл">📎</button>
+                <button type="button" id="voice-btn" data-idle-label="🎤"
+                        style="background: var(--bg-hover); border: 1px solid var(--border-color); color: var(--text-main); border-radius: 8px; padding: 0 15px; cursor: pointer; font-size: 18px; white-space: nowrap;"
+                        title="Записать голосовое сообщение">🎤</button>
                 
                 <button type="submit" id="send-btn">Отправить</button>
             </form>
 
             <!-- Превью прикрепленного файла -->
             <div id="file-preview" style="display: none; padding: 10px 20px; background: var(--bg-panel); border-top: 1px solid var(--border-color); font-size: 13px; color: var(--text-muted);">
-                📎 Прикреплен файл: <span id="file-name" style="color: var(--text-main); font-weight: bold;"></span>
+                <span id="file-preview-label">📎 Прикреплен файл:</span> <span id="file-name" style="color: var(--text-main); font-weight: bold;"></span>
                 <button onclick="clearFile()" style="background: none; border: none; color: var(--danger); cursor: pointer; margin-left: 10px;">✖</button>
             </div>
         </div>
@@ -469,40 +472,63 @@
                                 list.className = 'attachments-list';
 
                                 attachments.forEach(att => {
+                                    const url = att.url || att.contentUri || '';
+                                    if (!url) return;
+                                    const name = att.name || (url.split('/').pop() || 'file').split('?')[0];
+                                    const ext = (name.split('.').pop() || '').toLowerCase();
+                                    const imageExts = ['jpg','jpeg','png','gif','webp','bmp','svg'];
+                                    const audioExts = ['mp3','ogg','wav','m4a','webm','oga','opus'];
+                                    const isAudio = audioExts.includes(ext) || (att.type || '').includes('audio') || (att.type || '').includes('voice') || (msg.text || '').includes('Голосовое');
+
+                                    if (isAudio) {
+                                        const audioWrap = document.createElement('div');
+                                        audioWrap.style.marginTop = '8px';
+                                        const audio = document.createElement('audio');
+                                        audio.controls = true;
+                                        audio.preload = 'metadata';
+                                        audio.src = url;
+                                        audio.style.maxWidth = '260px';
+                                        audioWrap.appendChild(audio);
+                                        const link = document.createElement('a');
+                                        link.href = url;
+                                        link.target = '_blank';
+                                        link.style.display = 'block';
+                                        link.style.fontSize = '12px';
+                                        link.style.color = 'var(--text-muted)';
+                                        link.innerText = name;
+                                        audioWrap.appendChild(link);
+                                        bubble.appendChild(audioWrap);
+                                        return;
+                                    }
+
                                     const tile = document.createElement('a');
                                     tile.className = 'att-tile';
-                                    tile.href = att.url;
+                                    tile.href = url;
                                     tile.target = '_blank';
-                                    tile.title = att.name;
-
+                                    tile.title = name;
                                     const icon = document.createElement('div');
                                     icon.className = 'att-icon';
 
-                                    const ext = (att.name.split('.').pop() || '').toLowerCase();
-                                    const imageExts = ['jpg','jpeg','png','gif','webp','bmp','svg'];
-
-                                    if (imageExts.includes(ext)) {
-                                        // миниатюра — сам файл
+                                    if (imageExts.includes(ext) || (att.type || '').includes('image') || (att.type || '').includes('sticker')) {
                                         const img = document.createElement('img');
                                         img.className = 'att-thumb';
-                                        img.src = att.url;
-                                        img.alt = att.name;
+                                        img.src = url;
+                                        img.alt = name;
                                         img.loading = 'lazy';
                                         icon.appendChild(img);
                                     } else {
-                                        icon.innerHTML = getAttachmentIconSvg(att.name);
+                                        icon.innerHTML = getAttachmentIconSvg(name);
                                     }
 
-                                    const name = document.createElement('div');
-                                    name.className = 'att-name';
-                                    name.innerText = att.name;
-
+                                    const nameEl = document.createElement('div');
+                                    nameEl.className = 'att-name';
+                                    nameEl.innerText = name;
                                     tile.appendChild(icon);
-                                    tile.appendChild(name);
+                                    tile.appendChild(nameEl);
                                     list.appendChild(tile);
                                 });
 
-                                bubble.appendChild(list);
+                                if (list.children.length) bubble.appendChild(list);
                             }
                         }
 
@@ -581,11 +607,16 @@
     }
 
     // --- Работа с файлами ---
+    function setSelectedFile(file, isVoice = false) {
+        selectedFile = file;
+        document.getElementById('file-name').innerText = file.name;
+        document.getElementById('file-preview-label').innerText = isVoice ? '🎤 Голосовое сообщение:' : '📎 Прикреплен файл:';
+        document.getElementById('file-preview').style.display = 'block';
+    }
+
     function handleFileSelect(input) {
         if (input.files && input.files[0]) {
-            selectedFile = input.files[0];
-            document.getElementById('file-name').innerText = selectedFile.name;
-            document.getElementById('file-preview').style.display = 'block';
+            setSelectedFile(input.files[0]);
         }
     }
 
@@ -594,5 +625,12 @@
         document.getElementById('file-input').value = '';
         document.getElementById('file-preview').style.display = 'none';
     }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const voiceBtn = document.getElementById('voice-btn');
+        if (voiceBtn && typeof window.setupVoiceRecorder === 'function') {
+            window.setupVoiceRecorder(voiceBtn, file => setSelectedFile(file, true));
+        }
+    });
 </script>
 {% endblock %}

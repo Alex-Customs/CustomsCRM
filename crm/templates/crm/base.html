@@ -426,17 +426,27 @@
         {% if is_messaging_enabled %}
         <a href="{% url 'messages_inbox' %}" class="{% if request.resolver_match.url_name == 'messages_inbox' %}active{% endif %}">
             <svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M64 0C28.7 0 0 28.7 0 64V352c0 35.3 28.7 64 64 64h96v80c0 6.1 3.4 11.6 8.8 14.3s11.9 2.1 16.8-1.5L309.3 416H448c35.3 0 64-28.7 64-64V64c0-35.3-28.7-64-64-64H64z"/></svg>
-            Сообщения внешние
+            Сообщения / Wazzup
+            {% if incoming_new_count %}
+                <span id="incoming-new-badge" style="background:#22c55e;color:white;border-radius:10px;padding:2px 7px;font-size:11px;margin-left:auto;font-weight:bold;" title="Новые входящие">{{ incoming_new_count }}</span>
+            {% else %}
+                <span id="incoming-new-badge" style="display:none;background:#22c55e;color:white;border-radius:10px;padding:2px 7px;font-size:11px;margin-left:auto;font-weight:bold;" title="Новые входящие"></span>
+            {% endif %}
         </a>
         {% endif %}
 
         <a href="{% url 'unassigned_messages' %}" class="sidebar-link">
             <svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M64 0C28.7 0 0 28.7 0 64V352c0 35.3 28.7 64 64 64h96v80c0 6.1 3.4 11.6 8.8 14.3s11.9 2.1 16.8-1.5L309.3 416H448c35.3 0 64-28.7 64-64V64c0-35.3-28.7-64-64-64H64z"/></svg>
-            Неразобранные внешние
+            Неразобранные
             {% if unassigned_messages_count %}
-                <span style="background: var(--danger); color: #fff; border-radius: 10px; padding: 1px 7px; font-size: 11px; margin-left: auto;">
-                    {{ unassigned_messages_count }}
-                </span>
+                <span id="unassigned-badge" style="background: var(--danger); color: #fff; border-radius: 10px; padding: 1px 7px; font-size: 11px; margin-left: auto;">{{ unassigned_messages_count }}</span>
+            {% else %}
+                <span id="unassigned-badge" style="display:none; background: var(--danger); color: #fff; border-radius: 10px; padding: 1px 7px; font-size: 11px; margin-left: auto;"></span>
+            {% endif %}
+            {% if unanswered_count %}
+                <span id="unanswered-badge" style="background:#f59e0b; color:#111; border-radius:10px; padding:1px 7px; font-size:11px; margin-left:6px; font-weight:bold;" title="Неотвеченные входящие">? {{ unanswered_count }}</span>
+            {% else %}
+                <span id="unanswered-badge" style="display:none; background:#f59e0b; color:#111; border-radius:10px; padding:1px 7px; font-size:11px; margin-left:6px; font-weight:bold;" title="Неотвеченные входящие"></span>
             {% endif %}
         </a>
 
@@ -730,28 +740,69 @@
     </script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-    // Находим элемент счетчика (нужно добавить id="unread-badge" в ссылку на чат)
     const badge = document.getElementById('unread-badge');
-    
-    if (badge) {
-        // Функция обновления счетчика
-        function updateUnreadCount() {
-            fetch('/api/unread-count/')
-                .then(res => res.json())
-                .then(data => {
-                    if (data.count > 0) {
-                        badge.innerText = data.count;
-                        badge.style.display = 'inline-block';
-                    } else {
-                        badge.style.display = 'none';
-                    }
-                });
-        }
-        
-        // Обновляем каждые 5 секунд
-        setInterval(updateUnreadCount, 5000);
-        updateUnreadCount(); // И сразу при загрузке
+    const incomingBadge = document.getElementById('incoming-new-badge');
+    const unassignedBadge = document.getElementById('unassigned-badge');
+    const unansweredBadge = document.getElementById('unanswered-badge');
+    let lastSeenIncomingId = Number({{ latest_incoming_id|default:0 }});
+
+    function showIncomingToast(payload) {
+        if (typeof Toastify !== 'function') return;
+        const name = payload.sender || 'Новый контакт';
+        const text = (payload.preview || 'Новое входящее сообщение').slice(0, 120);
+        Toastify({
+            text: `📩 ${name}: ${text}`,
+            duration: 7000,
+            close: true,
+            gravity: "top",
+            position: "right",
+            style: {
+                background: "linear-gradient(to right, #0f766e, #22c55e)",
+                borderRadius: "10px",
+                boxShadow: "0 8px 24px rgba(0,0,0,0.2)",
+                fontSize: "14px",
+                maxWidth: "420px",
+                cursor: "pointer"
+            },
+            onClick: function() { window.location.href = "{% url 'messages_inbox' %}"; }
+        }).showToast();
     }
+
+    function setBadge(el, value, prefix='') {
+        if (!el) return;
+        const n = Number(value || 0);
+        if (n > 0) {
+            el.innerText = prefix ? `${prefix} ${n}` : String(n);
+            el.style.display = 'inline-block';
+        } else {
+            el.style.display = 'none';
+        }
+    }
+
+    function updateUnreadCount() {
+        fetch('/api/unread-count/')
+            .then(res => res.json())
+            .then(data => {
+                setBadge(badge, data.count);
+                setBadge(incomingBadge, data.incoming_new_count);
+                setBadge(unassignedBadge, data.unassigned_count);
+                setBadge(unansweredBadge, data.unanswered_count, '?');
+
+                const latestId = Number(data.latest_incoming_id || 0);
+                if (data.latest_incoming && latestId > lastSeenIncomingId) {
+                    const key = `incoming_toast_${data.latest_incoming.id}`;
+                    if (!sessionStorage.getItem(key)) {
+                        showIncomingToast(data.latest_incoming);
+                        sessionStorage.setItem(key, '1');
+                    }
+                }
+                if (latestId > lastSeenIncomingId) lastSeenIncomingId = latestId;
+            })
+            .catch(() => {});
+    }
+
+    setInterval(updateUnreadCount, 5000);
+    updateUnreadCount();
 });
 </script>
 <!-- Toastify для красивых уведомлений -->
@@ -782,6 +833,260 @@ document.addEventListener('DOMContentLoaded', () => {
             stopOnFocus: true,
         }).showToast();
     }
+
+    // Запись голосовых сообщений: MediaRecorder -> Ogg Opus (родной формат голосовых Telegram)
+    // Chrome отдаёт WebM с Opus внутри — переупаковываем в Ogg без перекодирования.
+    function _ebmlId(bytes, pos) {
+        const first = bytes[pos];
+        if (first === undefined) return null;
+        let mask = 0x80, len = 1;
+        while (len <= 4 && !(first & mask)) { mask >>= 1; len++; }
+        if (len > 4) return null;
+        let id = first;
+        for (let i = 1; i < len; i++) id = id * 256 + bytes[pos + i];
+        return {id, len};
+    }
+
+    function _ebmlVint(bytes, pos) {
+        const first = bytes[pos];
+        if (first === undefined) return null;
+        let mask = 0x80, len = 1;
+        while (len <= 8 && !(first & mask)) { mask >>= 1; len++; }
+        if (len > 8) return null;
+        let value = first & (mask - 1);
+        for (let i = 1; i < len; i++) value = value * 256 + bytes[pos + i];
+        return {value, len, unknown: value === Math.pow(2, 7 * len) - 1};
+    }
+
+    function _strBytes(str) {
+        const out = new Uint8Array(str.length);
+        for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i);
+        return out;
+    }
+
+    function _oggCrc(bytes) {
+        let crc = 0;
+        for (let i = 0; i < bytes.length; i++) {
+            crc ^= bytes[i] << 24;
+            for (let j = 0; j < 8; j++) {
+                crc = (crc & 0x80000000) ? ((crc << 1) ^ 0x04C11DB7) >>> 0 : (crc << 1) >>> 0;
+            }
+        }
+        return crc >>> 0;
+    }
+
+    function _oggPage(packets, granule, serial, seq, headerType) {
+        const segs = [], parts = [];
+        for (const p of packets) {
+            let off = 0, left = p.length;
+            while (left >= 255) { segs.push(255); parts.push(p.subarray(off, off + 255)); off += 255; left -= 255; }
+            segs.push(left);
+            parts.push(p.subarray(off));
+        }
+        let total = 27 + segs.length;
+        for (const part of parts) total += part.length;
+        const page = new Uint8Array(total);
+        const dv = new DataView(page.buffer);
+        for (let i = 0; i < 4; i++) page[i] = 'OggS'.charCodeAt(i);
+        page[4] = 0;
+        page[5] = headerType;
+        dv.setUint32(6, granule >>> 0, true);
+        dv.setUint32(10, Math.floor(granule / 4294967296) >>> 0, true);
+        dv.setUint32(14, serial >>> 0, true);
+        dv.setUint32(18, seq >>> 0, true);
+        page[26] = segs.length;
+        page.set(segs, 27);
+        let cursor = 27 + segs.length;
+        for (const part of parts) { page.set(part, cursor); cursor += part.length; }
+        dv.setUint32(22, _oggCrc(page), true);
+        return page;
+    }
+
+    async function webmOpusToOgg(blob) {
+        try {
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            let opusHead = null, clusterTime = 0;
+            const packets = [];
+
+            function walk(start, end) {
+                let pos = start;
+                while (pos + 2 <= end) {
+                    const idInfo = _ebmlId(bytes, pos);
+                    if (!idInfo) break;
+                    const sizeInfo = _ebmlVint(bytes, pos + idInfo.len);
+                    if (!sizeInfo) break;
+                    const dataStart = pos + idInfo.len + sizeInfo.len;
+                    const size = sizeInfo.unknown ? (end - dataStart) : sizeInfo.value;
+                    const dataEnd = Math.min(end, dataStart + size);
+                    if (dataEnd <= dataStart || dataEnd > bytes.length) break;
+                    const id = idInfo.id;
+                    if (id === 0x1A45DFA3 || id === 0x18538067 || id === 0x1654AE6B || id === 0xAE || id === 0xA0) {
+                        walk(dataStart, dataEnd);
+                    } else if (id === 0x1F43B675) {
+                        const saved = clusterTime;
+                        walk(dataStart, dataEnd);
+                        clusterTime = saved;
+                    } else if (id === 0xE7) {
+                        let t = 0;
+                        for (let i = dataStart; i < dataEnd; i++) t = t * 256 + bytes[i];
+                        clusterTime = t;
+                    } else if (id === 0x63A2) {
+                        if (dataEnd - dataStart >= 19 && String.fromCharCode.apply(null, bytes.subarray(dataStart, dataStart + 8)) === 'OpusHead') {
+                            opusHead = bytes.slice(dataStart, dataEnd);
+                        }
+                    } else if (id === 0xA3 || id === 0xA1) {
+                        const track = _ebmlVint(bytes, dataStart);
+                        if (!track) { pos = dataEnd; continue; }
+                        const p = dataStart + track.len;
+                        if (p + 3 > dataEnd) { pos = dataEnd; continue; }
+                        const rel = (bytes[p] << 8) | bytes[p + 1];
+                        const payload = bytes.subarray(p + 3, dataEnd);
+                        if (payload.length) packets.push({time: clusterTime + (rel < 32768 ? rel : rel - 65536), data: payload});
+                    }
+                    pos = dataEnd;
+                }
+            }
+            walk(0, bytes.length);
+            if (!opusHead || !packets.length) return null;
+
+            const vendor = _strBytes('CustomsCRM');
+            const tags = new Uint8Array(8 + 4 + vendor.length + 4);
+            tags.set(_strBytes('OpusTags'), 0);
+            new DataView(tags.buffer).setUint32(8, vendor.length, true);
+            tags.set(vendor, 12);
+            new DataView(tags.buffer).setUint32(12 + vendor.length, 0, true);
+
+            const serial = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+            const pageParts = [_oggPage([opusHead, tags], 0, serial, 0, 0x02)];
+            let seq = 1, granule = 0, batch = [], batchBytes = 0;
+            for (let i = 0; i < packets.length; i++) {
+                const payload = packets[i].data;
+                const toc = payload[0];
+                const code = toc & 3;
+                const frameMs = code === 0 ? 10 : (code === 3 ? (((toc >> 3) & 1) ? 40 : 60) : 20);
+                granule += frameMs * 48;
+                batch.push(payload);
+                batchBytes += payload.length;
+                if (batchBytes >= 32000 || batch.length >= 40 || i === packets.length - 1) {
+                    const isLast = i === packets.length - 1;
+                    pageParts.push(_oggPage(batch, granule, serial, seq++, isLast ? 0x04 : 0x00));
+                    batch = [];
+                    batchBytes = 0;
+                }
+            }
+            return new Blob(pageParts, {type: 'audio/ogg'});
+        } catch (e) {
+            return null;
+        }
+    }
+
+    // Запасной вариант, если браузер записал не Opus: 16 кГц моно WAV
+    async function encodeWavFromBlob(blob, sampleRate = 16000) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        const ctx = new Ctx();
+        try {
+            const audioBuffer = await ctx.decodeAudioData(await blob.arrayBuffer());
+            const ratio = audioBuffer.sampleRate / sampleRate;
+            const outLen = Math.max(1, Math.floor(audioBuffer.length / ratio));
+            const buffer = new ArrayBuffer(44 + outLen * 2);
+            const view = new DataView(buffer);
+            const writeStr = (offset, str) => {
+                for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+            };
+            writeStr(0, 'RIFF');
+            view.setUint32(4, 36 + outLen * 2, true);
+            writeStr(8, 'WAVE');
+            writeStr(12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true);
+            view.setUint16(22, 1, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, sampleRate * 2, true);
+            view.setUint16(32, 2, true);
+            view.setUint16(34, 16, true);
+            writeStr(36, 'data');
+            view.setUint32(40, outLen * 2, true);
+            const channels = audioBuffer.numberOfChannels;
+            const chanData = Array.from({length: channels}, (_, c) => audioBuffer.getChannelData(c));
+            for (let i = 0; i < outLen; i++) {
+                const pos = i * ratio;
+                const idx = Math.floor(pos);
+                const frac = pos - idx;
+                let sum = 0;
+                for (let c = 0; c < channels; c++) {
+                    const d = chanData[c];
+                    const s0 = d[idx] || 0;
+                    const s1 = d[Math.min(idx + 1, d.length - 1)] || 0;
+                    sum += s0 + (s1 - s0) * frac;
+                }
+                let sample = Math.max(-1, Math.min(1, sum / channels));
+                view.setInt16(44 + i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7FFF, true);
+            }
+            return new Blob([buffer], {type: 'audio/wav'});
+        } catch (e) {
+            return null;
+        } finally {
+            ctx.close();
+        }
+    }
+
+    window.setupVoiceRecorder = function(button, onRecorded) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+            button.disabled = true;
+            button.title = 'Запись голоса не поддерживается этим браузером';
+            return;
+        }
+        let recorder = null, stream = null, chunks = [], timer = null, startedAt = 0;
+        const label = button.getAttribute('data-idle-label') || button.innerText;
+        button.addEventListener('click', () => {
+            if (recorder && recorder.state === 'recording') {
+                recorder.stop();
+                return;
+            }
+            navigator.mediaDevices.getUserMedia({audio: true}).then(s => {
+                stream = s;
+                const candidates = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/webm'];
+                const mime = candidates.find(m => MediaRecorder.isTypeSupported(m)) || '';
+                recorder = new MediaRecorder(stream, mime ? {mimeType: mime} : {});
+                chunks = [];
+                recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+                recorder.onstop = async () => {
+                    clearInterval(timer);
+                    stream.getTracks().forEach(t => t.stop());
+                    const type = recorder.mimeType || mime || 'audio/webm';
+                    let blob = new Blob(chunks, {type: type});
+                    let ext = 'ogg';
+                    if (!type.includes('ogg')) {
+                        const ogg = await webmOpusToOgg(blob);
+                        if (ogg) {
+                            blob = ogg;
+                        } else {
+                            const wav = await encodeWavFromBlob(blob);
+                            if (wav) { blob = wav; ext = 'wav'; }
+                        }
+                    }
+                    button.innerText = label;
+                    button.style.background = '';
+                    if (blob.size > 1000 * 1024) {
+                        showToast('Запись слишком длинная (максимум ~1 МБ). Попробуйте короче.', 'error');
+                        return;
+                    }
+                    const file = new File([blob], `voice_${Date.now()}.${ext}`, {type: blob.type, lastModified: Date.now()});
+                    onRecorded(file);
+                };
+                recorder.start();
+                startedAt = Date.now();
+                button.innerText = '⏹ Остановить (0с)';
+                button.style.background = 'var(--danger)';
+                timer = setInterval(() => {
+                    const sec = Math.floor((Date.now() - startedAt) / 1000);
+                    button.innerText = `⏹ Остановить (${sec}с)`;
+                    if (sec >= 30) recorder.stop();
+                }, 500);
+            }).catch(() => showToast('Нет доступа к микрофону', 'error'));
+        });
+    };
 </script>
 <!-- Универсальная модалка подтверждения -->
 <div id="custom-confirm-modal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 10000; justify-content: center; align-items: center; backdrop-filter: blur(3px);">

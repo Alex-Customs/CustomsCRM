@@ -443,7 +443,7 @@
                         
                             {% if msg.attachments %}
                                 <div class="attachments-container"
-                                    data-attachments='{{ msg.attachments|safe }}'
+                                    data-attachments='{{ msg.attachments_json|default:"[]"|escape }}'
                                     style="margin-top: 8px; font-size: 12px;"></div>
                             {% endif %}
                     </div>
@@ -453,25 +453,50 @@
                 {% endfor %}
             </div>
             <div style="margin-top: 15px; border-top: 1px solid var(--border-color); padding-top: 15px;">
-                <form method="POST" action="{% url 'send_message_from_deal' deal.id %}" enctype="multipart/form-data">
+                <form method="POST" action="{% url 'send_message_from_deal' deal.id %}" enctype="multipart/form-data" id="deal-reply-form">
                     {% csrf_token %}
                     <div style="display: flex; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; align-items: center;">
                         <label style="font-size: 13px; color: var(--text-muted);">Канал:</label>
-                        <select name="channel_id" class="form-input" style="max-width: 220px;">
-                            <option value="">— авто (по последнему сообщению) —</option>
+                        <select name="channel_id" id="deal-reply-channel" class="form-input" style="max-width: 240px;">
+                            <option value="">— авто (по выбранному чату) —</option>
                             {% for ch in channels %}
-                                <option value="{{ ch.id }}" {% if ch.channel_type == 'whatsapp' %}...{% endif %}>
+                                <option value="{{ ch.id }}">
                                     {{ ch.name }} ({{ ch.get_channel_type_display }})
                                 </option>
                             {% endfor %}
                         </select>
+                        {% if reply_chat_options %}
+                        <label style="font-size: 13px; color: var(--text-muted);">Чат:</label>
+                        <input type="hidden" name="recipient" id="deal-reply-final" value="{{ last_recipient|default:'' }}">
+                        <select name="recipient_select" id="deal-reply-recipient" class="form-input" style="flex: 1; min-width: 250px;">
+                            {% for opt in reply_chat_options %}
+                                <option value="{{ opt.chat_id }}"
+                                        data-channel-id="{{ opt.channel_id }}"
+                                        {% if opt.chat_id == last_recipient %}selected{% endif %}>
+                                    {% if opt.is_group %}[Группа]{% else %}[Личное]{% endif %} {{ opt.label }} — {{ opt.chat_id }} ({{ opt.channel_name }}{% if opt.chat_type %}, {{ opt.chat_type }}{% endif %})
+                                </option>
+                            {% endfor %}
+                            <option value="__manual__">✎ Ввести chatId вручную...</option>
+                        </select>
+                        <input type="text" name="recipient_manual" id="deal-reply-manual" class="form-input"
+                               placeholder="chatId / телефон / email" style="flex: 1; display: none;">
+                        {% else %}
                         <input type="text" name="recipient" class="form-input" placeholder="Кому (chatId / телефон / email)" style="flex: 1;" value="{{ last_recipient|default:'' }}">
+                        {% endif %}
                     </div>
-                    <textarea name="text" class="form-input" rows="3" placeholder="Написать сообщение..." required></textarea>
-                    <div style="display: flex; gap: 10px; margin-top: 10px; align-items: center;">
-                        <input type="file" name="attachments" multiple class="form-input" style="flex: 1;">
+                    <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 8px;">
+                        Ответ уходит в исходный чат по сохранённому <code>chatType</code> (для Telegram-группы — <code>telegroup</code>). Если группы нет в списке, пришлите в неё сообщение, чтобы CRM получила webhook.
+                    </div>
+                    <textarea name="text" id="deal-reply-text" class="form-input" rows="3" placeholder="Написать сообщение..."></textarea>
+                    <div style="display: flex; gap: 10px; margin-top: 10px; align-items: center; flex-wrap: wrap;">
+                        <input type="file" name="attachments" id="deal-reply-file" multiple
+                               accept="image/*,audio/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip,.rar,.ogg,.mp3,.mp4,.wav,.m4a,.webm"
+                               class="form-input" style="flex: 1; min-width: 180px;">
+                        <button type="button" id="deal-voice-btn" data-idle-label="🎤 Голосовое"
+                                class="btn" style="background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color);">🎤 Голосовое</button>
                         <button type="submit" class="btn" style="background: var(--accent); color: #fff;">📤 Отправить</button>
                     </div>
+                    <div id="deal-reply-file-label" style="font-size: 12px; color: var(--text-muted); margin-top: 6px;"></div>
                 </form>
             </div>
         </div>
@@ -729,8 +754,7 @@
 
                 <!-- Договор с брокером -->
                 <div class="property">
-                    <div class="property">
-                <div class="prop-label">Договор:</div>
+                    <div class="prop-label">Договор:</div>
                     <div class="prop-value">
                         {% if client_contract %}
                             <!-- Если есть файл договора, даем ссылку на него -->
@@ -773,23 +797,6 @@
                     <div class="prop-value">{{ deal.amount|floatformat:2|default:"0.00" }} ₽</div>
                 </div>
                 {% include 'crm/_purchases_block.html' with deal=deal %}
-
-                <!-- Договор -->
-                {% if deal.contract_number or deal.broker %}
-                <div class="property">
-                    <div class="prop-label">Договор:</div>
-                    <div class="prop-value">
-                        <a href="{% url 'contract_generate' deal.id %}" class="contract-badge">
-                            {% if deal.contract_number %}
-                                № {{ deal.contract_number }}
-                                {% if deal.contract_date %}от {{ deal.contract_date|date:"d.m.Y" }}{% endif %}
-                            {% else %}
-                                Создать договор
-                            {% endif %}
-                        </a>
-                    </div>
-                </div>
-                {% endif %}
             </div> <!-- ЗАКРЫЛИ БЛОК ИНФОРМАЦИИ -->
 
             <!-- Счета по сделке (ОТДЕЛЬНАЯ КАРТОЧКА) -->
@@ -1049,6 +1056,67 @@ function getAttachmentIconSvg(filename) {
     }
 
 document.addEventListener('DOMContentLoaded', () => {
+    const form = document.getElementById('deal-reply-form');
+    const recipientSelect = document.getElementById('deal-reply-recipient');
+    const manualInput = document.getElementById('deal-reply-manual');
+    const finalInput = document.getElementById('deal-reply-final');
+    const channelSelect = document.getElementById('deal-reply-channel');
+    const fileInput = document.getElementById('deal-reply-file');
+    const fileLabel = document.getElementById('deal-reply-file-label');
+    const voiceBtn = document.getElementById('deal-voice-btn');
+
+    function syncRecipient() {
+        if (!recipientSelect) return;
+        const isManual = recipientSelect.value === '__manual__';
+        if (manualInput) manualInput.style.display = isManual ? 'block' : 'none';
+        if (isManual) {
+            if (manualInput) finalInput.value = manualInput.value.trim();
+        } else {
+            const opt = recipientSelect.options[recipientSelect.selectedIndex];
+            finalInput.value = opt ? opt.value : '';
+            if (opt && opt.dataset.channelId && channelSelect) {
+                channelSelect.value = opt.dataset.channelId;
+            }
+        }
+    }
+
+    if (recipientSelect && manualInput) {
+        recipientSelect.addEventListener('change', () => {
+            syncRecipient();
+            if (recipientSelect.value === '__manual__') manualInput.focus();
+        });
+        manualInput.addEventListener('input', () => {
+            finalInput.value = manualInput.value.trim();
+        });
+        syncRecipient();
+    }
+
+    if (voiceBtn && fileInput && typeof window.setupVoiceRecorder === 'function') {
+        window.setupVoiceRecorder(voiceBtn, file => {
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            fileInput.files = dt.files;
+            if (fileLabel) fileLabel.textContent = `🎤 Голосовое: ${file.name} (${Math.round(file.size / 1024)} КБ)`;
+        });
+        fileInput.addEventListener('change', () => {
+            if (fileInput.files && fileInput.files.length && fileLabel) {
+                fileLabel.textContent = '📎 ' + Array.from(fileInput.files).map(f => f.name).join(', ');
+            }
+        });
+    }
+
+    if (form) {
+        form.addEventListener('submit', e => {
+            syncRecipient();
+            const text = (document.getElementById('deal-reply-text') || {}).value || '';
+            const hasFile = fileInput && fileInput.files && fileInput.files.length > 0;
+            if (!text.trim() && !hasFile) {
+                e.preventDefault();
+                showToast('Введите текст, прикрепите файл или запишите голосовое.', 'error');
+            }
+        });
+    }
+
     document.querySelectorAll('.attachments-container').forEach(container => {
         let raw = container.getAttribute('data-attachments');
         if (!raw) return;
@@ -1076,36 +1144,61 @@ document.addEventListener('DOMContentLoaded', () => {
         list.className = 'attachments-list';
 
         attachments.forEach(att => {
+            const url = att.url || att.contentUri || '';
+            if (!url) return;
+            const name = att.name || ((url.split('/').pop() || 'file').split('?')[0]);
+            const ext = (name.split('.').pop() || '').toLowerCase();
+            const imageExts = ['jpg','jpeg','png','gif','webp','bmp','svg'];
+            const audioExts = ['mp3','ogg','wav','m4a','webm','oga','opus','aac'];
+            const isAudio = audioExts.includes(ext) || (att.type || '').includes('audio') || (att.type || '').includes('voice');
+
+            if (isAudio) {
+                const wrap = document.createElement('div');
+                wrap.style.marginBottom = '8px';
+                const audio = document.createElement('audio');
+                audio.controls = true;
+                audio.preload = 'metadata';
+                audio.src = url;
+                audio.style.maxWidth = '280px';
+                wrap.appendChild(audio);
+                const link = document.createElement('a');
+                link.href = url;
+                link.target = '_blank';
+                link.style.display = 'block';
+                link.style.fontSize = '12px';
+                link.style.color = 'var(--text-muted)';
+                link.textContent = '🎤 ' + name;
+                wrap.appendChild(link);
+                list.appendChild(wrap);
+                return;
+            }
+
             const tile = document.createElement('a');
             tile.className = 'att-tile';
-            tile.href = att.url;
+            tile.href = url;
             tile.target = '_blank';
-            tile.title = att.name;
+            tile.title = name;
 
             const icon = document.createElement('div');
             icon.className = 'att-icon';
 
-            const ext = (att.name.split('.').pop() || '').toLowerCase();
-            const imageExts = ['jpg','jpeg','png','gif','webp','bmp','svg'];
-
-            if (imageExts.includes(ext)) {
-                // миниатюра — сам файл
+            if (imageExts.includes(ext) || (att.type || '').includes('image') || (att.type || '').includes('sticker')) {
                 const img = document.createElement('img');
                 img.className = 'att-thumb';
-                img.src = att.url;
-                img.alt = att.name;
+                img.src = url;
+                img.alt = name;
                 img.loading = 'lazy';
                 icon.appendChild(img);
             } else {
-                icon.innerHTML = getAttachmentIconSvg(att.name);
+                icon.innerHTML = getAttachmentIconSvg(name);
             }
 
-            const name = document.createElement('div');
-            name.className = 'att-name';
-            name.innerText = att.name;
+            const nameEl = document.createElement('div');
+            nameEl.className = 'att-name';
+            nameEl.innerText = name;
 
             tile.appendChild(icon);
-            tile.appendChild(name);
+            tile.appendChild(nameEl);
             list.appendChild(tile);
         });
 

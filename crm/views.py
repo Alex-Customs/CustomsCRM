@@ -887,15 +887,36 @@ def deal_detail(request, deal_id):
     elif request.user.groups.filter(name__in=['finance', 'director', 'ved_manager']).exists():
         can_add_invoice = True
 
-    messages_list = deal.messages.all()
+    deal.messages.filter(direction='in', is_read=False).update(is_read=True)
+    messages_list = deal.messages.select_related('channel', 'author', 'contact').all()
     for msg in messages_list:
-        if msg.attachments:
-            try:
-                msg.attachments = json.loads(msg.attachments)
-            except (json.JSONDecodeError, TypeError):
-                msg.attachments = []
-        else:
-            msg.attachments = []
+        msg.attachments = _normalize_attachments(msg.attachments)
+        msg.attachments_json = json.dumps(msg.attachments, ensure_ascii=False)
+
+    # Варианты чатов для ответа: уникальные входящие external_chat_id по сделке
+    reply_chat_options = []
+    seen = set()
+    for m in deal.messages.filter(direction='in').exclude(external_chat_id__isnull=True).exclude(external_chat_id='').select_related('channel', 'contact').order_by('-created_at'):
+        key = (m.channel_id, m.external_chat_id)
+        if key in seen:
+            continue
+        seen.add(key)
+        label = m.contact.full_name if m.contact and m.contact.full_name else (m.sender or m.external_chat_id)
+        chat_type = (m.chat_type or '').strip()
+        is_group = chat_type in ('telegroup', 'whatsgroup', 'maxgroup', 'group') or str(m.external_chat_id).startswith('-')
+        reply_chat_options.append({
+            'channel_id': m.channel_id,
+            'channel_name': m.channel.name if m.channel else '',
+            'channel_type': m.channel.channel_type if m.channel else '',
+            'chat_id': m.external_chat_id,
+            'chat_type': chat_type,
+            'label': label,
+            'is_group': is_group,
+        })
+    # Предпочитаем групповой чат, иначе последний входящий
+    preferred = next((o for o in reply_chat_options if o['is_group']), None)
+    last_in_msg = deal.messages.filter(direction='in').order_by('-created_at').first()
+    last_recipient = (preferred or (reply_chat_options[0] if reply_chat_options else {})).get('chat_id') or (last_in_msg.external_chat_id if last_in_msg else '') or (last_in_msg.sender if last_in_msg else '')
 
     return render(request, 'crm/deal_detail.html', {
         'deal': deal,
@@ -916,6 +937,9 @@ def deal_detail(request, deal_id):
         'client_contract': client_contract,
         'current_op': current_op,
         'messages_list': messages_list,
+        'reply_chat_options': reply_chat_options,
+        'last_recipient': last_recipient,
+        'channels': Channel.objects.filter(is_active=True).order_by('channel_type', 'name'),
         'deal_links': [
             _attach_other_deal(link, deal) for link in DealLink.objects.filter(
                 Q(from_deal=deal) | Q(to_deal=deal)
@@ -2064,6 +2088,65 @@ def deal_link_delete(request, link_id):
     return redirect(f"{reverse('deal_registry')}?tab=links")
 
 
+
+def _normalize_attachments(raw):
+    if not raw:
+        return []
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            return []
+    if isinstance(raw, dict):
+        raw = [raw]
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for item in raw:
+        if isinstance(item, str):
+            url = item
+            name = url.rsplit('/', 1)[-1].split('?')[0] or 'file'
+            item = {'name': name, 'url': url}
+        if not isinstance(item, dict):
+            continue
+        url = item.get('url') or item.get('contentUri') or item.get('content_uri') or ''
+        if not url:
+            continue
+        name = item.get('name') or item.get('filename') or url.rsplit('/', 1)[-1].split('?')[0] or 'file'
+        out.append({'name': name, 'url': url, 'type': item.get('type') or ''})
+    return out
+
+
+def _wazzup_message_attachments(message_data):
+    attachments = []
+    content_uri = message_data.get('contentUri') or message_data.get('contentURI')
+    if content_uri:
+        name = message_data.get('fileName') or message_data.get('name') or content_uri.rsplit('/', 1)[-1].split('?')[0] or 'file'
+        attachments.append({'name': name, 'url': content_uri, 'type': message_data.get('type') or ''})
+    for key in ('attachments', 'files'):
+        for item in (message_data.get(key) or []):
+            if isinstance(item, str):
+                item = {'url': item}
+            if not isinstance(item, dict):
+                continue
+            url = item.get('url') or item.get('contentUri') or item.get('content_uri')
+            if not url:
+                continue
+            attachments.append({
+                'name': item.get('name') or item.get('fileName') or url.rsplit('/', 1)[-1].split('?')[0] or 'file',
+                'url': url,
+                'type': item.get('type') or message_data.get('type') or '',
+            })
+    seen = set()
+    uniq = []
+    for a in attachments:
+        if a['url'] in seen:
+            continue
+        seen.add(a['url'])
+        uniq.append(a)
+    return uniq
+
+
 def resolve_invoice_broker_and_contract(deal=None, company=None, broker_id=None, contract_id=None):
     """
     Подбирает договор с брокером и брокера для счёта.
@@ -2728,6 +2811,11 @@ def get_chat_history(request):
     if not channel_id or not chat_id:
         return JsonResponse({'status': 'error', 'message': 'Не переданы параметры'}, status=400)
 
+    Message.objects.filter(
+        channel_id=channel_id, external_chat_id=chat_id,
+        direction='in', is_read=False,
+    ).update(is_read=True)
+
     messages = Message.objects.filter(
         channel_id=channel_id, external_chat_id=chat_id
     ).order_by('created_at')
@@ -2739,12 +2827,14 @@ def get_chat_history(request):
     data = [{
         'id': m.id,
         'direction': m.direction,
-        'text': m.clean_text,  # <-- ЗАМЕНИЛИ: было m.text
+        'text': m.clean_text,
         'sender': m.sender,
         'recipient': m.recipient,
         'author_name': m.author.get_full_name() if m.author else 'CRM',
         'created_at': m.created_at.strftime('%d.%m.%Y %H:%M'),
-        'attachments': m.attachments,
+        'attachments': _normalize_attachments(m.attachments),
+        'chat_type': m.chat_type or '',
+        'chat_id': m.external_chat_id or '',
     } for m in messages]
     return JsonResponse({'status': 'success', 'messages': data})
 
@@ -2808,23 +2898,41 @@ def wazzup_webhook(request):
             return JsonResponse({'status': 'error', 'message': 'Invalid JSON'}, status=400)
 
         for m in data.get('messages', []):
-            # Пропускаем эхо исходящих и не-текстовые сообщения
+            # Пропускаем эхо исходящих
             if m.get('isEcho'):
                 continue
-            if m.get('type') != 'text':
+            msg_type = (m.get('type') or 'text').lower()
+            # Пропускаем системные/неподдерживаемые, но принимаем медиа
+            if msg_type in ('system', 'unknown'):
                 continue
 
             wazzup_channel_id = m.get('channelId')
             chat_id = m.get('chatId')
             chat_type = m.get('chatType', 'whatsapp')
-            text = m.get('text', '')
+            text = m.get('text') or ''
             message_id = m.get('messageId')
 
             contact_data = m.get('contact') or {}
-            sender_name = contact_data.get('name') or m.get('senderName') or ''
+            sender_name = contact_data.get('name') or m.get('senderName') or m.get('authorName') or ''
             phone = contact_data.get('phone') or ''
             avatar_url = contact_data.get('avatarUri') or ''
             username = contact_data.get('username') or ''
+
+            attachments = _wazzup_message_attachments(m)
+            attachments_json = json.dumps(attachments, ensure_ascii=False) if attachments else None
+
+            # Для голосовых/медиа без текста показываем понятную метку
+            if not text:
+                type_labels = {
+                    'audio': '[Голосовое сообщение]',
+                    'voice': '[Голосовое сообщение]',
+                    'image': '[Изображение]',
+                    'video': '[Видео]',
+                    'document': '[Файл]',
+                    'file': '[Файл]',
+                    'sticker': '[Стикер]',
+                }
+                text = type_labels.get(msg_type, f'[{msg_type}]' if msg_type != 'text' else '')
 
             channel = Channel.objects.filter(wazzup_channel_id=wazzup_channel_id).first()
             if not channel:
@@ -2869,6 +2977,7 @@ def wazzup_webhook(request):
                 chat_type=chat_type,
                 contact=contact,
                 contact_data=contact_data,
+                attachments=attachments_json,
             )
 
         return JsonResponse({'status': 'ok'})
@@ -2898,6 +3007,7 @@ def send_message_view(request, channel_id):
     author_name = request.user.get_full_name() or request.user.username
 
     reply_chat_type = None
+    attach_data = None
 
     # --- EMAIL ---
     if channel.channel_type == 'email':
@@ -2920,9 +3030,9 @@ def send_message_view(request, channel_id):
 
     # --- Wazzup (WhatsApp / Telegram / Avito) ---
     elif channel.channel_type in ('telegram', 'whatsapp', 'avito', 'max'):
-        content_uri = None
-
         # Сохраняем файл ДО отправки, чтобы получить публичный URL
+        content_uri = None
+        attach_data = None
         if file:
             attach_dir = os.path.join(settings.MEDIA_ROOT, 'email_attachments')
             os.makedirs(attach_dir, exist_ok=True)
@@ -2931,7 +3041,9 @@ def send_message_view(request, channel_id):
             with open(filepath, 'wb+') as dest:
                 for chunk in file.chunks():
                     dest.write(chunk)
-            content_uri = f"https://crm.e-10.ru{settings.MEDIA_URL}email_attachments/{safe_name}"
+            url = f"{settings.MEDIA_URL}email_attachments/{safe_name}"
+            content_uri = f"https://crm.e-10.ru{url}"
+            attach_data = json.dumps([{'name': safe_name, 'url': url}], ensure_ascii=False)
 
         # Подпись сотрудника в текст (для мессенджеров)
         text_with_signature = f"{author_name}:\n{text}\n---\n Таможенная CRM" if text else ''
@@ -2941,6 +3053,8 @@ def send_message_view(request, channel_id):
             channel=channel, external_chat_id=recipient, direction='in',
         ).exclude(chat_type__isnull=True).exclude(chat_type='').order_by('-id').first()
         reply_chat_type = last_in.chat_type if last_in else None
+        if channel.channel_type == 'telegram' and str(recipient).strip().startswith('-') and not reply_chat_type:
+            reply_chat_type = 'telegroup'
 
         # Wazzup: нельзя одновременно text и contentUri.
         # Если и текст, и файл — отправляем два сообщения.
@@ -2948,6 +3062,7 @@ def send_message_view(request, channel_id):
             r1 = send_wazzup_message(channel, recipient, text_with_signature, chat_type=reply_chat_type)
             r2 = send_wazzup_message(channel, recipient, '', content_uri=content_uri, chat_type=reply_chat_type)
             result = r2 if r2.get('success') else r1
+            reply_chat_type = (r2.get('chatType') or r1.get('chatType') or reply_chat_type)
         else:
             result = send_wazzup_message(
                 channel,
@@ -2956,14 +3071,14 @@ def send_message_view(request, channel_id):
                 content_uri=content_uri,
                 chat_type=reply_chat_type,
             )
+            reply_chat_type = result.get('chatType') or reply_chat_type
 
     else:
         return JsonResponse({'status': 'error', 'message': f'Канал {channel.channel_type} не поддерживается'}, status=400)
 
     if result.get('success'):
-        # --- СОХРАНЯЕМ ФАЙЛ (для email) ---
-        attach_data = None
-        if file:
+        # --- СОХРАНЯЕМ ФАЙЛ (для email/если не сохранили выше) ---
+        if file and not attach_data:
             attach_dir = os.path.join(settings.MEDIA_ROOT, 'email_attachments')
             os.makedirs(attach_dir, exist_ok=True)
             safe_name = re.sub(r'[^\w\.-]', '_', file.name)
@@ -2995,45 +3110,10 @@ def send_message_view(request, channel_id):
         status=200,
     )
 
-def send_wazzup_message(channel, chat_id, text, content_uri=None, chat_type=None):
-    """Отправка сообщения через Wazzup24 (WhatsApp/Telegram/группы/Avito)."""
-    if not channel.wazzup_api_key:
-        return {'success': False, 'error': 'Не задан API-ключ Wazzup'}
-    if not channel.wazzup_channel_id:
-        return {'success': False, 'error': 'Не задан ID канала Wazzup'}
-
-    # Важно: для Telegram-групп chatType из входящего вебхука может отличаться
-    # от типа канала. Всегда повторяем точный chatType входящего чата.
-    chat_type = chat_type or detect_wazzup_chat_type(channel, chat_id)
-
-    url = "https://api.wazzup24.com/v3/message"
-    headers = {
-        'Authorization': f'Bearer {channel.wazzup_api_key}',
-        'Content-Type': 'application/json',
-    }
-
-    payload = {
-        'channelId': channel.wazzup_channel_id,
-        'chatId': chat_id,
-        'chatType': chat_type,
-    }
-
-    if content_uri and not text:
-        payload['contentUri'] = content_uri
-    elif text and not content_uri:
-        payload['text'] = text
-    else:
-        return {'success': False, 'error': 'Нужно указать либо text, либо contentUri'}
-
-    try:
-        resp = requests.post(url, json=payload, headers=headers, timeout=10)
-        data = resp.json()
-        if resp.status_code in (200, 201) and (data.get('messageId') or data.get('key')):
-            return {'success': True, 'message_id': data.get('messageId') or data.get('key')}
-        return {'success': False, 'error': data.get('error', data.get('message', 'Ошибка Wazzup'))}
-    except Exception as e:
-        return {'success': False, 'error': str(e)}
-
+def send_wazzup_message(channel, chat_id, text='', content_uri=None, chat_type=None):
+    """Wrapper: send via Wazzup24 v3. Delegates to services_messaging implementation."""
+    from crm.services_messaging import send_wazzup_message as _svc_send_wazzup_message
+    return _svc_send_wazzup_message(channel, chat_id, text=text, content_uri=content_uri, chat_type=chat_type)
 
 @login_required
 def fetch_emails(request, channel_id):
@@ -5412,11 +5492,16 @@ def download_word(request, doc_id):
 @login_required
 def unassigned_messages(request):
     # Получаем все входящие сообщения, которые не привязаны к сделке
+    Message.objects.filter(
+        deal__isnull=True, direction='in', is_rejected=False, is_read=False
+    ).update(is_read=True)
     messages_list = Message.objects.filter(
         deal__isnull=True, 
         direction='in',
         is_rejected=False
     ).select_related('channel', 'contact', 'company').order_by('-created_at')
+    for msg in messages_list:
+        msg.has_attachments = bool(_normalize_attachments(msg.attachments))
     
     # Получаем все активные сделки для выпадающего списка
     deals = Deal.objects.exclude(closing_status__in=['won', 'lost']).order_by('-created_at')
@@ -5571,6 +5656,16 @@ def send_message_from_deal(request, deal_id):
     # --- Канал ---
     if channel_id:
         channel = Channel.objects.filter(id=channel_id, is_active=True).first()
+    elif recipient:
+        match_in = deal.messages.filter(
+            direction='in', external_chat_id=recipient
+        ).select_related('channel').order_by('-id').first()
+        if match_in and match_in.channel:
+            channel = match_in.channel
+        elif last_in and last_in.channel:
+            channel = last_in.channel
+        else:
+            channel = Channel.objects.filter(channel_type='email', is_active=True).first()
     elif last_in and last_in.channel:
         channel = last_in.channel
     else:
@@ -5628,10 +5723,10 @@ def send_message_from_deal(request, deal_id):
 
     # Wazzup (Telegram / WhatsApp / Avito / Max)
     elif channel.channel_type in ('telegram', 'whatsapp', 'avito', 'max'):
-        content_uri = None
-        if attach_list:
-            url0 = attach_list[0]['url']
-            content_uri = url0 if url0.startswith('http') else f"https://crm.e-10.ru{url0}"
+        content_uris = []
+        for a in attach_list:
+            url0 = a['url']
+            content_uris.append(url0 if url0.startswith('http') else f"https://crm.e-10.ru{url0}")
 
         text_with_signature = f"{author_name}:\n{text}\n---\nТаможенная CRM" if text else ''
 
@@ -5641,22 +5736,32 @@ def send_message_from_deal(request, deal_id):
         ).exclude(chat_type__isnull=True).exclude(chat_type='').order_by('-id').first()
         if not last_in_chat:
             last_in_chat = deal.messages.filter(
-                channel=channel, direction='in',
+                channel=channel, direction='in', external_chat_id=recipient,
             ).exclude(chat_type__isnull=True).exclude(chat_type='').order_by('-id').first()
         reply_chat_type = last_in_chat.chat_type if last_in_chat else None
+        # Safety net for TG groups
+        if channel.channel_type == 'telegram' and str(recipient).strip().startswith('-') and not reply_chat_type:
+            reply_chat_type = 'telegroup'
 
-        if text_with_signature and content_uri:
-            r1 = send_wazzup_message(channel, recipient, text_with_signature, chat_type=reply_chat_type)
-            r2 = send_wazzup_message(channel, recipient, '', content_uri=content_uri, chat_type=reply_chat_type)
-            if not r1.get('success') or not r2.get('success'):
-                result = {'success': False, 'error': f"Текст: {r1.get('error')}; Файл: {r2.get('error')}"}
+        errors = []
+        message_id = None
+        if text_with_signature:
+            r = send_wazzup_message(channel, recipient, text_with_signature, chat_type=reply_chat_type)
+            if not r.get('success'):
+                errors.append(f"Текст: {r.get('error')}")
             else:
-                result = r2
-        else:
-            result = send_wazzup_message(
-                channel, recipient, text_with_signature,
-                content_uri=content_uri, chat_type=reply_chat_type,
-            )
+                message_id = r.get('message_id')
+                reply_chat_type = r.get('chatType') or reply_chat_type
+        for uri in content_uris:
+            r = send_wazzup_message(channel, recipient, '', content_uri=uri, chat_type=reply_chat_type)
+            if not r.get('success'):
+                errors.append(f"Файл: {r.get('error')}")
+            else:
+                message_id = r.get('message_id') or message_id
+                reply_chat_type = r.get('chatType') or reply_chat_type
+        if not text_with_signature and not content_uris:
+            errors.append('Пустое сообщение')
+        result = {'success': not errors, 'error': '; '.join(errors), 'message_id': message_id}
 
     else:
         flash_messages.error(request, f'Канал {channel.channel_type} не поддерживается.')

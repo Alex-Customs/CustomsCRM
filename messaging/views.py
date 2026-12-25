@@ -3,7 +3,8 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.urls import reverse
 from django.contrib import messages as flash_messages
-from .models import InternalChat, InternalMessage
+from django.db.models import Exists, OuterRef
+from .models import InternalChat, InternalMessage, Message
 from django.http import JsonResponse
 from core.decorators import module_required
 
@@ -116,7 +117,39 @@ def get_unread_count(request):
     count = InternalMessage.objects.filter(
         is_read=False
     ).exclude(sender=request.user).count()
-    return JsonResponse({'count': count})
+
+    incoming_qs = Message.objects.filter(direction='in', is_rejected=False)
+    incoming_new_count = incoming_qs.filter(is_read=False).count()
+    from django.db.models import Exists, OuterRef
+    last_out = Message.objects.filter(
+        channel_id=OuterRef('channel_id'),
+        external_chat_id=OuterRef('external_chat_id'),
+        direction='out',
+        id__gt=OuterRef('pk'),
+    )
+    unanswered_count = incoming_qs.annotate(has_reply=Exists(last_out)).filter(has_reply=False).count()
+    unassigned_count = incoming_qs.filter(deal__isnull=True).count()
+
+    latest = incoming_qs.order_by('-id').values('id', 'sender', 'text', 'created_at', 'channel_id', 'external_chat_id').first()
+    latest_payload = None
+    if latest:
+        latest_payload = {
+            'id': latest['id'],
+            'sender': latest.get('sender') or '',
+            'preview': (latest.get('text') or '')[:140],
+            'created_at': latest['created_at'].strftime('%H:%M') if latest.get('created_at') else '',
+            'channel_id': latest.get('channel_id'),
+            'chat_id': latest.get('external_chat_id') or '',
+        }
+
+    return JsonResponse({
+        'count': count,
+        'incoming_new_count': incoming_new_count,
+        'unanswered_count': unanswered_count,
+        'unassigned_count': unassigned_count,
+        'latest_incoming': latest_payload,
+        'latest_incoming_id': latest['id'] if latest else 0,
+    })
 
 
 @login_required

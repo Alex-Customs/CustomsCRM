@@ -24,7 +24,9 @@
             </div>
             <div style="margin-top: 5px; font-weight: bold; font-size: 13px;">{{ msg.subject|default:"(без темы)" }}</div>
             <div style="margin-top: 5px; font-size: 13px; color: var(--text-muted);">{{ msg.text|truncatechars:150 }}</div>
-            <div style="margin-top: 8px; font-size: 12px; color: var(--text-muted);">Канал: {{ msg.channel.name }}</div>
+            <div style="margin-top: 8px; font-size: 12px; color: var(--text-muted);">
+                Канал: {{ msg.channel.name }}{% if msg.has_attachments %} &nbsp;📎 Вложение{% endif %}{% if msg.chat_type %} &nbsp;({{ msg.chat_type }}){% endif %}
+            </div>
 
             <!-- Кнопки действий (как в amoCRM) -->
             <div style="margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap;">
