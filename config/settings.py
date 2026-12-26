@@ -27,9 +27,12 @@ load_dotenv(os.path.join(BASE_DIR, '.env'))
 SECRET_KEY = os.getenv('SECRET_KEY')
 
 STATIC_URL = 'static/'
+# Папка исходных статик проекта; на проде её может не быть — не включаем её,
+# чтобы не получать staticfiles.W004. STATIC_ROOT ('staticfiles') указывать
+# в STATICFILES_DIRS нельзя (staticfiles.E002).
 STATICFILES_DIRS = [
-    BASE_DIR / "static", # если у вас есть такая папка в проекте
-]
+    BASE_DIR / 'static',
+] if (BASE_DIR / 'static').is_dir() else []
 
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
