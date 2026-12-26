@@ -3793,43 +3793,45 @@ def company_map(request):
     from hr.models import Position
     from django.utils.html import escape
 
-    # Загружаем все должности и их сотрудников
-    positions = Position.objects.prefetch_related('employees__user__profile').all()
-    
-    # 1. Сначала соберем HTML-контент для каждой должности в словарь
+    positions = list(Position.objects.prefetch_related('employees__user__profile').all())
     pos_html = {}
+
     for pos in positions:
         name = escape(pos.name)
-        employees_html = ""
-        # Берем только активных сотрудников
         emps = [emp for emp in pos.employees.all() if emp.is_active]
-        
+
+        employees_html = ""
         if emps:
-            employees_html += "<div style='margin-top:5px; font-size:11px; color:#666; line-height:1.2;'>"
+            lines = []
             for emp in emps:
                 emp_name = emp.user.get_full_name() or emp.user.username
-                employees_html += f"👤 {escape(emp_name)}<br>"
-            employees_html += "</div>"
-        
-        # Формируем содержимое блока
-        node_content = f"<b>{name}</b>{employees_html}"
-        pos_html[pos.id] = node_content.replace('"', "'") # Защита от кавычек
+                lines.append(escape(emp_name))
+            employees_html = (
+                "<div class='emps'>"
+                + "<br/>".join(f"&#128100; {n}" for n in lines)
+                + "</div>"
+            )
 
-    # 2. Теперь строим граф Mermaid
-    mermaid_code = "graph TD\n"
-    mermaid_code += "    classDef default fill:#f9f9f9,stroke:#333,stroke-width:1px,color:#333,rx:5px,ry:5px;\n"
-    mermaid_code += "    classDef default text-align:center,white-space:normal;\n"
-    
+        # ВАЖНО: экранируем двойные кавычки внутри метки,
+        # иначе Mermaid примет их за закрытие строки
+        content = f"<b>{name}</b>{employees_html}"
+        content = content.replace('"', "&quot;")
+        pos_html[pos.id] = content
+
+    lines = ["graph TD"]
+    # Один валидный classDef (без CSS-свойств вроде text-align)
+    lines.append("    classDef default fill:#f9f9f9,stroke:#333,stroke-width:1px,color:#333,rx:5px,ry:5px;")
+
     for pos in positions:
         content = pos_html[pos.id]
-        
         if pos.parent:
             parent_content = pos_html[pos.parent.id]
-            # Используем сохраненный HTML для родителя
-            mermaid_code += f'    P{pos.parent.id}["{parent_content}"] --> P{pos.id}["{content}"]\n'
+            lines.append(f'    P{pos.parent.id}["{parent_content}"] --> P{pos.id}["{content}"]')
         else:
-            mermaid_code += f'    P{pos.id}["{content}"]\n'
-            
+            lines.append(f'    P{pos.id}["{content}"]')
+
+    mermaid_code = "\n".join(lines)
+
     return render(request, 'crm/company_map.html', {
         'mermaid_code': mermaid_code,
     })

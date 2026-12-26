@@ -6,18 +6,27 @@
         border-radius: 10px;
         padding: 20px;
         border: 1px solid var(--border-color);
-        /* Убираем ограничение по ширине, чтобы схема могла растянуться */
-        overflow-x: auto; 
+        overflow-x: auto;
         display: flex;
         justify-content: center;
-        min-height: 400px; /* Даем место для схемы */
+        min-height: 400px;
     }
-    
-    /* Принудительно задаем размеры SVG-элементу, который генерирует Mermaid */
     .mermaid svg {
         max-width: 100% !important;
         width: 100% !important;
         height: auto !important;
+    }
+    /* Стили для HTML-меток внутри узлов */
+    .mermaid .nodeLabel {
+        text-align: center;
+        white-space: normal;
+        line-height: 1.3;
+    }
+    .mermaid .nodeLabel b { font-size: 13px; }
+    .mermaid .nodeLabel .emps {
+        margin-top: 5px;
+        font-size: 11px;
+        color: #666;
     }
 </style>
 
@@ -26,20 +35,18 @@
     <p style="color: var(--text-muted); margin-bottom: 20px;">Визуальная карта сотрудников и их должностей.</p>
     
     <div class="mermaid-container">
-        <!-- Сюда Mermaid отрисует схему -->
         <div class="mermaid">
-            {{ mermaid_code }}
+{{ mermaid_code }}
         </div>
     </div>
 </div>
 
-<!-- Подключаем библиотеку Mermaid -->
-<script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
 <script>
     mermaid.initialize({
         startOnLoad: true,
         theme: 'base',
-        securityLevel: 'loose', // ВАЖНО: разрешаем HTML-теги внутри блоков
+        securityLevel: 'loose',
         themeVariables: {
             primaryColor: '#eef2f5',
             primaryTextColor: '#333',
@@ -49,7 +56,7 @@
         },
         flowchart: {
             useMaxWidth: false,
-            htmlLabels: true, // Включаем HTML-метки
+            htmlLabels: true,
             curve: 'basis',
             nodeSpacing: 40,
             rankSpacing: 50,
