@@ -222,6 +222,15 @@
             <input type="text" name="search_company" class="filter-input" placeholder="Название или ИНН" value="{{ request.GET.search_company|default:'' }}">
         </div>
         <div class="filter-group">
+            <label>Клиент из списка</label>
+            <select name="company_id" class="filter-input">
+                <option value="">Все клиенты</option>
+                {% for c in companies %}
+                    <option value="{{ c.id }}" {% if request.GET.company_id == c.id|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="filter-group">
             <label>Документ (Декларация)</label>
             <input type="text" name="search_declaration" class="filter-input" placeholder="Номер ДТ" value="{{ request.GET.search_declaration|default:'' }}">
         </div>
@@ -245,6 +254,12 @@
                 <option value="unpaid" {% if request.GET.status == 'unpaid' %}selected{% endif %}>Ожидает оплаты</option>
             </select>
         </div>
+        <div class="filter-group" style="align-self: flex-end;">
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin:0; padding:10px 0;">
+                <input type="checkbox" name="unpaid_only" value="1" {% if request.GET.unpaid_only == '1' %}checked{% endif %} style="width:16px; height:16px; accent-color: var(--accent);">
+                Только неоплаченные
+            </label>
+        </div>
 
         <div class="filter-group">
             <label>Статус сделки</label>
@@ -264,10 +279,18 @@
         <a href="?tab=summary&export=excel&{{ request.GET.urlencode }}" class="btn-export" style="margin-left: auto;">📥 Экспорт</a>
     </form>
 
+    <form method="POST" id="combined-invoice-form" style="display:flex; align-items:center; gap:14px; margin-bottom:14px; flex-wrap:wrap;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="create_combined_invoice">
+        <button type="submit" class="btn-filter" id="btn-combined-invoice" disabled>🧾 Создать общий счёт</button>
+        <span id="combined-invoice-info" style="color: var(--text-muted); font-size: 13px;">Выберите сделки одного клиента</span>
+    </form>
+
     <div class="table-container">
         <table>
             <thead>
                 <tr>
+                    <th style="width: 36px;"><input type="checkbox" id="select-all-deals" style="width:16px; height:16px; accent-color: var(--accent);" title="Выбрать все сделки"></th>
                     <th>Индекс</th>
                     <th>Тип работы</th>
                     <th>Документ №</th>
@@ -283,6 +306,7 @@
             <tbody>
                 {% for deal in deals %}
                 <tr>
+                    <td><input type="checkbox" class="deal-select" name="deal_ids" value="{{ deal.id }}" form="combined-invoice-form" data-company="{{ deal.company_id }}" data-amount="{{ deal.amount }}" style="width:16px; height:16px; accent-color: var(--accent);"></td>
                     <td><a href="{% url 'deal_detail' deal.id %}" class="badge-deal">{{ deal.index }}</a></td>
                     <td>{{ deal.get_work_type_display }}</td>
                     <td>{{ deal.dt_number }}</td>
@@ -309,7 +333,7 @@
                         {% endif %}
                     </td>
                     <td>
-                        {% for inv in deal.invoices.all %}
+                        {% for inv in deal.all_broker_invoices %}
                             {{ inv.invoice_number }}{% if not forloop.last %}, {% endif %}
                         {% empty %}
                             —
@@ -318,13 +342,57 @@
                     <td><span class="user-badge">{% if deal.responsible %}{{ deal.responsible.get_full_name|default:deal.responsible.username }}{% else %}—{% endif %}</span></td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="9" style="text-align: center; color: var(--text-muted); padding: 30px;">Сделок пока нет.</td></tr>
+                <tr><td colspan="11" style="text-align: center; color: var(--text-muted); padding: 30px;">Сделок пока нет.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
 {% endif %}
 <script>
+(function() {
+    const form = document.getElementById('combined-invoice-form');
+    if (!form) return;
+    const checkboxes = Array.from(document.querySelectorAll('.deal-select'));
+    const selectAll = document.getElementById('select-all-deals');
+    const btn = document.getElementById('btn-combined-invoice');
+    const info = document.getElementById('combined-invoice-info');
+
+    function refresh() {
+        const checked = checkboxes.filter(c => c.checked);
+        const companies = new Set(checked.map(c => c.dataset.company));
+        const sum = checked.reduce((acc, c) => acc + (parseFloat(c.dataset.amount) || 0), 0);
+        btn.disabled = checked.length === 0;
+        if (!checked.length) {
+            info.textContent = 'Выберите сделки одного клиента';
+            info.style.color = 'var(--text-muted)';
+        } else if (companies.size > 1) {
+            info.textContent = 'Выбраны сделки разных клиентов — разделите на отдельные счета';
+            info.style.color = 'var(--danger)';
+        } else {
+            info.textContent = `Выбрано: ${checked.length} сделок на ${sum.toFixed(2)} ₽`;
+            info.style.color = 'var(--text-main)';
+        }
+    }
+
+    checkboxes.forEach(c => c.addEventListener('change', refresh));
+    if (selectAll) {
+        selectAll.addEventListener('change', function() {
+            checkboxes.forEach(c => { c.checked = selectAll.checked; });
+            refresh();
+        });
+    }
+    form.addEventListener('submit', function(e) {
+        const checked = checkboxes.filter(c => c.checked);
+        const companies = new Set(checked.map(c => c.dataset.company));
+        if (!checked.length) { e.preventDefault(); return; }
+        if (companies.size > 1) {
+            e.preventDefault();
+            showToast('Для одного счёта выберите сделки одного клиента', 'error');
+        }
+    });
+    refresh();
+})();
+
 function togglePaymentFromLog(dealId) {
     fetch('/api/toggle-payment/', {
         method: 'POST',

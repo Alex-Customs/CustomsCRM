@@ -52,9 +52,22 @@
     <h2>{{ title }}</h2>
     <form method="POST" enctype="multipart/form-data">
         {% csrf_token %}
+
+        {% if selected_deals %}
+        <div class="form-group" style="background: rgba(56,189,248,0.08); border: 1px solid rgba(56,189,248,0.25); border-radius: 10px; padding: 12px 14px;">
+            <label style="margin-bottom: 6px;">Сделки в этом счёте</label>
+            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                {% for d in selected_deals %}
+                    <a href="{% url 'deal_detail' d.id %}" style="background:#1e293b; border:1px solid #334155; color:#e2e8f0; padding:4px 8px; border-radius:999px; font-size:12px; text-decoration:none;">
+                        {{ d.index }}{% if d.company %} — {{ d.company.name }}{% endif %}
+                    </a>
+                {% endfor %}
+            </div>
+            <div style="margin-top:8px; font-size:12px; color: var(--text-muted);">Для общего счёта выберите несколько сделок в поле «Сделки (можно выбрать несколько для общего счёта)» ниже (удерживайте Ctrl/Shift).</div>
+        </div>
+        {% endif %}
         
         {% for field in form %}
-            {# Проверяем, является ли поле "services" #}
             {% if field.name == 'services' %}
                 <div class="form-group">
                     <label>{{ field.label }}</label>
@@ -66,12 +79,14 @@
                             </label>
                         {% endfor %}
                     </div>
+                    {% if field.help_text %}<div style="color: var(--text-muted); font-size: 12px; margin-top: 5px;">{{ field.help_text }}</div>{% endif %}
                     {% if field.errors %}<div style="color: var(--danger); font-size: 12px; margin-top: 5px;">{{ field.errors }}</div>{% endif %}
                 </div>
             {% else %}
                 <div class="form-group">
                     <label>{{ field.label }}</label>
                     {{ field }}
+                    {% if field.help_text %}<div style="color: var(--text-muted); font-size: 12px; margin-top: 5px;">{{ field.help_text }}</div>{% endif %}
                     {% if field.errors %}<div style="color: var(--danger); font-size: 12px;">{{ field.errors }}</div>{% endif %}
                 </div>
             {% endif %}
@@ -79,7 +94,7 @@
         
         <div class="btn-row">
             <button type="submit" class="btn-submit">💾 Сохранить</button>
-            <a href="javascript:history.back()" class="btn btn-secondary">Отмена</a>
+            <a href="{{ back_url|default:'javascript:history.back()' }}" class="btn btn-secondary">Отмена</a>
         </div>
     </form>
 </div>

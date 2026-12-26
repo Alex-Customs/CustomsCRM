@@ -66,14 +66,13 @@
         <!-- ВЕРХНИЙ КОЛОНТИТУЛ: Логотип и контакты -->
         <div class="top-header">
             <div>
-                <!-- Сюда вставляем логотип из папки media/branding/logo.png -->
                 {% if invoice.broker.logo %}
                     <img src="{{ invoice.broker.logo.url }}" alt="Логотип" class="logo-img">
                 {% endif %}
             </div>
             <div class="company-info">
-                <strong>{{ invoice.broker.bank_name|default:"—" }}</strong><br>
-                ИНН: {{ invoice.broker.inn }}<br>
+                <strong>{{ recipient.bank_name|default:invoice.broker.bank_name|default:"—" }}</strong><br>
+                ИНН: {{ recipient.inn|default:invoice.broker.inn }}<br>
                 Тел: +7 (928) 131-75-98<br>
                 Email: 1@e-10.ru
             </div>
@@ -84,15 +83,23 @@
             <div>
                 <h1 style="margin: 0; font-size: 22px;">Счёт на оплату № {{ invoice.invoice_number }}</h1>
                 <p>от {{ invoice.invoice_date|date:"d.m.Y" }} г.</p>
-                <p>{% with contract=invoice.contract|default:invoice.deal.brokercontract_set.first %}
-                        {% if contract %}
-                            Договор на услуги № {{ contract.contract_number }} от {{ contract.contract_date|date:"d.m.Y" }} г.
-                        {% elif invoice.deal.contract_number %}
-                            Договор на услуги № {{ invoice.deal.contract_number }} от {{ invoice.deal.contract_date|date:"d.m.Y" }} г.
-                        {% else %}
-                            Договор на услуги № — от — г.
-                        {% endif %}
-                    {% endwith %}</p>
+                <p>
+                    {% if contract %}
+                        Договор на услуги № {{ contract.contract_number }} от {{ contract.contract_date|date:"d.m.Y" }} г.
+                    {% elif primary_deal and primary_deal.contract_number %}
+                        Договор на услуги № {{ primary_deal.contract_number }} от {{ primary_deal.contract_date|date:"d.m.Y" }} г.
+                    {% else %}
+                        Договор на услуги № — от — г.
+                    {% endif %}
+                </p>
+                {% if invoice_deals %}
+                    <p style="font-size: 12px; margin-top: 4px;">
+                        <strong>Сделки:</strong>
+                        {% for d in invoice_deals %}
+                            {{ d.index }}{% if d.title %} ({{ d.title }}){% endif %}{% if not forloop.last %}, {% endif %}
+                        {% endfor %}
+                    </p>
+                {% endif %}
             </div>
         </div>
 
@@ -100,24 +107,32 @@
         <div class="bank-details">
             <div>
                 <strong>Банк получателя:</strong><br>
-                {{ invoice.broker.bank_name|default:"—" }}
+                {{ recipient.bank_name|default:invoice.broker.bank_name|default:"—" }}
             </div>
             <div>
-                <strong>БИК:</strong> {{ invoice.broker.bank_bik|default:"—" }}<br>
-                <strong>Рас.сч. №:</strong> {{ invoice.broker.bank_account|default:"—" }}<br>
-                <strong>Кор.сч. №:</strong> {{ invoice.broker.bank_corr|default:"—" }}
+                <strong>БИК:</strong> {{ recipient.bank_bik|default:invoice.broker.bank_bik|default:"—" }}<br>
+                <strong>Рас.сч. №:</strong> {{ recipient.bank_account|default:invoice.broker.bank_account|default:"—" }}<br>
+                <strong>Кор.сч. №:</strong> {{ recipient.bank_corr|default:invoice.broker.bank_corr|default:"—" }}
             </div>
             <div>
-                <strong>ИНН Получателя:</strong> {{ invoice.broker.inn }}
+                <strong>ИНН Получателя:</strong> {{ recipient.inn|default:invoice.broker.inn }}
             </div>
         </div>
 
         <!-- Стороны -->
         <div class="row">
-            <div><strong>Поставщик:</strong> {{ invoice.broker.name }}, ИНН {{ invoice.broker.inn }}</div>
+            <div><strong>Поставщик:</strong> {{ recipient.name|default:invoice.broker.name }}, ИНН {{ recipient.inn|default:invoice.broker.inn }}</div>
         </div>
         <div class="row">
-            <div><strong>Покупатель:</strong> {{ invoice.deal.company.name|default:"—" }}, ИНН {{ invoice.deal.company.inn|default:"—" }}</div>
+            <div><strong>Покупатель:</strong>
+                {% if invoice.company %}
+                    {{ invoice.company.name }}, ИНН {{ invoice.company.inn|default:"—" }}
+                {% elif primary_deal and primary_deal.company %}
+                    {{ primary_deal.company.name }}, ИНН {{ primary_deal.company.inn|default:"—" }}
+                {% else %}
+                    —
+                {% endif %}
+            </div>
         </div>
 
         <!-- Таблица услуг -->
@@ -137,11 +152,21 @@
                 <tr>
                     <td>1</td>
                     <td>Консалтинговые услуги в сфере таможенного оформления и/или сертификации (
-                        {% if invoice.deal.dt_number %}
-                        Заказ {{ invoice.deal.index }} / применялось к {{ invoice.deal.dt_number }}
+                        {% if invoice_deals %}
+                            {% for d in invoice_deals %}
+                                Заказ {{ d.index }}{% if d.dt_number %} / применялось к {{ d.dt_number }}{% endif %}{% if not forloop.last %}; {% endif %}
+                            {% endfor %}
+                            {% if not invoice_deals|length %}№ документа будет указан в акте работ{% endif %}
+                        {% elif primary_deal %}
+                            {% if primary_deal.dt_number %}
+                                Заказ {{ primary_deal.index }} / применялось к {{ primary_deal.dt_number }}
+                            {% else %}
+                                Заказ {{ primary_deal.index }} / № документа будет указан в акте работ
+                            {% endif %}
                         {% else %}
-                        Заказ {{ invoice.deal.index }} / № документа будет указан в акте работ
-                        {% endif %})</td>
+                            № документа будет указан в акте работ
+                        {% endif %}
+                    )</td>
                     <td>1</td>
                     <td>шт.</td>
                     <td>Без НДС</td>

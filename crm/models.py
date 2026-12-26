@@ -315,6 +315,18 @@ class Deal(models.Model):
     contract_date = models.DateField("Дата договора", blank=True, null=True)
 
     @property
+    def all_broker_invoices(self):
+        """Все счета по сделке: legacy FK + M2M общие счета (без дублей)."""
+        seen = set()
+        result = []
+        for inv in list(self.invoices.all()) + list(self.broker_invoices.all()):
+            if inv.id in seen:
+                continue
+            seen.add(inv.id)
+            result.append(inv)
+        return result
+
+    @property
     def total_purchases(self):
         """Сумма всех закупок по сделке (себестоимость)."""
         from django.db.models import Sum
@@ -659,6 +671,10 @@ class BrokerInvoice(models.Model):
         related_name='invoices', verbose_name="Договор с брокером"
     )
     deal = models.ForeignKey(Deal, on_delete=models.SET_NULL, null=True, blank=True, related_name='invoices', verbose_name="Сделка")
+    deals = models.ManyToManyField(
+        Deal, blank=True, related_name='broker_invoices',
+        verbose_name="Сделки (общий счёт)"
+    )
     company = models.ForeignKey(Company, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Клиент (компания)")
     invoice_number = models.CharField("Номер счёта", max_length=50)
     invoice_date = models.DateField("Дата счёта", default=timezone.now)
@@ -690,6 +706,27 @@ class BrokerInvoice(models.Model):
 
     def __str__(self):
         return f"Счёт №{self.invoice_number} от {self.broker.name}"
+
+    @property
+    def all_deals(self):
+        """Все сделки счёта: M2M + legacy FK deal (без дублей)."""
+        items = list(self.deals.select_related('company').all())
+        if self.deal_id and all(d.id != self.deal_id for d in items):
+            if self.deal:
+                items.insert(0, self.deal)
+        return items
+
+    @property
+    def all_deal_ids(self):
+        ids = list(self.deals.values_list('id', flat=True))
+        if self.deal_id and self.deal_id not in ids:
+            ids.insert(0, self.deal_id)
+        return ids
+
+    def sync_deals(self):
+        """Синхронизирует legacy FK deal <-> M2M deals."""
+        if self.deal_id and not self.deals.filter(pk=self.deal_id).exists():
+            self.deals.add(self.deal_id)
 
 
 def upload_closing_doc_to(instance, filename):

@@ -406,3 +406,82 @@ class CrmFixesTests(TestCase):
         self.assertEqual(checker.errors, [])
         self.assertEqual(checker.stack, [])
         self.assertEqual(checker.grid_children, ['div', 'div'])
+
+    # --- Общий счёт на несколько сделок из журнала работ ---
+    def test_worklog_filters_unpaid_and_company(self):
+        self.deal1.is_paid = True
+        self.deal1.save()
+        resp = self.client.get(reverse('deal_registry') + '?tab=summary&unpaid_only=1')
+        self.assertEqual(resp.status_code, 200)
+        ids = [d.id for d in resp.context['deals']]
+        self.assertIn(self.deal2.id, ids)
+        self.assertNotIn(self.deal1.id, ids)
+
+        resp = self.client.get(reverse('deal_registry') + f'?tab=summary&company_id={self.company.id}')
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(all(d.company_id == self.company.id for d in resp.context['deals']))
+
+        html = resp.content.decode('utf-8')
+        self.assertIn('Создать общий счёт', html)
+        self.assertIn('deal_ids', html)
+
+    def test_worklog_create_combined_invoice_redirects_to_form(self):
+        resp = self.client.post(reverse('deal_registry') + '?tab=summary', {
+            'action': 'create_combined_invoice',
+            'deal_ids': [self.deal1.id, self.deal2.id],
+        })
+        self.assertEqual(resp.status_code, 302)
+        url = resp['Location']
+        self.assertIn(reverse('invoice_registry_edit'), url)
+        self.assertIn(f'deals={self.deal1.id}', url)
+        self.assertIn(f'deals={self.deal2.id}', url)
+
+        form_resp = self.client.get(url)
+        self.assertEqual(form_resp.status_code, 200)
+        form = form_resp.context['form']
+        self.assertEqual(set(form.initial['deals']), {self.deal1.id, self.deal2.id})
+        self.assertEqual(form.initial['amount'], self.deal1.amount + self.deal2.amount)
+        self.assertEqual(form.initial['company'], self.company)
+
+    def test_combined_invoice_saves_multiple_deals_and_prints_all(self):
+        url = reverse('invoice_registry_edit')
+        resp = self.client.get(url + f'?deals={self.deal1.id}&deals={self.deal2.id}')
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context['selected_deals'], [self.deal1, self.deal2])
+
+        resp = self.client.post(url, {
+            'deals': [self.deal1.id, self.deal2.id],
+            'invoice_number': '500',
+            'invoice_date': timezone.now().date().isoformat(),
+            'amount': '200000.00',
+        })
+        self.assertEqual(resp.status_code, 302)
+        inv = BrokerInvoice.objects.get(invoice_number='500')
+        self.assertEqual(inv.broker, self.broker)
+        self.assertEqual(inv.contract, self.contract)
+        self.assertEqual(set(inv.all_deal_ids), {self.deal1.id, self.deal2.id})
+        self.assertEqual(set(self.deal1.all_broker_invoices), {inv})
+        self.assertEqual(set(self.deal2.all_broker_invoices), {inv})
+
+        print_resp = self.client.get(reverse('print_invoice', args=[inv.id]))
+        self.assertEqual(print_resp.status_code, 200)
+        html = print_resp.content.decode('utf-8')
+        self.assertIn(self.deal1.index, html)
+        self.assertIn(self.deal2.index, html)
+
+        registry_resp = self.client.get(reverse('deal_registry') + '?tab=invoices')
+        self.assertIn(self.deal1.index, registry_resp.content.decode('utf-8'))
+        self.assertIn(self.deal2.index, registry_resp.content.decode('utf-8'))
+
+    def test_worklog_rejects_combined_invoice_for_different_companies(self):
+        other = Company.objects.create(name='ООО Василёк', email='info@vas.ru')
+        deal_other = Deal.objects.create(
+            company=other, title='ДТ другая фирма', index='26-DT-9',
+            work_type='DT', amount=20000,
+        )
+        resp = self.client.post(reverse('deal_registry') + '?tab=summary', {
+            'action': 'create_combined_invoice',
+            'deal_ids': [self.deal1.id, deal_other.id],
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(BrokerInvoice.objects.exists())

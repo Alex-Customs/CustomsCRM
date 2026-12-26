@@ -284,11 +284,15 @@
                     <td>{{ i.invoice_date|date:"d.m.Y" }}</td>
                     <td style="font-weight: bold;">{{ i.amount|floatformat:2 }} ₽</td>
                     <td>
-                        {% if i.deal %}
-                            <a href="{% url 'deal_detail' i.deal.id %}" class="badge-deal">{{ i.deal.index }}</a>
-                        {% else %}
-                            —
-                        {% endif %}
+                        {% with invoice_deals=i.all_deals %}
+                            {% if invoice_deals %}
+                                {% for d in invoice_deals %}
+                                    <a href="{% url 'deal_detail' d.id %}" class="badge-deal" style="margin: 1px 3px 1px 0; display: inline-block;">{{ d.index }}</a>
+                                {% endfor %}
+                            {% else %}
+                                —
+                            {% endif %}
+                        {% endwith %}
                     </td>
                     <td>
                         <span class="status-badge {% if i.is_paid %}status-paid{% else %}status-unpaid{% endif %}">

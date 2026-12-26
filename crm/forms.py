@@ -358,10 +358,16 @@ class BrokerInvoiceForm(forms.ModelForm):
         required=False,
         label="Услуги (если счёт по прайсу)"
     )
+    deals = forms.ModelMultipleChoiceField(
+        queryset=Deal.objects.select_related('company').order_by('-created_at'),
+        widget=forms.SelectMultiple(attrs={'class': 'form-input', 'size': '8'}),
+        required=False,
+        label="Сделки (можно выбрать несколько для общего счёта)"
+    )
     
     class Meta:
         model = BrokerInvoice
-        fields = ['broker', 'contract', 'deal', 'company', 'invoice_number', 'invoice_date', 'amount', 'services', 'file', 'is_paid', 'comment']
+        fields = ['broker', 'contract', 'deal', 'deals', 'company', 'invoice_number', 'invoice_date', 'amount', 'services', 'file', 'is_paid', 'comment']
         widgets = {
             'broker': forms.Select(attrs={'class': 'form-input'}),
             'contract': forms.Select(attrs={'class': 'form-input'}),
@@ -383,8 +389,26 @@ class BrokerInvoiceForm(forms.ModelForm):
         self.fields['contract'].required = False
         self.fields['deal'].empty_label = "— Без привязки к сделке —"
         self.fields['deal'].required = False
+        self.fields['deal'].label = "Основная сделка (legacy)"
         self.fields['company'].empty_label = "— Без привязки к компании —"
         self.fields['company'].required = False
+        self.fields['deals'].help_text = "Удерживайте Ctrl, чтобы выбрать несколько сделок одного клиента. Сумма счёта подставится автоматически при создании из журнала работ."
+        if self.instance and self.instance.pk:
+            selected = list(self.instance.deals.values_list('pk', flat=True))
+            if self.instance.deal_id and self.instance.deal_id not in selected:
+                selected.insert(0, self.instance.deal_id)
+            self.fields['deals'].initial = selected
+
+    def clean(self):
+        cleaned = super().clean()
+        selected = list(cleaned.get('deals') or [])
+        primary = cleaned.get('deal')
+        if primary and primary not in selected:
+            selected.append(primary)
+        companies = {d.company_id for d in selected if d.company_id}
+        if len(companies) > 1:
+            self.add_error('deals', 'Для одного счёта выберите сделки одного клиента.')
+        return cleaned
 
 
 class DealLinkForm(forms.ModelForm):

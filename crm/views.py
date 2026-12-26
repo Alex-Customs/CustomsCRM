@@ -1658,7 +1658,7 @@ def _render_work_log(request, active_tab='summary'):
         deals_qs = Deal.objects.select_related(
             'company', 'responsible', 'stage_ref'
         ).prefetch_related(
-            'invoices', 'declarations'  # <-- ДОБАВИЛИ declarations
+            'invoices', 'broker_invoices', 'declarations'  # <-- ДОБАВИЛИ declarations
         ).all().order_by('-created_at')
 
         # --- НОВЫЕ ФИЛЬТРЫ ---
@@ -1675,6 +1675,9 @@ def _render_work_log(request, active_tab='summary'):
                 Q(company__name__iregex=search_company) |  # iregex игнорирует регистр
                 Q(company__inn__icontains=search_company)
             )
+        company_id = request.GET.get('company_id')
+        if company_id:
+            deals_qs = deals_qs.filter(company_id=company_id)
 
         # 3. Поиск по документу (декларации)
         search_declaration = request.GET.get('search_declaration')
@@ -1705,6 +1708,25 @@ def _render_work_log(request, active_tab='summary'):
         if closing_status:
             deals_qs = deals_qs.filter(closing_status=closing_status)
 
+        # Быстрый фильтр «только неоплаченные» для выбора сделок в общий счёт
+        if request.GET.get('unpaid_only') == '1':
+            deals_qs = deals_qs.filter(is_paid=False)
+
+        # Массовое создание общего счёта из выбранных сделок журнала работ
+        if request.method == 'POST' and request.POST.get('action') == 'create_combined_invoice':
+            selected_ids = [int(x) for x in request.POST.getlist('deal_ids') if str(x).isdigit()]
+            selected_deals = list(Deal.objects.filter(id__in=selected_ids).select_related('company'))
+            if not selected_deals:
+                flash_messages.error(request, 'Выберите хотя бы одну сделку для общего счёта.')
+            else:
+                companies = {d.company_id for d in selected_deals if d.company_id}
+                if len(companies) > 1:
+                    flash_messages.error(request, 'Для общего счёта выберите сделки одного клиента.')
+                else:
+                    params = [f'deals={did}' for did in selected_ids]
+                    params.append(f'deal={selected_deals[0].id}')
+                    return redirect(f"{reverse('invoice_registry_edit')}?{'&'.join(params)}")
+
         # --- ЭКСПОРТ ---
         if request.GET.get('export') == 'excel':
             try:
@@ -1728,7 +1750,7 @@ def _render_work_log(request, active_tab='summary'):
                 ])
 
                 for d in deals_qs:
-                    invoices_str = ", ".join([str(inv.invoice_number) for inv in d.invoices.all()]) if d.invoices.exists() else "—"
+                    invoices_str = ", ".join([str(inv.invoice_number) for inv in d.all_broker_invoices]) if d.all_broker_invoices else "—"
                     purchases = d.purchases.all() if hasattr(d, 'purchases') else []
                     purchase_cost = sum([p.amount for p in purchases]) if purchases else 0
                     purchase_docs = ", ".join([str(p.invoice_number) for p in purchases if p.invoice_number]) if purchases else "—"
@@ -1772,6 +1794,7 @@ def _render_work_log(request, active_tab='summary'):
             'total_sum': total_sum,
             'paid_sum': paid_sum,
             'unpaid_sum': total_sum - paid_sum,
+            'companies': Company.objects.filter(deals__isnull=False).distinct().order_by('name'),
         })
 
 
@@ -1930,7 +1953,7 @@ def deal_registry(request):
                     i.company.name if i.company else "—",
                     i.invoice_date.strftime('%d.%m.%Y') if i.invoice_date else "—", 
                     i.amount, "Оплачен" if i.is_paid else "Не оплачен",
-                    i.deal.index if i.deal else "—"
+                    ", ".join(d.index for d in i.all_deals) if i.all_deals else "—"
                 ])
             return response
         # -----------------------
@@ -2241,33 +2264,75 @@ def next_broker_invoice_number(broker):
     return "1"
 
 
+def _parse_deal_ids(raw_values):
+    ids = []
+    for raw in raw_values:
+        if raw is None:
+            continue
+        for part in str(raw).replace(';', ',').split(','):
+            part = part.strip()
+            if part.isdigit():
+                val = int(part)
+                if val not in ids:
+                    ids.append(val)
+    return ids
+
+
+def _collect_invoice_deals(request, form=None, saved_invoice=None):
+    """Собирает сделки для счёта из формы/URL/существующего счёта."""
+    deal_ids = []
+    if request.method == 'POST':
+        deal_ids.extend(_parse_deal_ids(request.POST.getlist('deals')))
+    else:
+        deal_ids.extend(_parse_deal_ids(request.GET.getlist('deals')))
+        deal_ids.extend(_parse_deal_ids([request.GET.get('deal_ids', '')]))
+        deal_ids.extend(_parse_deal_ids([request.GET.get('deal', '')]))
+
+    if form and form.is_valid():
+        deal_ids.extend([d.id for d in form.cleaned_data.get('deals', [])])
+        if form.cleaned_data.get('deal'):
+            deal_ids.append(form.cleaned_data['deal'].id)
+    elif saved_invoice:
+        deal_ids.extend(saved_invoice.all_deal_ids)
+
+    unique = []
+    for did in deal_ids:
+        if did not in unique:
+            unique.append(did)
+    deals = list(Deal.objects.filter(id__in=unique).select_related('company', 'broker'))
+    deals.sort(key=lambda d: unique.index(d.id))
+    return deals
+
+
 @login_required
 def invoice_registry_edit(request, invoice_id=None):
     if not (request.user.is_superuser or request.user.is_staff): 
         raise PermissionDenied
     
     invoice = get_object_or_404(BrokerInvoice, id=invoice_id) if invoice_id else None
+    selected_deals = _collect_invoice_deals(request, saved_invoice=invoice)
 
     if request.method == 'POST':
         form = BrokerInvoiceForm(request.POST, request.FILES, instance=invoice)
         if form.is_valid():
-            # Сохраняем объект в память (пока не в базу)
+            selected_deals = _collect_invoice_deals(request, form=form, saved_invoice=invoice)
             saved_invoice = form.save(commit=False)
             
-            # Если в форме не выбрана сделка, но мы пришли из карточки сделки — привязываем
-            deal_id_from_url = request.GET.get('deal')
-            if not saved_invoice.deal and deal_id_from_url:
-                deal_obj = Deal.objects.filter(id=deal_id_from_url).first()
-                if deal_obj:
-                    saved_invoice.deal = deal_obj
-            
-            # Автозаполнение компании из сделки, если не указана
-            if not saved_invoice.company and saved_invoice.deal:
-                saved_invoice.company = saved_invoice.deal.company
+            if not saved_invoice.deal and selected_deals:
+                saved_invoice.deal = selected_deals[0]
+
+            # Автозаполнение компании из выбранных сделок, если не указана
+            if not saved_invoice.company:
+                for d in selected_deals:
+                    if d.company_id:
+                        saved_invoice.company = d.company
+                        break
+
+            primary_deal = saved_invoice.deal or (selected_deals[0] if selected_deals else None)
 
             # Автоподстановка договора и брокера (если не выбраны вручную)
             saved_invoice.broker, saved_invoice.contract = resolve_invoice_broker_and_contract(
-                deal=saved_invoice.deal,
+                deal=primary_deal,
                 company=saved_invoice.company,
                 broker_id=saved_invoice.broker_id,
                 contract_id=saved_invoice.contract_id,
@@ -2278,15 +2343,23 @@ def invoice_registry_edit(request, invoice_id=None):
                     'form': form,
                     'title': 'Счёт брокера',
                     'back_url': f"{reverse('deal_registry')}?tab=invoices",
+                    'selected_deals': selected_deals,
                 })
             if not saved_invoice.invoice_number:
                 saved_invoice.invoice_number = next_broker_invoice_number(saved_invoice.broker) or "1"
+
+            # Для общего счёта: если сумма не задана/нулевая и выбрано несколько сделок — берём сумму сделок
+            if (not saved_invoice.amount or saved_invoice.amount == 0) and len(selected_deals) > 1:
+                saved_invoice.amount = sum((d.amount or 0) for d in selected_deals)
             
             saved_invoice.save()
+            form.save_m2m()
+            if selected_deals:
+                saved_invoice.deals.set(selected_deals)
+            saved_invoice.sync_deals()
             
             flash_messages.success(request, 'Счёт сохранен.')
             
-            # Возвращаем пользователя в сделку, если она есть, иначе в реестр
             if saved_invoice.deal:
                 return redirect('deal_detail', deal_id=saved_invoice.deal.id)
             return redirect(f"{reverse('deal_registry')}?tab=invoices")
@@ -2297,12 +2370,19 @@ def invoice_registry_edit(request, invoice_id=None):
             broker_id = request.GET.get('broker')
             contract_id = request.GET.get('contract')
 
-            deal = Deal.objects.filter(id=deal_id).first() if deal_id else None
+            deal = selected_deals[0] if selected_deals else (Deal.objects.filter(id=deal_id).first() if deal_id else None)
+            if deal and deal not in selected_deals:
+                selected_deals = [deal] + selected_deals
 
             if deal:
                 initial_data['deal'] = deal
                 initial_data['company'] = deal.company
-                initial_data['amount'] = deal.amount
+            if selected_deals:
+                initial_data['deals'] = [d.id for d in selected_deals]
+                initial_data['amount'] = sum((d.amount or 0) for d in selected_deals)
+                companies = {d.company_id for d in selected_deals if d.company_id}
+                if len(companies) == 1:
+                    initial_data['company'] = selected_deals[0].company
 
             broker, contract = resolve_invoice_broker_and_contract(
                 deal=deal,
@@ -2319,11 +2399,14 @@ def invoice_registry_edit(request, invoice_id=None):
             initial_data['invoice_date'] = timezone.now().strftime('%Y-%m-%d')
             
         form = BrokerInvoiceForm(instance=invoice, initial=initial_data)
+        if invoice:
+            selected_deals = invoice.all_deals
 
     return render(request, 'crm/registry_form.html', {
         'form': form, 
         'title': 'Счёт брокера', 
-        'back_url': f"{reverse('deal_registry')}?tab=invoices"
+        'back_url': f"{reverse('deal_registry')}?tab=invoices",
+        'selected_deals': selected_deals,
     })
 
 # ============================================================
@@ -2340,19 +2423,37 @@ def print_invoice(request, invoice_id):
     
     amount_kopecks = int(invoice.amount * 100)
     
+    # Получатель по договору (если в модели предусмотрено поле recipient) — для QR/печати
+    recipient_for_qr = invoice.broker
+    if invoice.contract and getattr(invoice.contract, 'recipient', None):
+        recipient_for_qr = invoice.contract.recipient
+    else:
+        deal_for_contract = invoice.deal or invoice.deals.first()
+        contract_for_recipient = None
+        if deal_for_contract and invoice.company_id:
+            contract_for_recipient = BrokerContract.objects.filter(
+                company=invoice.company, deal=deal_for_contract
+            ).first()
+        if not contract_for_recipient and invoice.company_id:
+            contract_for_recipient = BrokerContract.objects.filter(
+                company=invoice.company, deal__isnull=True
+            ).order_by('-contract_date').first()
+        if contract_for_recipient and getattr(contract_for_recipient, 'recipient', None):
+            recipient_for_qr = contract_for_recipient.recipient
+
     # Очищаем строки от лишних символов, чтобы не ломать QR
-    broker_name = invoice.broker.name.replace('"', '') if invoice.broker.name else ""
+    recipient_name = (recipient_for_qr.name or "").replace('"', '') if recipient_for_qr else ""
     
     qr_text = (
         f"ST00012|"
-        f"Name={broker_name}|"
-        f"PersonalAcc={invoice.broker.bank_account or ''}|"
-        f"BankName={invoice.broker.bank_name or ''}|"
-        f"BIC={invoice.broker.bank_bik or ''}|"
-        f"CorrespAcc={invoice.broker.bank_corr or ''}|"
+        f"Name={recipient_name}|"
+        f"PersonalAcc={recipient_for_qr.bank_account or ''}|"
+        f"BankName={recipient_for_qr.bank_name or ''}|"
+        f"BIC={recipient_for_qr.bank_bik or ''}|"
+        f"CorrespAcc={recipient_for_qr.bank_corr or ''}|"
         f"Sum={amount_kopecks}|"
         f"Purpose=Оплата по счету №{invoice.invoice_number} от {invoice.invoice_date.strftime('%d.%m.%Y')}|"
-        f"PayeeINN={invoice.broker.inn or ''}"
+        f"PayeeINN={recipient_for_qr.inn or ''}"
     )
     
     # Генерируем QR-код
@@ -2366,16 +2467,32 @@ def print_invoice(request, invoice_id):
     img.save(buffer, format="PNG")
     qr_base64 = base64.b64encode(buffer.getvalue()).decode()
 
-    # Ищем договор: сначала по сделке, потом по компании
-    contract = BrokerContract.objects.filter(deal=invoice.deal).first()
-    if not contract and invoice.company:
-        contract = BrokerContract.objects.filter(company=invoice.company).first()
+    invoice_deals = invoice.all_deals
+    primary_deal = invoice.deal or (invoice_deals[0] if invoice_deals else None)
 
-    return render(request, 'crm/print_invoice.html', {
+    # Ищем договор: выбранный в счёте -> по сделке -> общий по компании
+    contract = invoice.contract
+    if not contract and primary_deal:
+        contract = BrokerContract.objects.filter(company=invoice.company, deal=primary_deal).first()
+    if not contract and invoice.company_id:
+        contract = BrokerContract.objects.filter(company=invoice.company, deal__isnull=True).order_by('-contract_date').first()
+
+    # Подстановка получателя: из договора счёта/найденного договора, иначе сам брокер
+    recipient = invoice.broker
+    if invoice.contract and getattr(invoice.contract, 'recipient', None):
+        recipient = invoice.contract.recipient
+    elif contract and getattr(contract, 'recipient', None):
+        recipient = contract.recipient
+
+    context = {
         'invoice': invoice,
         'contract': contract,
-        'qr_code': qr_base64
-    })
+        'qr_code': qr_base64,
+        'recipient': recipient,
+        'invoice_deals': invoice_deals,
+        'primary_deal': primary_deal,
+    }
+    return render(request, 'crm/print_invoice.html', context)
 
 @login_required
 def closing_doc_registry_edit(request, doc_id=None):
@@ -5003,6 +5120,7 @@ def deal_add_invoice(request, deal_id):
                 if not invoice.invoice_number:
                     invoice.invoice_number = next_broker_invoice_number(invoice.broker) or "1"
                 invoice.save()
+                invoice.sync_deals()
                 flash_messages.success(request, f'Счёт №{invoice.invoice_number} успешно выставлен!')
                 return redirect('deal_detail', deal_id=deal.id)
     else:
