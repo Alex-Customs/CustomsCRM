@@ -1,5 +1,22 @@
 # Дневник разработки
 
+## 2026-12-26 — Кликабельные счётчики и быстрые фильтры сообщений
+- Убран знак «?» у счётчика «Ждут ответа» в `crm/base.html` (шаблон и JS-обновление
+  через `/api/unread-count/`): отображается только число.
+- Вынесены единые определения счётчиков в `messaging/counters.py`
+  (`incoming_new_count`, `unassigned_count`, `unanswered_count`);
+  `core/context_processors.py`, `messaging/views.py::get_unread_count` и фильтры
+  в `crm/views.py` используют один и тот же критерий «ждут ответа».
+- Все три счётчика в боковом меню получили `data-quick-filter-url` и переход по
+  клику к отфильтрованному списку (`?filter=new`, `?filter=unanswered`,
+  `?filter=unassigned`).
+- В «Сообщения / Wazzup» и «Неразобранные» добавлен общий блок кнопок
+  `crm/_message_quick_filters.html`: «Все / Новые / Ждут ответа / Неразобранные»
+  с сохранением остальных GET-параметров; в списке чатов — мини-счётчики новых
+  и ждущих ответа.
+- Добавлены 3 регресс-теста; `manage.py check` — OK;
+  `manage.py test crm declarations messaging` — 40 тестов OK.
+
 ## 2026-12-26 — Общий счёт на несколько сделок из журнала работ
 - Добавлено поле `BrokerInvoice.deals` (M2M, `crm.0037_brokerinvoice_deals_m2m`) —
   счёт может быть привязан к нескольким сделкам; legacy FK `deal` сохранён и

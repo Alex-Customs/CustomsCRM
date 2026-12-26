@@ -362,6 +362,7 @@
             {% endfor %}
         </div>
     </div>
+    {% include 'crm/_message_quick_filters.html' %}
     <div class="chat-search-box">
         <input type="text" id="chat-list-search" placeholder="🔍 Поиск чатов (имя, chatId, сообщение)..." autocomplete="off" oninput="filterChatList()">
     </div>
@@ -381,6 +382,8 @@
                     <div style="flex: 1; min-width: 0;">
                         <div class="chat-name">
                             <span>{{ chat.name }}</span>
+                            {% if chat.new_count %}<span style="background:#22c55e;color:#fff;border-radius:9px;padding:1px 6px;font-size:10px;font-weight:bold;" title="Новые входящие">{{ chat.new_count }}</span>{% endif %}
+                            {% if chat.unanswered_count %}<span style="background:#f59e0b;color:#111;border-radius:9px;padding:1px 6px;font-size:10px;font-weight:bold;" title="Ждут ответа">{{ chat.unanswered_count }}</span>{% endif %}
                             <span class="chat-channel-badge"
                                 style="background: {% if chat.channel_type == 'whatsapp' %}#25D366{% elif chat.channel_type == 'telegram' %}#0088cc{% elif chat.channel_type == 'avito' %}#00AAFF{% elif chat.channel_type == 'max' %}#7B61FF{% elif chat.channel_type == 'email' %}#6c757d{% else %}var(--accent){% endif %};">
                                 {{ chat.channel_name }}

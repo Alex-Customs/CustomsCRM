@@ -16,7 +16,7 @@ from dateutil.relativedelta import relativedelta
 
 from django.shortcuts import render, get_object_or_404, redirect
 from django.http import JsonResponse, HttpResponse
-from django.db.models import Count, Sum, Q, F, ExpressionWrapper, FloatField, DecimalField
+from django.db.models import Count, Exists, Sum, Q, F, ExpressionWrapper, FloatField, DecimalField
 from django.db.models.functions import Coalesce
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
@@ -63,6 +63,10 @@ from references.models import ReferenceArticle
 
 # --- ИМПОРТЫ ИЗ MESSAGING ---
 from django.core.mail import EmailMessage
+from messaging.counters import (
+    incoming_messages_qs, message_counts, normalize_quick_filter,
+    quick_filter_urls, reply_exists_subquery,
+)
 from messaging.models import Channel, Message
 
 # --- ИМПОРТЫ ФОРМ ---
@@ -2896,7 +2900,10 @@ def messages_inbox(request):
                 print(f"Ошибка загрузки почты для {channel.name}: {e}")
     # -------------------------------------
 
-    all_messages = Message.objects.select_related('channel', 'contact').order_by('-created_at')
+    quick_filter = normalize_quick_filter(request.GET.get('filter'))
+    all_messages = Message.objects.select_related('channel', 'contact').annotate(
+        has_reply=Exists(reply_exists_subquery())
+    ).order_by('-created_at')
     channel_type = request.GET.get('channel')
     if channel_type:
         all_messages = all_messages.filter(channel__channel_type=channel_type)
@@ -2937,13 +2944,34 @@ def messages_inbox(request):
                 'channel_type': msg.channel.channel_type,
                 'last_message': (msg.text or '')[:60] + ('...' if len(msg.text or '') > 60 else ''),
                 'timestamp': msg.created_at,
+                'new_count': 0,
+                'unanswered_count': 0,
+                'unassigned_count': 0,
             }
 
+        if msg.direction == 'in' and not msg.is_rejected:
+            if not msg.is_read:
+                chats[key]['new_count'] += 1
+            if msg.deal_id is None:
+                chats[key]['unassigned_count'] += 1
+            if not msg.has_reply:
+                chats[key]['unanswered_count'] += 1
+
     chat_list = list(chats.values())
+    if quick_filter == 'new':
+        chat_list = [c for c in chat_list if c['new_count']]
+    elif quick_filter == 'unanswered':
+        chat_list = [c for c in chat_list if c['unanswered_count']]
+    elif quick_filter == 'unassigned':
+        chat_list = [c for c in chat_list if c['unassigned_count']]
     chat_list.sort(key=lambda x: x['timestamp'], reverse=True)
     return render(request, 'crm/messages_inbox.html', {
         'chats': chat_list,
         'channels': Channel.objects.filter(is_active=True),
+        'quick_filter': quick_filter,
+        'filter_counts': message_counts(),
+        'filter_urls': quick_filter_urls(request),
+        'active_channel_type': channel_type or '',
     })
 
 
@@ -5675,15 +5703,25 @@ def download_word(request, doc_id):
 
 @login_required
 def unassigned_messages(request):
+    quick_filter = normalize_quick_filter(request.GET.get('filter'))
     # Получаем все входящие сообщения, которые не привязаны к сделке
-    Message.objects.filter(
-        deal__isnull=True, direction='in', is_rejected=False, is_read=False
-    ).update(is_read=True)
-    messages_list = Message.objects.filter(
-        deal__isnull=True, 
-        direction='in',
-        is_rejected=False
+    unassigned_incoming = Message.objects.filter(
+        deal__isnull=True, direction='in', is_rejected=False
+    )
+    counts = message_counts()
+    new_ids = list(unassigned_incoming.filter(is_read=False).values_list('id', flat=True))
+
+    # Открытие раздела «Неразобранные» отмечает входящие прочитанными
+    unassigned_incoming.filter(is_read=False).update(is_read=True)
+
+    messages_list = unassigned_incoming.annotate(
+        has_reply=Exists(reply_exists_subquery())
     ).select_related('channel', 'contact', 'company').order_by('-created_at')
+    if quick_filter == 'new':
+        messages_list = messages_list.filter(id__in=new_ids)
+    elif quick_filter == 'unanswered':
+        messages_list = messages_list.filter(has_reply=False)
+    messages_list = list(messages_list)
     for msg in messages_list:
         msg.has_attachments = bool(_normalize_attachments(msg.attachments))
     
@@ -5693,6 +5731,9 @@ def unassigned_messages(request):
     return render(request, 'crm/unassigned_messages.html', {
         'messages': messages_list,
         'deals': deals,
+        'quick_filter': quick_filter,
+        'filter_counts': counts,
+        'filter_urls': quick_filter_urls(request),
     })
 
 @login_required

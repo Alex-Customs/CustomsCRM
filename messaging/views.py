@@ -3,7 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.urls import reverse
 from django.contrib import messages as flash_messages
-from django.db.models import Exists, OuterRef
+from .counters import incoming_messages_qs, message_counts
 from .models import InternalChat, InternalMessage, Message
 from django.http import JsonResponse
 from core.decorators import module_required
@@ -118,19 +118,12 @@ def get_unread_count(request):
         is_read=False
     ).exclude(sender=request.user).count()
 
-    incoming_qs = Message.objects.filter(direction='in', is_rejected=False)
-    incoming_new_count = incoming_qs.filter(is_read=False).count()
-    from django.db.models import Exists, OuterRef
-    last_out = Message.objects.filter(
-        channel_id=OuterRef('channel_id'),
-        external_chat_id=OuterRef('external_chat_id'),
-        direction='out',
-        id__gt=OuterRef('pk'),
-    )
-    unanswered_count = incoming_qs.annotate(has_reply=Exists(last_out)).filter(has_reply=False).count()
-    unassigned_count = incoming_qs.filter(deal__isnull=True).count()
+    counts = message_counts()
+    incoming_new_count = counts['incoming_new_count']
+    unanswered_count = counts['unanswered_count']
+    unassigned_count = counts['unassigned_count']
 
-    latest = incoming_qs.order_by('-id').values('id', 'sender', 'text', 'created_at', 'channel_id', 'external_chat_id').first()
+    latest = incoming_messages_qs().order_by('-id').values('id', 'sender', 'text', 'created_at', 'channel_id', 'external_chat_id').first()
     latest_payload = None
     if latest:
         latest_payload = {

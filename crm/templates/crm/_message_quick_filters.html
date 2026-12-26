@@ -1,0 +1,16 @@
+{% with current_filter=quick_filter|default:'all' %}
+<div class="msg-quick-filters" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; padding:10px 15px; border-bottom:1px solid var(--border-color);">
+    <a href="{{ filter_urls.all|default:'?filter=all' }}"
+       class="msg-filter-btn {% if current_filter == 'all' %}active{% endif %}"
+       style="display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:14px; font-size:12px; font-weight:600; text-decoration:none; border:1px solid var(--border-color); background:{% if current_filter == 'all' %}var(--accent){% else %}var(--bg-hover){% endif %}; color:{% if current_filter == 'all' %}#fff{% else %}var(--text-main){% endif %};">Все</a>
+    <a href="{{ filter_urls.new|default:'?filter=new' }}"
+       class="msg-filter-btn {% if current_filter == 'new' %}active{% endif %}"
+       style="display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:14px; font-size:12px; font-weight:600; text-decoration:none; border:1px solid #22c55e; background:{% if current_filter == 'new' %}#22c55e{% else %}rgba(34,197,94,0.12){% endif %}; color:{% if current_filter == 'new' %}#fff{% else %}#16a34a{% endif %};">Новые <span>{{ filter_counts.incoming_new_count|default:0 }}</span></a>
+    <a href="{{ filter_urls.unanswered|default:'?filter=unanswered' }}"
+       class="msg-filter-btn {% if current_filter == 'unanswered' %}active{% endif %}"
+       style="display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:14px; font-size:12px; font-weight:600; text-decoration:none; border:1px solid #f59e0b; background:{% if current_filter == 'unanswered' %}#f59e0b{% else %}rgba(245,158,11,0.12){% endif %}; color:{% if current_filter == 'unanswered' %}#111{% else %}#b45309{% endif %};">Ждут ответа <span>{{ filter_counts.unanswered_count|default:0 }}</span></a>
+    <a href="{{ filter_urls.unassigned|default:'?filter=unassigned' }}"
+       class="msg-filter-btn {% if current_filter == 'unassigned' %}active{% endif %}"
+       style="display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:14px; font-size:12px; font-weight:600; text-decoration:none; border:1px solid var(--danger); background:{% if current_filter == 'unassigned' %}var(--danger){% else %}rgba(239,68,68,0.12){% endif %}; color:{% if current_filter == 'unassigned' %}#fff{% else %}var(--danger){% endif %};">Неразобранные <span>{{ filter_counts.unassigned_count|default:0 }}</span></a>
+</div>
+{% endwith %}

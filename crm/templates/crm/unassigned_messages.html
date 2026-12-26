@@ -6,7 +6,9 @@
 <h1 style="margin-top: 0;">📬 Неразобранные сообщения</h1>
 <p style="color: var(--text-muted); margin-bottom: 20px;">Перетащите сообщение на сделку справа, чтобы привязать его. Или используйте выпадающий список в карточке сообщения.</p>
 
-<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+{% include 'crm/_message_quick_filters.html' %}
+
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px;">
 
     <!-- ЛЕВАЯ КОЛОНКА: СООБЩЕНИЯ -->
     <div>

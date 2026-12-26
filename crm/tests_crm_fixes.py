@@ -485,3 +485,109 @@ class CrmFixesTests(TestCase):
         })
         self.assertEqual(resp.status_code, 200)
         self.assertFalse(BrokerInvoice.objects.exists())
+
+
+class MessageQuickFilterTests(TestCase):
+    def setUp(self):
+        gs, _ = GlobalSettings.objects.get_or_create(
+            id=1, defaults={'modules_enabled': ['crm', 'messaging']}
+        )
+        gs.modules_enabled = list(set(gs.modules_enabled or []) | {'messaging'})
+        gs.save(update_fields=['modules_enabled'])
+        self.user = User.objects.create_superuser('filters_admin', 'admin@example.com', 'pass')
+        UserProfile.objects.get_or_create(user=self.user)
+        self.client.force_login(self.user)
+
+        self.company = Company.objects.create(name='ООО Ромашка', email='info@romashka.ru')
+        self.deal = Deal.objects.create(
+            company=self.company, title='ДТ', index='26-DT-1',
+            work_type='DT', closing_status='open',
+        )
+        self.channel = Channel.objects.create(name='Wazzup TG', channel_type='telegram')
+
+    def _msg(self, direction, chat_id, text, is_read=False, deal=None):
+        return Message.objects.create(
+            channel=self.channel, direction=direction,
+            sender='Клиент' if direction == 'in' else 'Сотрудник',
+            recipient='Сотрудник' if direction == 'in' else 'Клиент',
+            text=text, external_chat_id=chat_id, is_read=is_read, deal=deal,
+        )
+
+    def _make_messages(self):
+        # A: новое, без сделки, ждёт ответа
+        self._msg('in', 'chat-A', 'A новое', is_read=False)
+        # B: прочитано, без сделки, есть ответ
+        self._msg('in', 'chat-B', 'B прочитано', is_read=True)
+        self._msg('out', 'chat-B', 'B ответ')
+        # C: прочитано, со сделкой, ждёт ответа
+        self._msg('in', 'chat-C', 'C со сделкой', is_read=True, deal=self.deal)
+        # D: новое, со сделкой, есть ответ
+        self._msg('in', 'chat-D', 'D новое', is_read=False, deal=self.deal)
+        self._msg('out', 'chat-D', 'D ответ')
+
+    def test_sidebar_badges_show_only_number_and_link_to_filters(self):
+        self._make_messages()
+        resp = self.client.get(reverse('dashboard'))
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode('utf-8')
+        self.assertIn('>2</span>', html)
+        self.assertNotIn('? 2', html)
+        self.assertIn('id="unanswered-badge" data-quick-filter-url="/messages/?filter=unanswered"', html)
+        self.assertIn('id="incoming-new-badge" data-quick-filter-url="/messages/?filter=new"', html)
+        self.assertIn('id="unassigned-badge" data-quick-filter-url="/messages/unassigned/?filter=unassigned"', html)
+        self.assertNotIn("setBadge(unansweredBadge, data.unanswered_count, '?')", html)
+
+        api = self.client.get('/api/unread-count/')
+        self.assertEqual(api.status_code, 200)
+        data = api.json()
+        self.assertEqual(data['incoming_new_count'], 2)
+        self.assertEqual(data['unanswered_count'], 2)
+        self.assertEqual(data['unassigned_count'], 2)
+
+    def test_messages_inbox_quick_filters(self):
+        self._make_messages()
+        url = reverse('messages_inbox')
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode('utf-8')
+        self.assertIn('class="msg-filter-btn', html)
+        self.assertEqual({c['chat_id'] for c in resp.context['chats']}, {'chat-A', 'chat-B', 'chat-C', 'chat-D'})
+
+        cases = {
+            'new': {'chat-A', 'chat-D'},
+            'unanswered': {'chat-A', 'chat-C'},
+            'unassigned': {'chat-A', 'chat-B'},
+            'all': {'chat-A', 'chat-B', 'chat-C', 'chat-D'},
+            'unknown': {'chat-A', 'chat-B', 'chat-C', 'chat-D'},
+        }
+        for key, expected in cases.items():
+            resp = self.client.get(url + f'?filter={key}')
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp.context['quick_filter'], 'all' if key == 'unknown' else key)
+            self.assertEqual({c['chat_id'] for c in resp.context['chats']}, expected)
+
+        # Кнопки фильтра сохраняют остальные GET-параметры
+        resp = self.client.get(url + '?filter=new&channel=telegram')
+        self.assertEqual(resp.context['filter_urls']['unanswered'], '?filter=unanswered&channel=telegram')
+
+    def test_unassigned_messages_quick_filters(self):
+        self._make_messages()
+        url = reverse('unassigned_messages')
+
+        resp = self.client.get(url + '?filter=new')
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn('class="msg-filter-btn', resp.content.decode('utf-8'))
+        self.assertEqual(
+            {m.external_chat_id for m in resp.context['messages']},
+            {'chat-A'},
+        )
+        # Открытие раздела отметило непрочитанные без сделки как прочитанные
+        self.assertFalse(Message.objects.filter(
+            direction='in', deal__isnull=True, is_read=False
+        ).exists())
+
+        resp = self.client.get(url + '?filter=unanswered')
+        self.assertEqual({m.external_chat_id for m in resp.context['messages']}, {'chat-A'})
+
+        resp = self.client.get(url + '?filter=unassigned')
+        self.assertEqual({m.external_chat_id for m in resp.context['messages']}, {'chat-A', 'chat-B'})
