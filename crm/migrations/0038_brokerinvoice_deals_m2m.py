@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('crm', '0036_deal_notes'),
+        ('crm', '0037_dealnote'),
     ]
 
     operations = [
