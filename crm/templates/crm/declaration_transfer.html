@@ -1,6 +1,8 @@
 {% extends 'crm/base.html' %}
 {% block title %}Передача декларации{% endblock %}
 {% block content %}
+{% url 'declaration_list' as fb_url %}
+{% include 'crm/_back_link.html' with fallback_url=fb_url extra_href=fb_url extra_label="? ?????? ??????????" %}
 <div style="max-width: 500px; margin: 0 auto; background: var(--bg-panel); padding: 30px; border-radius: 10px; border: 1px solid var(--border-color);">
     <h2 style="margin-top: 0;">👤 Передача декларации</h2>
     <p>Декларация: <b>{{ declaration.index }}</b></p>

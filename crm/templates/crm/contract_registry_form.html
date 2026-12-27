@@ -16,6 +16,8 @@
 {% endblock %}
 
 {% block content %}
+{% url 'deal_registry' as fb_url %}
+{% include 'crm/_back_link.html' with fallback_url=fb_url extra_href=fb_url extra_label="? ???????" %}
 <div class="form-container">
     <h2>{% if contract %}✏️ Редактирование договора{% else %}➕ Новый договор в реестр{% endif %}</h2>
     

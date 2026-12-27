@@ -106,7 +106,8 @@
 
         <div style="display: flex; gap: 10px; margin-top: 25px;">
             <button type="submit" class="btn" style="background: var(--accent); color: #fff;">💾 Сохранить</button>
-            <a href="{% url 'my_tasks' %}" class="btn" style="background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color);">← Назад</a>
+            {% url 'my_tasks' as my_tasks_url %}
+            <a href="#" onclick="if(window.history.length>1){window.history.back();}else{window.location.href='{{ my_tasks_url }}';} return false;" class="btn" style="background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color);">← Назад</a>
         </div>
     </form>
 </div>

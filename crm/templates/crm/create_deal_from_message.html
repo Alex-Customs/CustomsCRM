@@ -2,6 +2,8 @@
 {% block title %}Создать сделку из сообщения — Таможенная CRM{% endblock %}
 
 {% block content %}
+{% url 'unassigned_messages' as inbox_url %}
+{% include 'crm/_back_link.html' with fallback_url=inbox_url extra_href=inbox_url extra_label="К неразобранным" %}
 <div class="panel" style="max-width: 600px; margin: 0 auto;">
     <h2>📝 Создать сделку из сообщения</h2>
     

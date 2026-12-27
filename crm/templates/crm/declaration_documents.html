@@ -40,7 +40,8 @@
 {% endblock %}
 
 {% block content %}
-<a href="{% url 'declaration_detail' declaration.id %}" class="btn-back">← К декларации {{ declaration.index }}</a>
+{% url 'declaration_detail' declaration.id as decl_url %}
+{% include 'crm/_back_link.html' with fallback_url=decl_url extra_href=decl_url extra_label="К декларации" %}
 
 <div class="docs-header">
     <h2>📎 Документы (графа 44)</h2>

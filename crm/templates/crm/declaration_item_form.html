@@ -2,6 +2,8 @@
 {% block title %}{% if item %}Редактирование товара{% else %}Новый товар{% endif %}{% endblock %}
 
 {% block content %}
+{% url 'declaration_list' as fb_url %}
+{% include 'crm/_back_link.html' with fallback_url=fb_url extra_href=fb_url extra_label="? ?????? ??????????" %}
 <div style="max-width: 800px; margin: 0 auto; background: var(--bg-panel); padding: 30px; border-radius: 10px; border: 1px solid var(--border-color);">
     <h2 style="margin-top: 0;">{% if item %}✏️ Редактирование товара{% else %}➕ Новый товар{% endif %}</h2>
     <p style="color: var(--text-muted);">Декларация: <b>{{ declaration.index }}</b></p>

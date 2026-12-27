@@ -13,6 +13,8 @@
 {% endblock %}
 
 {% block content %}
+{% url 'declaration_list' as fb_url %}
+{% include 'crm/_back_link.html' with fallback_url=fb_url extra_href=fb_url extra_label="? ?????? ??????????" %}
 <div class="form-container">
     <h2>✏️ Редактирование документа</h2>
     <p style="color: var(--text-muted);">Декларация: <b>{{ declaration.index }}</b></p>

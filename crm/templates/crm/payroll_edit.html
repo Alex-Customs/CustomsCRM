@@ -34,6 +34,8 @@
 {% endblock %}
 
 {% block content %}
+{% url 'payroll_list' as fb_url %}
+{% include 'crm/_back_link.html' with fallback_url=fb_url extra_href=fb_url extra_label="? ??????? ???????" %}
 <div class="form-container">
     <h2 style="margin-top: 0;">Зарплата: {{ employee.username }}</h2>
     <div class="info">Период: <b>{{ month_name }} {{ year }}</b></div>

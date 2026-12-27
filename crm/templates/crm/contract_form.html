@@ -50,7 +50,8 @@
 {% endblock %}
 
 {% block content %}
-<a href="{% url 'deal_detail' deal.id %}" class="btn-back" style="display: inline-block; margin-bottom: 20px; color: var(--accent); text-decoration: none;">← К сделке</a>
+{% url 'deal_detail' deal.id as deal_url %}
+{% include 'crm/_back_link.html' with fallback_url=deal_url extra_href=deal_url extra_label="К сделке" %}
 
 <div class="form-container">
     <h2>📄 Создание договора</h2>

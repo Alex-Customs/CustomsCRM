@@ -506,6 +506,8 @@
 
 {% block content %}
 <!-- Тулбар -->
+{% url 'declaration_list' as decl_url %}
+{% include 'crm/_back_link.html' with fallback_url=decl_url extra_href=decl_url extra_label="К списку деклараций" %}
 <div class="decl-toolbar dt-toolbar">
     <a href="{% url 'declaration_list' %}" class="tool-btn" title="Назад к списку">←</a>
     <span class="dt-tb-index">{{ declaration.index }}</span>

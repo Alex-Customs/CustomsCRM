@@ -102,9 +102,8 @@
 {% endblock %}
 
 {% block content %}
-<a href="{% if company %}{% url 'company_detail' company.id %}{% else %}{% url 'deal_create' %}{% endif %}" class="btn-back">
-    ← Назад
-</a>
+{% if company %}{% url 'company_detail' company.id as fb %}{% else %}{% url 'deal_create' as fb %}{% endif %}
+{% include 'crm/_back_link.html' with fallback_url=fb %}
 
 <div class="form-container">
     <h2>🏢 {% if company %}Редактирование компании{% else %}Зарегистрировать компанию{% endif %}</h2>

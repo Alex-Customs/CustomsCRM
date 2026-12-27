@@ -1,11 +1,12 @@
 {% extends 'crm/base.html' %}
 {% block title %}Проект — {{ project.name }}{% endblock %}
 {% block content %}
+{% url 'projects_list' as projects_url %}
+{% include 'crm/_back_link.html' with fallback_url=projects_url extra_href=projects_url extra_label="К списку проектов" %}
 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
     <h1 style="margin: 0;">{{ project.name }}</h1>
     <div>
         <a href="{% url 'project_edit' project.id %}" class="btn" style="background: var(--bg-hover); color: var(--text-main);">✏️ Редактировать</a>
-        <a href="{% url 'projects_list' %}" class="btn" style="background: var(--bg-hover); color: var(--text-main);">← Все проекты</a>
     </div>
 </div>
 

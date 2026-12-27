@@ -2,7 +2,8 @@
 {% block title %}{{ article.title }} — Справочник{% endblock %}
 
 {% block content %}
-<a href="{% url 'reference_list' %}" style="color: var(--accent); text-decoration: none; display: inline-block; margin-bottom: 20px;">← Назад к списку</a>
+{% url 'reference_list' as ref_url %}
+{% include 'crm/_back_link.html' with fallback_url=ref_url extra_href=ref_url extra_label="К списку справочников" %}
 
     <div class="panel">
         <h2 style="margin-top: 0; border-bottom: 1px solid var(--border-color); padding-bottom: 15px;">{{ article.title }}</h2>

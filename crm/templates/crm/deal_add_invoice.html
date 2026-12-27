@@ -1,5 +1,7 @@
 {% extends 'crm/base.html' %}
 {% block content %}
+{% url 'deal_detail' deal.id as deal_url %}
+{% include 'crm/_back_link.html' with fallback_url=deal_url extra_href=deal_url extra_label="К сделке" %}
 <div class="panel" style="max-width: 600px; margin: 0 auto;">
     <h2>Выставление счёта по сделке {{ deal.index }}</h2>
     <p style="color: var(--text-muted); margin-bottom: 20px;">{{ deal.title }}</p>

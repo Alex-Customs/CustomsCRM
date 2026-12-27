@@ -48,6 +48,8 @@
 {% endblock %}
 
 {% block content %}
+{% url 'deal_registry' as reg_url %}
+{% include 'crm/_back_link.html' with fallback_url=reg_url extra_href=reg_url extra_label="К реестру" %}
 <div class="form-container">
     <h2>{{ title }}</h2>
     <form method="POST" enctype="multipart/form-data">

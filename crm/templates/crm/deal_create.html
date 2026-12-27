@@ -151,7 +151,8 @@
 {% endblock %}
 
 {% block content %}
-<a href="/deals/" class="btn-back" style="display: inline-block; margin-bottom: 20px; color: var(--accent); text-decoration: none;">← Назад к сделкам</a>
+{% url 'deals' as deals_url %}
+{% include 'crm/_back_link.html' with fallback_url=deals_url extra_href=deals_url extra_label="К списку сделок" %}
 
 <div class="form-container">
     <h2><span class="icon">✨</span>Создать новую сделку</h2>
