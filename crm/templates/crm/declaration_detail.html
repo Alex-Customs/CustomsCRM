@@ -146,6 +146,64 @@
         padding: 10px 16px; border-radius: 6px; cursor: pointer;
     }
 
+    /* Вложения графы в popup */
+    .graph-attachments {
+        margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border-color);
+    }
+    .graph-attachments-head {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 10px; flex-wrap: wrap; font-size: 13px; font-weight: bold;
+        color: var(--text-main); margin-bottom: 6px;
+    }
+    .graph-attach-btn { position: relative; padding: 6px 12px; font-size: 12px; font-weight: normal; }
+    .graph-attachments-hint { font-size: 11px; color: var(--text-muted); margin-bottom: 10px; }
+    .graph-attachments-list { display: flex; flex-wrap: wrap; gap: 10px; }
+    .graph-attach-item {
+        border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-main);
+        padding: 6px; width: 130px; display: flex; flex-direction: column; gap: 5px;
+        font-size: 11px; color: var(--text-main);
+    }
+    .graph-attach-thumb {
+        width: 100%; height: 92px; object-fit: contain; border-radius: 4px;
+        background: var(--bg-panel); display: block; cursor: zoom-in;
+    }
+    .graph-attach-icon { font-size: 32px; text-align: center; line-height: 92px; }
+    .graph-attach-name {
+        word-break: break-all; white-space: nowrap; overflow: hidden;
+        text-overflow: ellipsis; color: var(--text-main); text-decoration: none;
+    }
+    .graph-attach-name:hover { text-decoration: underline; }
+    .graph-attach-meta { color: var(--text-muted); font-size: 10px; }
+    .graph-attach-del {
+        align-self: flex-start; background: none; border: none; padding: 0;
+        color: var(--danger); cursor: pointer; font-size: 11px;
+    }
+
+    /* Масштаб бланка ДТ */
+    .dt-scale-toolbar {
+        display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+        margin-bottom: 12px; padding: 8px 12px; border-radius: 8px;
+        background: var(--bg-panel); border: 1px solid var(--border-color);
+        font-size: 12px; color: var(--text-muted);
+    }
+    .dt-scale-title { font-weight: bold; color: var(--text-main); }
+    .dt-scale-btn { padding: 4px 10px !important; font-size: 12px !important; }
+    #dt-scale-range { width: 160px; accent-color: var(--accent); }
+    .dt-scale-value { min-width: 58px; text-align: center; font-weight: bold; color: var(--text-main); }
+    .dt-scale-hint { color: var(--accent); font-size: 11px; }
+    .dt-form-viewport { width: 100%; overflow-x: auto; }
+    .dt-form-scaler { width: 100%; }
+    .graph-attach-fullscreen {
+        position: fixed; inset: 0; z-index: 3000; background: rgba(0,0,0,0.88);
+        display: none; align-items: center; justify-content: center; padding: 24px;
+    }
+    .graph-attach-fullscreen.active { display: flex; }
+    .graph-attach-fullscreen img { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .graph-attach-fullscreen-close {
+        position: absolute; top: 16px; right: 20px; font-size: 28px;
+        color: #fff; background: none; border: none; cursor: pointer;
+    }
+
     /* Подсказки ТН ВЭД */
     .tnved-suggest {
         position: absolute; z-index: 1500; background: var(--bg-panel);
@@ -315,9 +373,15 @@
     .blank-grid { display: grid; grid-template-columns: repeat(12, 1fr); border-bottom: 1px solid #222; }
     .blank-grid:last-child { border-bottom: none; }
     .blank-cell {
+        position: relative;
         border-right: 1px solid #222; padding: 3px 6px 5px; min-width: 0;
         display: flex; flex-direction: column; min-height: 52px; cursor: pointer;
         transition: background 0.12s;
+    }
+    .graph-attach-badge {
+        position: absolute; top: 2px; right: 3px; font-size: 9px; line-height: 1;
+        background: rgba(76,175,80,0.18); border-radius: 4px; padding: 2px 3px;
+        pointer-events: none; z-index: 2;
     }
     .blank-cell:last-child { border-right: none; }
     .blank-cell:hover { background: #e9f4ff; }
@@ -495,9 +559,13 @@
         }
         body { background: #fff !important; color: #000 !important; display: block; }
         .sidebar, .mobile-header, .decl-toolbar, .blank-footnote, .modal-overlay,
-        .dt-modal, #blank-field-holder, .items-header, [style*="text-align: right"] { display: none !important; }
+        .dt-modal, .dt-scale-toolbar, .graph-attach-fullscreen,
+        #blank-field-holder, .items-header, [style*="text-align: right"] { display: none !important; }
         .content { margin: 0 !important; width: 100% !important; padding: 0 !important; }
         .dt-form { max-width: none !important; box-shadow: none !important; }
+        .dt-form-viewport { overflow: visible !important; }
+        .dt-form-scaler { width: 100% !important; }
+        .dt-form { width: 100% !important; zoom: 1 !important; }
         .dt-form .blank-value.placeholder, .dt-item-cell .blank-value.placeholder,
         .dt-form .blank-cell:hover .blank-value.placeholder { color: transparent !important; }
     }
@@ -582,7 +650,19 @@
 
     {% if preset == 'custom' %}
         <!-- РЕЖИМ «СВОЙ»: БЛАНК ДТ (макет по печатной декларации) -->
-        <div class="blank-sheet dt-form">
+        <div class="dt-scale-toolbar no-print" id="dt-scale-toolbar">
+            <span class="dt-scale-title">Масштаб бланка</span>
+            <button type="button" class="btn-secondary dt-scale-btn" onclick="changeDeclarationScale(-10)">−</button>
+            <input type="range" id="dt-scale-range" min="40" max="200" step="5" value="{{ declaration_blank_scale|default:100 }}" oninput="previewDeclarationScale(this.value)" onchange="setDeclarationScale(this.value)">
+            <button type="button" class="btn-secondary dt-scale-btn" onclick="changeDeclarationScale(10)">+</button>
+            <span class="dt-scale-value" id="dt-scale-value">{% if declaration_blank_scale %}{{ declaration_blank_scale }}%{% else %}Авто{% endif %}</span>
+            <button type="button" class="btn-secondary dt-scale-btn" onclick="fitDeclarationScale()">По ширине</button>
+            <button type="button" class="btn-secondary dt-scale-btn" onclick="resetDeclarationScale()">100%</button>
+            <span class="dt-scale-hint" id="dt-scale-status"></span>
+        </div>
+        <div class="dt-form-viewport" id="dt-form-viewport">
+        <div class="dt-form-scaler" id="dt-form-scaler">
+        <div class="blank-sheet dt-form" id="dt-form-sheet" data-saved-scale="{{ declaration_blank_scale|default:0 }}">
             <div class="dt-topline">
                 <div class="dt-title">ДЕКЛАРАЦИЯ НА ТОВАРЫ</div>
                 <div class="dt-a">
@@ -991,6 +1071,9 @@
                 {% endif %}
             {% endfor %}
         </div>
+        </div>
+        </div>
+        </div>
     {% else %}
         <div class="decl-section">
             <div class="section-header">
@@ -1219,6 +1302,18 @@
                     <!-- Сюда временно переносится реальное поле формы -->
                 </div>
                 <div id="graph-extra-actions" style="margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap;"></div>
+
+                <div class="graph-attachments" id="graph-attachments-block">
+                    <div class="graph-attachments-head">
+                        <span>📎 Вложения графы</span>
+                        <label class="btn-secondary graph-attach-btn">
+                            + Добавить файлы
+                            <input type="file" id="graph-attachment-input" multiple style="display:none;" onchange="uploadGraphAttachments(this.files)">
+                        </label>
+                    </div>
+                    <div class="graph-attachments-hint">Можно добавить картинки и файлы (несколько сразу). Картинки показываются превью.</div>
+                    <div class="graph-attachments-list" id="graph-attachments-list"></div>
+                </div>
             </div>
             <div class="graph-hint" id="graph-hint">
                 <h4>Подсказка</h4>
@@ -1234,6 +1329,11 @@
             </div>
         </div>
     </div>
+</div>
+
+<div class="graph-attach-fullscreen" id="graph-attach-fullscreen" onclick="if(event.target===this) closeGraphAttachFullscreen()">
+    <button type="button" class="graph-attach-fullscreen-close" onclick="closeGraphAttachFullscreen()">✖</button>
+    <img id="graph-attach-fullscreen-img" src="" alt="">
 </div>
 
 <!-- Полное окно товаров декларации: drag-and-drop, сортировка, переход -->
@@ -1307,10 +1407,224 @@
 </div>
 
 <script id="dt-items-data" type="application/json">{{ items_data_json|safe }}</script>
+<script id="dt-attachment-counts" type="application/json">{{ graph_attachment_counts_json|safe }}</script>
 {% endblock %}
 
 {% block extra_js %}
 <script>
+const DT_DECLARATION_ID = {{ declaration.id }};
+const DT_SCALE_SAVE_URL = '{% url "declaration_blank_scale_save" %}';
+const DT_GRAPH_ATTACHMENTS_URL = '{% url "declaration_graph_attachments" declaration.id "CODE" %}';
+const DT_GRAPH_ATTACHMENT_DELETE_URL = '{% url "declaration_graph_attachment_delete" declaration.id 0 %}';
+function dtCsrfToken() {
+    const el = document.querySelector('input[name="csrfmiddlewaretoken"]');
+    return el ? el.value : '';
+}
+function dtAttachmentsUrl(code) {
+    return DT_GRAPH_ATTACHMENTS_URL.replace('CODE', encodeURIComponent(code));
+}
+function dtAttachmentDeleteUrl(id) {
+    return DT_GRAPH_ATTACHMENT_DELETE_URL.replace('/0/', '/' + id + '/');
+}
+
+function openGraphAttachFullscreen(url) {
+    const box = document.getElementById('graph-attach-fullscreen');
+    const img = document.getElementById('graph-attach-fullscreen-img');
+    if (!box || !img) return;
+    img.src = url;
+    box.classList.add('active');
+}
+function closeGraphAttachFullscreen() {
+    const box = document.getElementById('graph-attach-fullscreen');
+    const img = document.getElementById('graph-attach-fullscreen-img');
+    if (box) box.classList.remove('active');
+    if (img) img.src = '';
+}
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') closeGraphAttachFullscreen();
+});
+
+function renderGraphAttachments(items) {
+    const list = document.getElementById('graph-attachments-list');
+    if (!list) return;
+    list.innerHTML = '';
+    if (!items.length) {
+        list.innerHTML = '<span class="graph-hint-muted">Пока нет вложений.</span>';
+        return;
+    }
+    items.forEach(item => {
+        const box = document.createElement('div');
+        box.className = 'graph-attach-item';
+        if (item.is_image) {
+            const img = document.createElement('img');
+            img.className = 'graph-attach-thumb';
+            img.src = item.url;
+            img.alt = item.name;
+            img.onclick = () => openGraphAttachFullscreen(item.url);
+            box.appendChild(img);
+        } else {
+            const icon = document.createElement('div');
+            icon.className = 'graph-attach-icon';
+            icon.textContent = '📄';
+            box.appendChild(icon);
+        }
+        const link = document.createElement('a');
+        link.className = 'graph-attach-name';
+        link.href = item.url;
+        link.target = '_blank';
+        link.title = item.name;
+        link.textContent = item.name;
+        box.appendChild(link);
+        const meta = document.createElement('div');
+        meta.className = 'graph-attach-meta';
+        meta.textContent = item.created_at || '';
+        box.appendChild(meta);
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'graph-attach-del';
+        del.textContent = '✖ Удалить';
+        del.onclick = () => deleteGraphAttachment(item.id);
+        box.appendChild(del);
+        list.appendChild(box);
+    });
+}
+
+async function loadGraphAttachments(code) {
+    if (!code || !activeGraph) return;
+    activeGraph.attachmentsCode = code;
+    const list = document.getElementById('graph-attachments-list');
+    if (list) list.innerHTML = '<span class="graph-hint-muted">Загрузка…</span>';
+    try {
+        const resp = await fetch(dtAttachmentsUrl(code), {credentials: 'same-origin'});
+        const data = await resp.json();
+        if (data.status === 'ok') renderGraphAttachments(data.items || []);
+        else if (list) list.innerHTML = '<span class="graph-hint-muted">Не удалось загрузить вложения.</span>';
+    } catch (e) {
+        if (list) list.innerHTML = '<span class="graph-hint-muted">Ошибка загрузки вложений.</span>';
+    }
+}
+
+async function uploadGraphAttachments(files) {
+    if (!activeGraph || !activeGraph.attachmentsCode || !files || !files.length) return;
+    const fd = new FormData();
+    fd.append('csrfmiddlewaretoken', dtCsrfToken());
+    Array.from(files).forEach(f => fd.append('files', f));
+    const status = document.getElementById('dt-scale-status');
+    if (status) status.textContent = 'Загрузка вложений…';
+    try {
+        const resp = await fetch(dtAttachmentsUrl(activeGraph.attachmentsCode), {
+            method: 'POST', body: fd, credentials: 'same-origin'
+        });
+        const data = await resp.json();
+        if (data.status === 'ok') {
+            await loadGraphAttachments(activeGraph.attachmentsCode);
+        } else {
+            alert(data.message || 'Не удалось загрузить файлы');
+        }
+    } catch (e) {
+        alert('Ошибка загрузки файлов');
+    } finally {
+        if (status) status.textContent = '';
+        const input = document.getElementById('graph-attachment-input');
+        if (input) input.value = '';
+    }
+}
+
+async function deleteGraphAttachment(attachmentId) {
+    if (!confirm('Удалить вложение?')) return;
+    const fd = new FormData();
+    fd.append('csrfmiddlewaretoken', dtCsrfToken());
+    try {
+        const resp = await fetch(dtAttachmentDeleteUrl(attachmentId), {
+            method: 'POST', body: fd, credentials: 'same-origin'
+        });
+        const data = await resp.json();
+        if (data.status === 'ok' && activeGraph) {
+            await loadGraphAttachments(activeGraph.attachmentsCode);
+        } else {
+            alert(data.message || 'Не удалось удалить вложение');
+        }
+    } catch (e) {
+        alert('Ошибка удаления вложения');
+    }
+}
+
+let dtScale = 0;
+let dtAutoScale = 100;
+
+function dtSheetWidth() {
+    const raw = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--dt-sheet-width'), 10);
+    return raw || 735;
+}
+function dtApplyScale(percent) {
+    const sheet = document.getElementById('dt-form-sheet');
+    if (!sheet) return;
+    const scale = Math.max(0.4, Math.min(2, Number(percent) / 100));
+    sheet.style.zoom = String(scale);
+    const valueEl = document.getElementById('dt-scale-value');
+    if (valueEl) valueEl.textContent = dtScale === 0 ? ('Авто · ' + Math.round(dtAutoScale * 100) + '%') : (Math.round(percent) + '%');
+    const range = document.getElementById('dt-scale-range');
+    if (range && dtScale !== 0) range.value = String(Math.round(percent));
+}
+function dtComputeAutoScale() {
+    const viewport = document.getElementById('dt-form-viewport');
+    if (!viewport) return 100;
+    const avail = viewport.clientWidth;
+    if (!avail) return 100;
+    return Math.max(40, Math.min(160, Math.floor((avail / dtSheetWidth()) * 100)));
+}
+function refreshDeclarationScale() {
+    if (!document.getElementById('dt-form-scaler')) return;
+    dtAutoScale = dtComputeAutoScale();
+    dtApplyScale(dtScale === 0 ? dtAutoScale : dtScale);
+}
+function previewDeclarationScale(percent) {
+    const valueEl = document.getElementById('dt-scale-value');
+    if (valueEl) valueEl.textContent = Math.round(percent) + '%';
+    dtApplyScale(percent);
+}
+async function setDeclarationScale(percent) {
+    const p = Math.max(40, Math.min(200, Math.round(Number(percent) || 100)));
+    dtScale = p;
+    dtApplyScale(p);
+    const status = document.getElementById('dt-scale-status');
+    try {
+        const fd = new FormData();
+        fd.append('csrfmiddlewaretoken', dtCsrfToken());
+        fd.append('scale', String(p));
+        const resp = await fetch(DT_SCALE_SAVE_URL, {method: 'POST', body: fd, credentials: 'same-origin'});
+        const data = await resp.json();
+        if (status) status.textContent = data.status === 'ok' ? '✓ Сохранено' : 'Ошибка сохранения';
+    } catch (e) {
+        if (status) status.textContent = 'Ошибка сохранения';
+    }
+    if (status) setTimeout(() => { status.textContent = ''; }, 2000);
+}
+function changeDeclarationScale(delta) {
+    const range = document.getElementById('dt-scale-range');
+    const current = dtScale !== 0 ? dtScale : (range ? Number(range.value) : dtAutoScale);
+    setDeclarationScale(Math.max(40, Math.min(200, Math.round(current + delta))));
+}
+async function fitDeclarationScale() {
+    const auto = dtComputeAutoScale();
+    dtScale = 0;
+    refreshDeclarationScale();
+    const range = document.getElementById('dt-scale-range');
+    if (range) range.value = String(auto);
+    const status = document.getElementById('dt-scale-status');
+    try {
+        const fd = new FormData();
+        fd.append('csrfmiddlewaretoken', dtCsrfToken());
+        fd.append('scale', '0');
+        await fetch(DT_SCALE_SAVE_URL, {method: 'POST', body: fd, credentials: 'same-origin'});
+        if (status) status.textContent = '✓ Авто по ширине';
+    } catch (e) {
+        if (status) status.textContent = 'Ошибка сохранения';
+    }
+    if (status) setTimeout(() => { status.textContent = ''; }, 2000);
+}
+function resetDeclarationScale() { setDeclarationScale(100); }
+
 function openCompanyModal(btnOrField) {
     // Принимаем кнопку или само поле select/input
     let select = null;
@@ -1504,6 +1818,7 @@ function openGraphModal(code, cellEl) {
 
     cell.classList.add('graph-active');
     document.getElementById('graph-modal').classList.add('active');
+    loadGraphAttachments(code);
 }
 
 function makeActionButton(text, handler) {
@@ -1701,6 +2016,7 @@ function openItemGraphModal(cellEl) {
 
     cellEl.classList.add('graph-active');
     document.getElementById('graph-modal').classList.add('active');
+    loadGraphAttachments(code);
     if (field) {
         field.focus({preventScroll: true});
         if (field.select) { try { field.select(); } catch (e) {} }
@@ -2186,7 +2502,29 @@ document.getElementById('declaration-check-modal').addEventListener('click', fun
     if (e.target === this) closeDeclarationCheckModal();
 });
 
-document.addEventListener('DOMContentLoaded', bindCurrencyAutofill);
+document.addEventListener('DOMContentLoaded', function() {
+    bindCurrencyAutofill();
+    const sheet = document.getElementById('dt-form-sheet');
+    if (sheet) {
+        const saved = Number(sheet.dataset.savedScale || 0);
+        dtScale = saved;
+        const range = document.getElementById('dt-scale-range');
+        if (range) range.value = String(saved || dtComputeAutoScale());
+        refreshDeclarationScale();
+    }
+    const countsEl = document.getElementById('dt-attachment-counts');
+    let counts = {};
+    try { counts = JSON.parse(countsEl ? countsEl.textContent : '{}') || {}; } catch (e) {}
+    document.querySelectorAll('.graph-cell[data-graph-code]').forEach(cell => {
+        const n = counts[cell.dataset.graphCode] || 0;
+        if (!n || cell.querySelector('.graph-attach-badge')) return;
+        const badge = document.createElement('span');
+        badge.className = 'graph-attach-badge';
+        badge.textContent = '📎' + n;
+        cell.appendChild(badge);
+    });
+});
+window.addEventListener('resize', function() { refreshDeclarationScale(); });
 
 </script>
 {% endblock %}

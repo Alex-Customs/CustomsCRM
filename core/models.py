@@ -76,6 +76,11 @@ class UserProfile(models.Model):
         choices=DECLARATION_LAYOUT_CHOICES,
         default='ved'
     )
+    declaration_blank_scale = models.PositiveSmallIntegerField(
+        "Масштаб бланка ДТ (%)",
+        default=0,
+        help_text="0 = авто (по ширине окна). Иначе фиксированный масштаб в процентах."
+    )
 
     class Meta:
         verbose_name = "Профиль пользователя"

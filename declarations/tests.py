@@ -1,9 +1,11 @@
 """Тесты XML-экспорта/импорта без обращения к БД."""
+import os
+import tempfile
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from lxml import etree
 
@@ -148,6 +150,9 @@ class CurrencyRateApiTests(TestCase):
         mock_get_rate.assert_called_once_with('USD', date(2026, 12, 21))
 
 
+TEMP_ATTACH_ROOT = os.path.join(tempfile.gettempdir(), 'crm_declaration_graph_attachments_test')
+
+
 class DeclarationGraphModalTests(TestCase):
     def setUp(self):
         from core.models import GlobalSettings
@@ -188,4 +193,71 @@ class DeclarationGraphModalTests(TestCase):
         self.assertIn('GRAPH_HINTS', html)
         self.assertIn('data-graph-code="14"', html)
         self.assertIn('id="id_currency_rate"', html)
+        self.assertIn('id="graph-attachments-block"', html)
+        self.assertIn('changeDeclarationScale', html)
+
+    def test_custom_blank_renders_scale_toolbar(self):
+        from core.models import UserProfile
+        from .models import Declaration
+        profile, _ = UserProfile.objects.get_or_create(user=self.user)
+        profile.declaration_layout_preset = 'custom'
+        profile.save(update_fields=['declaration_layout_preset'])
+        decl = Declaration.objects.create(declarant=self.user)
+        resp = self.client.get(reverse('declaration_detail', args=[decl.id]))
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode('utf-8')
+        self.assertIn('id="dt-scale-toolbar"', html)
+        self.assertIn('id="dt-scale-range"', html)
+        self.assertIn('id="dt-form-sheet"', html)
+
+    @override_settings(MEDIA_ROOT=TEMP_ATTACH_ROOT)
+    def test_graph_attachments_upload_list_and_delete(self):
+        import os
+        import shutil
+        from core.models import UserProfile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from .models import Declaration, DeclarationGraphAttachment
+
+        os.makedirs(TEMP_ATTACH_ROOT, exist_ok=True)
+        self.addCleanup(lambda: shutil.rmtree(TEMP_ATTACH_ROOT, ignore_errors=True))
+        decl = Declaration.objects.create(declarant=self.user)
+        url = reverse('declaration_graph_attachments', args=[decl.id, '14'])
+
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()['items'], [])
+
+        files = [
+            SimpleUploadedFile('scan.png', b'\x89PNG\r\n\x1a\n', content_type='image/png'),
+            SimpleUploadedFile('contract.pdf', b'%PDF-1.7', content_type='application/pdf'),
+        ]
+        resp = self.client.post(url, {'files': files})
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data['status'], 'ok')
+        self.assertEqual(len(data['items']), 2)
+        self.assertTrue(data['items'][0]['is_image'])
+        self.assertFalse(data['items'][1]['is_image'])
+        self.assertEqual(data['items'][0]['graph_code'], '14')
+        self.assertEqual(DeclarationGraphAttachment.objects.filter(declaration=decl, graph_code='14').count(), 2)
+
+        resp = self.client.get(url)
+        self.assertEqual(len(resp.json()['items']), 2)
+
+        att_id = data['items'][0]['id']
+        del_url = reverse('declaration_graph_attachment_delete', args=[decl.id, att_id])
+        resp = self.client.post(del_url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()['status'], 'ok')
+        self.assertEqual(DeclarationGraphAttachment.objects.filter(id=att_id).count(), 0)
+        self.assertEqual(len(self.client.get(url).json()['items']), 1)
+
+        resp = self.client.post(reverse('declaration_blank_scale_save'), {'scale': '135'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(UserProfile.objects.get(user=self.user).declaration_blank_scale, 135)
+        resp = self.client.post(reverse('declaration_blank_scale_save'), {'scale': '0'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(UserProfile.objects.get(user=self.user).declaration_blank_scale, 0)
+        resp = self.client.post(reverse('declaration_blank_scale_save'), {'scale': '500'})
+        self.assertEqual(resp.status_code, 400)
 

@@ -45,7 +45,8 @@ from core.decorators import module_required
 
 # --- ИМПОРТЫ ИЗ ДЕКЛАРАЦИЙ ---
 from declarations.models import (
-    Declaration, DeclarationItem, DeclarationDocument, DeclarationFieldSettings
+    Declaration, DeclarationItem, DeclarationDocument, DeclarationFieldSettings,
+    DeclarationGraphAttachment,
 )
 
 # --- ИМПОРТЫ ИЗ HR ---
@@ -4508,6 +4509,11 @@ def declaration_detail(request, declaration_id):
         'blank_items': blank_items,
         'blank_map': blank_by_code,
         'fields_by_code': {f['code']: f for f in fields_rendered},
+        'declaration_blank_scale': getattr(profile, 'declaration_blank_scale', 0) or 0,
+        'graph_attachment_counts_json': json.dumps({
+            row['graph_code']: row['cnt']
+            for row in declaration.graph_attachments.values('graph_code').annotate(cnt=Count('id'))
+        }, ensure_ascii=False),
         'items_data_json': json.dumps([
             {
                 'id': obj.id,
@@ -4744,6 +4750,88 @@ def declaration_delete(request, declaration_id):
 # ============================================================
 #  ДОКУМЕНТЫ ДЕКЛАРАЦИИ (ГРАФА 44)
 # ============================================================
+
+def _can_access_declaration(user, declaration):
+    return bool(user.is_superuser or user.is_staff or
+                declaration.declarant == user or
+                declaration.access_users.filter(id=user.id).exists() or
+                (declaration.deal and declaration.deal.responsible == user))
+
+
+def _graph_attachment_payload(att):
+    return {
+        'id': att.id,
+        'graph_code': att.graph_code,
+        'name': att.filename,
+        'url': att.file.url,
+        'is_image': att.is_image,
+        'created_at': timezone.localtime(att.created_at).strftime('%d.%m.%Y %H:%M') if att.created_at else '',
+    }
+
+
+@login_required
+@module_required('declarations', "Модуль «Декларации» отключён.")
+def declaration_graph_attachments(request, declaration_id, graph_code):
+    declaration = get_object_or_404(Declaration, id=declaration_id)
+    if not _can_access_declaration(request.user, declaration):
+        return JsonResponse({'status': 'error', 'message': 'Нет доступа'}, status=403)
+
+    graph_code = str(graph_code).strip().upper()[:10]
+    if not graph_code:
+        return JsonResponse({'status': 'error', 'message': 'Не указана графа'}, status=400)
+
+    if request.method == 'POST':
+        files = request.FILES.getlist('files') or request.FILES.getlist('file')
+        if not files:
+            return JsonResponse({'status': 'error', 'message': 'Файлы не выбраны'}, status=400)
+        created = []
+        for f in files[:20]:
+            att = DeclarationGraphAttachment.objects.create(
+                declaration=declaration,
+                graph_code=graph_code,
+                file=f,
+                original_name=(getattr(f, 'name', '') or '')[:255],
+                content_type=(getattr(f, 'content_type', '') or '')[:100],
+                uploaded_by=request.user,
+            )
+            created.append(_graph_attachment_payload(att))
+        return JsonResponse({'status': 'ok', 'items': created})
+
+    items = [
+        _graph_attachment_payload(att)
+        for att in declaration.graph_attachments.filter(graph_code=graph_code).order_by('created_at', 'id')
+    ]
+    return JsonResponse({'status': 'ok', 'items': items})
+
+
+@login_required
+@module_required('declarations', "Модуль «Декларации» отключён.")
+@require_POST
+def declaration_graph_attachment_delete(request, declaration_id, attachment_id):
+    declaration = get_object_or_404(Declaration, id=declaration_id)
+    if not _can_access_declaration(request.user, declaration):
+        return JsonResponse({'status': 'error', 'message': 'Нет доступа'}, status=403)
+    att = get_object_or_404(DeclarationGraphAttachment, id=attachment_id, declaration=declaration)
+    att.file.delete(save=False)
+    att.delete()
+    return JsonResponse({'status': 'ok'})
+
+
+@login_required
+@require_POST
+def declaration_blank_scale_save(request):
+    profile, _ = UserProfile.objects.get_or_create(user=request.user)
+    raw = (request.POST.get('scale') or '').strip()
+    try:
+        scale = int(raw)
+    except ValueError:
+        return JsonResponse({'status': 'error', 'message': 'Некорректный масштаб'}, status=400)
+    if scale != 0 and (scale < 40 or scale > 200):
+        return JsonResponse({'status': 'error', 'message': 'Масштаб должен быть 40-200% или 0 (авто)'}, status=400)
+    profile.declaration_blank_scale = scale
+    profile.save(update_fields=['declaration_blank_scale'])
+    return JsonResponse({'status': 'ok', 'scale': scale})
+
 
 @login_required
 @module_required('declarations', "Модуль «Декларации» отключён.")

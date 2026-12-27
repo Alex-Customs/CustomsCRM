@@ -200,6 +200,9 @@ urlpatterns = [
     path('declarations/<int:declaration_id>/documents/add/', views.declaration_documents, name='declaration_document_add'),
     path('declarations/<int:declaration_id>/documents/<int:doc_id>/edit/', views.declaration_document_edit, name='declaration_document_edit'),
     path('declarations/<int:declaration_id>/documents/<int:doc_id>/delete/', views.declaration_document_delete, name='declaration_document_delete'),
+    path('declarations/<int:declaration_id>/graphs/<str:graph_code>/attachments/', views.declaration_graph_attachments, name='declaration_graph_attachments'),
+    path('declarations/<int:declaration_id>/graphs/attachments/<int:attachment_id>/delete/', views.declaration_graph_attachment_delete, name='declaration_graph_attachment_delete'),
+    path('declarations/blank-scale/', views.declaration_blank_scale_save, name='declaration_blank_scale_save'),
 
     # Добавление КТС, если ДТ выпустили в 12 статусе
     path('deal/<int:deal_id>/kts-check/', views.deal_kts_check, name='deal_kts_check'),

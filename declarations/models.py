@@ -316,6 +316,42 @@ class CustomsDocument(models.Model):
 #  НАСТРОЙКИ РАСКЛАДКИ ДЕКЛАРАЦИИ
 # ============================================================
 
+class DeclarationGraphAttachment(models.Model):
+    """Вложение (картинка/файл) к конкретной графе декларации."""
+
+    declaration = models.ForeignKey(
+        Declaration, on_delete=models.CASCADE,
+        related_name='graph_attachments', verbose_name="Декларация"
+    )
+    graph_code = models.CharField("Код графы", max_length=10, db_index=True)
+    file = models.FileField("Файл", upload_to='declaration_graphs/%Y/%m/')
+    original_name = models.CharField("Имя файла", max_length=255, blank=True)
+    content_type = models.CharField("Тип", max_length=100, blank=True)
+    uploaded_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='declaration_graph_attachments', verbose_name="Загрузил"
+    )
+    created_at = models.DateTimeField("Дата", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Вложение графы ДТ"
+        verbose_name_plural = "Вложения граф ДТ"
+        ordering = ['created_at']
+
+    @property
+    def is_image(self):
+        ct = (self.content_type or '').lower()
+        name = (self.original_name or self.file.name or '').lower()
+        return ct.startswith('image/') or name.rsplit('.', 1)[-1] in {'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'}
+
+    @property
+    def filename(self):
+        return self.original_name or (self.file.name.rsplit('/', 1)[-1] if self.file else '')
+
+    def __str__(self):
+        return f"ДТ {self.declaration_id} графа {self.graph_code}: {self.filename}"
+
+
 class DeclarationFieldSettings(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='declaration_field_settings', verbose_name="Пользователь")
     field_code = models.CharField("Код графы", max_length=10)
