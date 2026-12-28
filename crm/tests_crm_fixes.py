@@ -591,3 +591,66 @@ class MessageQuickFilterTests(TestCase):
 
         resp = self.client.get(url + '?filter=unassigned')
         self.assertEqual({m.external_chat_id for m in resp.context['messages']}, {'chat-A', 'chat-B'})
+
+
+class AudioTranscriptionTests(TestCase):
+    def setUp(self):
+        GlobalSettings.objects.get_or_create(id=1, defaults={'modules_enabled': ['crm']})
+        self.user = User.objects.create_superuser('voice_admin', 'voice@example.com', 'pass')
+        self.client.force_login(self.user)
+        self.channel = Channel.objects.create(
+            name='Wazzup TG', channel_type='telegram',
+            wazzup_api_key='key', wazzup_channel_id='waz-chan-1',
+        )
+        self.msg = Message.objects.create(
+            channel=self.channel, direction='in', sender='Иван', recipient='CRM',
+            text='[Голосовое сообщение]', external_chat_id='chat-voice',
+            attachments=json.dumps([{
+                'name': 'voice.ogg',
+                'url': 'https://cdn.example.com/voice.ogg',
+                'type': 'audio',
+            }]),
+        )
+
+    def test_transcribe_caches_result_and_returns_it(self):
+        url = reverse('transcribe_message', args=[self.msg.id])
+        with patch('crm.views._normalize_attachments') as norm, \
+             patch('crm.services_transcription.transcribe_audio_url',
+                   return_value={'success': True, 'text': 'Документы готовы к отправке'}) as mock_stt:
+            norm.return_value = [{
+                'name': 'voice.ogg',
+                'url': 'https://cdn.example.com/voice.ogg',
+                'type': 'audio',
+            }]
+            resp = self.client.post(url, {'attachment_url': 'https://cdn.example.com/voice.ogg'})
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp.json()['text'], 'Документы готовы к отправке')
+            self.assertEqual(mock_stt.call_count, 1)
+            self.msg.refresh_from_db()
+            self.assertEqual(self.msg.transcription, 'Документы готовы к отправке')
+            # Повторный запрос берёт текст из кэша
+            resp2 = self.client.post(url)
+            self.assertTrue(resp2.json()['cached'])
+            self.assertEqual(mock_stt.call_count, 1)
+
+    def test_transcribe_without_audio_returns_400(self):
+        self.msg.attachments = json.dumps([{'name': 'doc.pdf', 'url': 'https://cdn.example.com/doc.pdf'}])
+        self.msg.save(update_fields=['attachments'])
+        resp = self.client.post(reverse('transcribe_message', args=[self.msg.id]))
+        self.assertEqual(resp.status_code, 400)
+
+    def test_chat_history_includes_transcription_and_search_finds_it(self):
+        self.msg.transcription = 'Нужна квитанция на партию' 
+        self.msg.save(update_fields=['transcription'])
+        hist = self.client.get(reverse('get_chat_history'), {
+            'channel_id': str(self.channel.id),
+            'chat_id': 'chat-voice',
+        })
+        self.assertEqual(hist.status_code, 200)
+        self.assertEqual(hist.json()['messages'][0]['transcription'], 'Нужна квитанция на партию')
+        search = self.client.get(reverse('get_chat_history'), {
+            'channel_id': str(self.channel.id),
+            'chat_id': 'chat-voice',
+            'q': 'квитанция',
+        })
+        self.assertEqual(len(search.json()['messages']), 1)

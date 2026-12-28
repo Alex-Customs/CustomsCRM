@@ -453,7 +453,10 @@
                         
                             {% if msg.attachments %}
                                 <div class="attachments-container"
+                                    data-message-id="{{ msg.id }}"
                                     data-attachments='{{ msg.attachments_json|default:"[]"|escape }}'
+                                    data-transcription='{{ msg.transcription|default:""|escape }}'
+                                    data-transcription-error='{{ msg.transcription_error|default:""|escape }}'
                                     style="margin-top: 8px; font-size: 12px;"></div>
                             {% endif %}
                     </div>
@@ -1207,23 +1210,14 @@ document.addEventListener('DOMContentLoaded', () => {
             const isAudio = audioExts.includes(ext) || (att.type || '').includes('audio') || (att.type || '').includes('voice');
 
             if (isAudio) {
-                const wrap = document.createElement('div');
-                wrap.style.marginBottom = '8px';
-                const audio = document.createElement('audio');
-                audio.controls = true;
-                audio.preload = 'metadata';
-                audio.src = url;
-                audio.style.maxWidth = '280px';
-                wrap.appendChild(audio);
-                const link = document.createElement('a');
-                link.href = url;
-                link.target = '_blank';
-                link.style.display = 'block';
-                link.style.fontSize = '12px';
-                link.style.color = 'var(--text-muted)';
-                link.textContent = '🎤 ' + name;
-                wrap.appendChild(link);
-                list.appendChild(wrap);
+                list.appendChild(window.buildAudioBlock({
+                    messageId: container.getAttribute('data-message-id'),
+                    url: url,
+                    name: '🎤 ' + name,
+                    transcription: container.getAttribute('data-transcription'),
+                    transcriptionError: container.getAttribute('data-transcription-error'),
+                    compact: false,
+                }));
                 return;
             }
 
@@ -1612,4 +1606,5 @@ function rejectDealMessage(messageId) {
 </div>
 
 {% include 'crm/_attachment_viewer.html' %}
+{% include 'crm/_audio_transcription.html' %}
 {% endblock %}

@@ -1,0 +1,99 @@
+<!-- Кнопка расшифровки голосовых сообщений (Yandex SpeechKit) -->
+<script>
+(function () {
+    const CSRF = '{{ csrf_token }}';
+
+    window.buildAudioBlock = function (opts) {
+        // opts: {messageId, url, name, transcription, transcriptionError, compact}
+        const wrap = document.createElement('div');
+        wrap.className = 'audio-message-block';
+        wrap.style.marginTop = '8px';
+        wrap.style.marginBottom = '8px';
+
+        const audio = document.createElement('audio');
+        audio.controls = true;
+        audio.preload = 'metadata';
+        audio.src = opts.url;
+        audio.style.maxWidth = opts.compact ? '280px' : '260px';
+        audio.style.display = 'block';
+        wrap.appendChild(audio);
+
+        const controls = document.createElement('div');
+        controls.style.display = 'flex';
+        controls.style.alignItems = 'center';
+        controls.style.gap = '10px';
+        controls.style.marginTop = '4px';
+        controls.style.flexWrap = 'wrap';
+
+        const link = document.createElement('a');
+        link.href = opts.url;
+        link.target = '_blank';
+        link.style.fontSize = '12px';
+        link.style.color = 'var(--text-muted)';
+        link.textContent = opts.name || 'Аудио';
+        controls.appendChild(link);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'audio-transcribe-btn';
+        btn.title = 'Расшифровать голосовое сообщение';
+        btn.style.cssText = 'border:1px solid var(--border-color); background:var(--bg-hover); color:var(--text-main); border-radius:6px; padding:3px 8px; font-size:12px; cursor:pointer;';
+        controls.appendChild(btn);
+
+        const result = document.createElement('div');
+        result.className = 'audio-transcription';
+        result.style.cssText = 'margin-top:6px; padding:8px 10px; border-left:2px solid var(--accent); background:var(--bg-hover); border-radius:4px; font-size:13px; color:var(--text-main); white-space:pre-wrap; display:none;';
+        wrap.appendChild(controls);
+        wrap.appendChild(result);
+
+        function showText(text) {
+            result.textContent = text;
+            result.style.display = 'block';
+            btn.textContent = '📝 Расшифровка';
+            btn.disabled = true;
+            btn.style.opacity = '0.7';
+        }
+
+        function showError(msg) {
+            result.textContent = msg;
+            result.style.color = 'var(--danger)';
+            result.style.display = 'block';
+            btn.textContent = '🔄 Повторить';
+            btn.disabled = false;
+        }
+
+        if (opts.transcription) {
+            showText(opts.transcription);
+        } else if (opts.transcriptionError) {
+            showError('Не удалось расшифровать: ' + opts.transcriptionError);
+        } else {
+            btn.textContent = '📝 Расшифровать';
+        }
+
+        btn.onclick = function () {
+            if (!opts.messageId) return;
+            btn.disabled = true;
+            btn.textContent = '⏳ Распознаём...';
+            result.style.display = 'none';
+            fetch('/api/transcribe/' + opts.messageId + '/', {
+                method: 'POST',
+                headers: { 'X-CSRFToken': CSRF },
+                body: new URLSearchParams({ attachment_url: opts.url || '' }),
+            })
+                .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+                .then(function (resp) {
+                    if (resp.data.status === 'success' && resp.data.text) {
+                        showText(resp.data.text);
+                    } else {
+                        showError(resp.data.message || 'Ошибка распознавания');
+                    }
+                })
+                .catch(function () {
+                    showError('Ошибка соединения с сервером');
+                });
+        };
+
+        return wrap;
+    };
+})();
+</script>

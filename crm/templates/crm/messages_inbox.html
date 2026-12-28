@@ -700,23 +700,14 @@
                                     const isAudio = audioExts.includes(ext) || (att.type || '').includes('audio') || (att.type || '').includes('voice') || (msg.text || '').includes('Голосовое');
 
                                     if (isAudio) {
-                                        const audioWrap = document.createElement('div');
-                                        audioWrap.style.marginTop = '8px';
-                                        const audio = document.createElement('audio');
-                                        audio.controls = true;
-                                        audio.preload = 'metadata';
-                                        audio.src = url;
-                                        audio.style.maxWidth = '260px';
-                                        audioWrap.appendChild(audio);
-                                        const link = document.createElement('a');
-                                        link.href = url;
-                                        link.target = '_blank';
-                                        link.style.display = 'block';
-                                        link.style.fontSize = '12px';
-                                        link.style.color = 'var(--text-muted)';
-                                        link.innerText = name;
-                                        audioWrap.appendChild(link);
-                                        bubble.appendChild(audioWrap);
+                                        bubble.appendChild(window.buildAudioBlock({
+                                            messageId: msg.id,
+                                            url: url,
+                                            name: name,
+                                            transcription: msg.transcription,
+                                            transcriptionError: msg.transcription_error,
+                                            compact: true,
+                                        }));
                                         return;
                                     }
 
@@ -917,4 +908,5 @@
 </script>
 
 {% include 'crm/_attachment_viewer.html' %}
+{% include 'crm/_audio_transcription.html' %}
 {% endblock %}

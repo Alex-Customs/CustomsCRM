@@ -3035,7 +3035,9 @@ def get_chat_history(request):
         q_lower = q.lower()
         filtered = []
         for m in chat_messages:
-            text_match = q_lower in ((m.clean_text or '').lower()) or q_lower in ((m.sender or '').lower())
+            text_match = (q_lower in ((m.clean_text or '').lower())
+                          or q_lower in ((m.sender or '').lower())
+                          or q_lower in ((m.transcription or '').lower()))
             attach_match = any(
                 q_lower in ' '.join(str(a.get(k) or '') for k in ('name', 'type', 'url')).lower()
                 for a in _normalize_attachments(m.attachments)
@@ -3050,6 +3052,8 @@ def get_chat_history(request):
         'id': m.id,
         'direction': m.direction,
         'text': m.clean_text,
+        'transcription': m.transcription or '',
+        'transcription_error': m.transcription_error or '',
         'sender': m.sender,
         'recipient': m.recipient,
         'author_name': m.author.get_full_name() if m.author else 'CRM',
@@ -3062,6 +3066,33 @@ def get_chat_history(request):
         'status': 'success', 'messages': data, 'query': q,
         'deals': deals, 'create_deal_url': create_deal_url,
     })
+
+
+@login_required
+@require_POST
+def transcribe_message(request, message_id):
+    """Расшифровка голосового сообщения по запросу (результат кешируется в Message)."""
+    from .services_transcription import find_audio_attachment, transcribe_audio_url
+
+    msg = get_object_or_404(Message, pk=message_id)
+    if msg.transcription:
+        return JsonResponse({'status': 'success', 'text': msg.transcription, 'cached': True})
+
+    attachments = _normalize_attachments(msg.attachments)
+    audio = find_audio_attachment(attachments, preferred_url=(request.POST.get('attachment_url') or '').strip())
+    if not audio:
+        return JsonResponse({'status': 'error', 'message': 'В сообщении нет аудиовложения'}, status=400)
+
+    result = transcribe_audio_url(audio['url'], audio.get('name') or '')
+    if not result['success']:
+        msg.transcription_error = (result.get('error') or 'Ошибка распознавания')[:255]
+        msg.save(update_fields=['transcription_error'])
+        return JsonResponse({'status': 'error', 'message': result['error']}, status=502)
+
+    msg.transcription = result['text']
+    msg.transcription_error = ''
+    msg.save(update_fields=['transcription', 'transcription_error'])
+    return JsonResponse({'status': 'success', 'text': msg.transcription})
 
 @csrf_exempt
 def telegram_webhook(request, channel_id):

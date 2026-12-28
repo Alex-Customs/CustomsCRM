@@ -60,6 +60,8 @@ class Message(models.Model):
     created_at = models.DateTimeField("Дата", auto_now_add=True)
     author = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='sent_messages', verbose_name="Автор (сотрудник)")
     attachments = models.TextField("Вложения (HTML)", blank=True, null=True)
+    transcription = models.TextField("Расшифровка голосового", blank=True)
+    transcription_error = models.CharField("Ошибка расшифровки", max_length=255, blank=True)
     is_rejected = models.BooleanField("Отклонено", default=False)
 
     class Meta:

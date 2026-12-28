@@ -51,6 +51,7 @@ urlpatterns = [
     path('api/toggle_task/', views.toggle_task, name='toggle_task'),
     path('api/toggle-payment/', views.toggle_payment, name='toggle_payment'),
     path('api/chat-history/', views.get_chat_history, name='get_chat_history'),
+    path('api/transcribe/<int:message_id>/', views.transcribe_message, name='transcribe_message'),
     path('api/send-message/<int:channel_id>/', views.send_message_view, name='send_message'),
     path('api/fetch-email/<int:channel_id>/', views.fetch_emails, name='fetch_emails'),
 
