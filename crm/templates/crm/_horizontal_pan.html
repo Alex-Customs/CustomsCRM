@@ -1,0 +1,239 @@
+<!-- Горизонтальное перетаскивание мышью + верхний ползунок для широких окон -->
+<style>
+    .hpan-topbar {
+        height: 18px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        background: var(--bg-panel);
+        border: 1px solid var(--border-color);
+        border-radius: 6px;
+        margin-bottom: 6px;
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        scrollbar-width: thin;
+        scrollbar-color: var(--accent) var(--bg-hover);
+        cursor: default;
+    }
+    .hpan-topbar::-webkit-scrollbar { height: 10px; }
+    .hpan-topbar::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 6px; }
+    .hpan-topbar::-webkit-scrollbar-track { background: var(--bg-hover); border-radius: 6px; }
+    .hpan-topbar-spacer { height: 1px; }
+    .hpan-topbar-page {
+        margin-bottom: 8px;
+        background: transparent;
+        border-color: transparent;
+        z-index: 35;
+    }
+    .hpan-grabbable { cursor: grab; }
+    body.hpan-dragging, body.hpan-dragging * {
+        cursor: grabbing !important;
+        user-select: none !important;
+        -webkit-user-select: none !important;
+    }
+    @media (max-width: 768px) {
+        .hpan-topbar { top: 60px; }
+    }
+    @media print {
+        .hpan-topbar { display: none !important; }
+    }
+</style>
+
+<script>
+(function () {
+    if (window.__hpanInit) return;
+    window.__hpanInit = true;
+
+    const INTERACTIVE = [
+        'input', 'textarea', 'select', 'option', 'button', 'a', 'label',
+        'audio', 'video', 'iframe', 'canvas', '[contenteditable]',
+        '[draggable="true"]', '[data-hpan-ignore]', '.hpan-topbar',
+        '.message-dropzone', '.flatpickr-calendar', '.select2-container'
+    ].join(', ');
+    const OVERFLOW_X = ['auto', 'scroll', 'overlay'];
+
+    const entries = new Map();   // элемент -> {target, bar, spacer, isWindow}
+    let windowEntry = null;
+    let drag = null;
+    let suppressClickUntil = 0;
+    let scanTimer = null;
+
+    function getScroll(entry) {
+        return entry.isWindow ? window.scrollX : entry.target.scrollLeft;
+    }
+    function setScroll(entry, value) {
+        const v = Math.max(0, Math.round(value));
+        if (entry.isWindow) {
+            if (Math.abs(window.scrollX - v) > 1) window.scrollTo(v, window.scrollY);
+        } else {
+            if (Math.abs(entry.target.scrollLeft - v) > 1) entry.target.scrollLeft = v;
+        }
+    }
+    function hasOverflow(entry) {
+        const total = entry.isWindow ? document.documentElement.scrollWidth : entry.target.scrollWidth;
+        const visible = entry.isWindow ? document.documentElement.clientWidth : entry.target.clientWidth;
+        return total > visible + 2;
+    }
+    function sync(entry) {
+        if (!entry.bar.isConnected) return;
+        if (!hasOverflow(entry)) {
+            entry.bar.style.display = 'none';
+            return;
+        }
+        const total = entry.isWindow ? document.documentElement.scrollWidth : entry.target.scrollWidth;
+        const visible = entry.isWindow ? document.documentElement.clientWidth : entry.target.clientWidth;
+        entry.bar.style.display = 'block';
+        entry.bar.style.maxWidth = visible + 'px';
+        entry.spacer.style.width = (total + 40) + 'px';
+        if (Math.abs(entry.bar.scrollLeft - getScroll(entry)) > 1) {
+            entry.bar.scrollLeft = getScroll(entry);
+        }
+    }
+    function bindScroll(entry) {
+        const onChange = (source) => {
+            const a = getScroll(entry);
+            const b = entry.bar.scrollLeft;
+            if (Math.abs(a - b) <= 1) return;
+            if (source === 'bar') setScroll(entry, b);
+            else entry.bar.scrollLeft = a;
+        };
+        if (entry.isWindow) {
+            window.addEventListener('scroll', () => onChange('target'), { passive: true });
+        } else {
+            entry.target.addEventListener('scroll', () => onChange('target'), { passive: true });
+        }
+        entry.bar.addEventListener('scroll', () => onChange('bar'), { passive: true });
+    }
+    function createBar(target, isWindow) {
+        const bar = document.createElement('div');
+        bar.className = 'hpan-topbar' + (isWindow ? ' hpan-topbar-page' : '');
+        bar.setAttribute('data-hpan-ignore', '1');
+        const spacer = document.createElement('div');
+        spacer.className = 'hpan-topbar-spacer';
+        bar.appendChild(spacer);
+
+        if (isWindow) {
+            const content = document.querySelector('.content') || document.body;
+            content.insertBefore(bar, content.firstChild);
+        } else {
+            const parent = target.parentNode;
+            if (!parent) return null;
+            const display = getComputedStyle(parent).display || '';
+            if (display.indexOf('flex') !== -1 && display.indexOf('column') === -1) {
+                bar.style.flexBasis = '100%';
+            }
+            if (display.indexOf('grid') !== -1) bar.style.gridColumn = '1 / -1';
+            parent.insertBefore(bar, target);
+        }
+        return { target, bar, spacer, isWindow };
+    }
+    function register(target, isWindow) {
+        if (entries.has(target)) return entries.get(target);
+        const created = createBar(target, isWindow);
+        if (!created) return null;
+        if (!isWindow) target.classList.add('hpan-grabbable');
+        bindScroll(created);
+        entries.set(target, created);
+        return created;
+    }
+    function scan() {
+        // Удалить бареры для отсоединённых элементов
+        for (const [el, entry] of entries) {
+            if (!el.isConnected) {
+                entry.bar.remove();
+                entries.delete(el);
+            }
+        }
+        // Внутренние горизонтальные скроллеры
+        const all = document.body.querySelectorAll('*');
+        for (const el of all) {
+            if (entries.has(el)) continue;
+            if (el.classList.contains('hpan-topbar') || el.closest('.hpan-topbar')) continue;
+            if (el.closest('.sidebar')) continue;
+            if (el.tagName === 'SCRIPT' || el.tagName === 'STYLE') continue;
+            const st = getComputedStyle(el);
+            if (OVERFLOW_X.indexOf(st.overflowX) === -1) continue;
+            if (el.scrollWidth <= el.clientWidth + 2) continue;
+            register(el, false);
+        }
+        // Горизонтальный скролл всей страницы
+        const rootOverflow = document.documentElement.scrollWidth > document.documentElement.clientWidth + 2;
+        if (rootOverflow && !windowEntry) {
+            windowEntry = register(document.documentElement, true);
+        } else if (!rootOverflow && windowEntry) {
+            windowEntry.bar.remove();
+            windowEntry = null;
+        }
+        for (const entry of entries.values()) sync(entry);
+        if (windowEntry) sync(windowEntry);
+    }
+    function scheduleScan(delay) {
+        if (scanTimer) clearTimeout(scanTimer);
+        scanTimer = setTimeout(() => { scanTimer = null; scan(); }, delay);
+    }
+    function findEntry(node) {
+        let el = node;
+        while (el && el !== document.body && el !== document.documentElement) {
+            if (entries.has(el)) return entries.get(el);
+            el = el.parentElement;
+        }
+        return windowEntry;
+    }
+
+    document.addEventListener('mousedown', function (e) {
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.target.closest(INTERACTIVE)) return;
+        const entry = findEntry(e.target);
+        if (!entry || !hasOverflow(entry)) return;
+        drag = {
+            entry,
+            startX: e.clientX,
+            startY: e.clientY,
+            startScroll: getScroll(entry),
+            moved: false,
+        };
+    });
+
+    document.addEventListener('mousemove', function (e) {
+        if (!drag) return;
+        const dx = e.clientX - drag.startX;
+        const dy = e.clientY - drag.startY;
+        if (!drag.moved) {
+            if (Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(dy)) return;
+            drag.moved = true;
+            document.body.classList.add('hpan-dragging');
+        }
+        setScroll(drag.entry, drag.startScroll - dx);
+        e.preventDefault();
+    }, { passive: false });
+
+    function finishDrag() {
+        if (drag && drag.moved) suppressClickUntil = Date.now() + 300;
+        drag = null;
+        document.body.classList.remove('hpan-dragging');
+    }
+    document.addEventListener('mouseup', finishDrag);
+    document.documentElement.addEventListener('mouseleave', finishDrag);
+    window.addEventListener('blur', finishDrag);
+
+    document.addEventListener('click', function (e) {
+        if (Date.now() < suppressClickUntil) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    }, true);
+
+    window.addEventListener('resize', () => scheduleScan(150));
+    window.addEventListener('load', () => scheduleScan(100));
+    if (window.MutationObserver) {
+        new MutationObserver(() => scheduleScan(350)).observe(document.body, {
+            childList: true, subtree: true
+        });
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => scheduleScan(50));
+    } else {
+        scheduleScan(50);
+    }
+})();
+</script>
