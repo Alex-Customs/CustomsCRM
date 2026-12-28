@@ -1,0 +1,143 @@
+{% extends 'crm/base.html' %}
+{% block title %}Правовая база — Таможенная CRM{% endblock %}
+
+{% block content %}
+<h2>⚖️ Информационно-правовая база</h2>
+<p style="color: var(--text-muted);">Поиск нормативных актов, редакций на дату и разрешительных документов по ТН ВЭД.</p>
+
+<div class="panel" style="padding: 18px; margin-bottom: 22px;">
+    <form method="get" action="{% url 'legal:legal_index' %}">
+        <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+            <div>
+                <label style="display:block; color: var(--text-muted); font-size: 12px;">Запрос (№ акта, статья, текст)</label>
+                <input type="text" name="q" value="{{ q }}" placeholder="Например: п. 12 ПП РФ 353 или сертификат насос 841370"
+                       style="width:100%; padding:10px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-main); color:var(--text-main);">
+            </div>
+            <div>
+                <label style="display:block; color: var(--text-muted); font-size: 12px;">Дата действия (ДД.ММ.ГГГГ)</label>
+                <input type="text" name="date" value="{{ date_raw }}" placeholder="Сегодня"
+                       style="width:100%; padding:10px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-main); color:var(--text-main);">
+            </div>
+            <div>
+                <label style="display:block; color: var(--text-muted); font-size: 12px;">Тип акта</label>
+                <select name="type" style="width:100%; padding:10px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-main); color:var(--text-main);">
+                    <option value="">Все типы</option>
+                    {% for value, label in doc_types %}
+                    <option value="{{ value }}" {% if doc_type == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr auto; gap: 12px; align-items: end;">
+            <div>
+                <label style="display:block; color: var(--text-muted); font-size: 12px;">ТН ВЭД (для мер)</label>
+                <input type="text" name="hs" value="{{ hs }}" placeholder="8413708100"
+                       style="width:100%; padding:10px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-main); color:var(--text-main);">
+            </div>
+            <div>
+                <label style="display:block; color: var(--text-muted); font-size: 12px;">Страна (ISO2)</label>
+                <input type="text" name="country" value="{{ country }}" maxlength="2" placeholder="CN"
+                       style="width:100%; padding:10px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-main); color:var(--text-main);">
+            </div>
+            <div>
+                <label style="display:block; color: var(--text-muted); font-size: 12px;">Направление</label>
+                <select name="direction" style="width:100%; padding:10px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-main); color:var(--text-main);">
+                    <option value="import" {% if direction == 'import' %}selected{% endif %}>Импорт</option>
+                    <option value="export" {% if direction == 'export' %}selected{% endif %}>Экспорт</option>
+                    <option value="both" {% if direction == 'both' %}selected{% endif %}>Импорт/экспорт</option>
+                </select>
+            </div>
+            <div>
+                <label style="display:block; color: var(--text-muted); font-size: 12px;">История</label>
+                <label style="display:flex; align-items:center; gap:6px; padding:10px; color:var(--text-main);">
+                    <input type="checkbox" name="history" value="1" {% if include_history %}checked{% endif %}> Вкл. утратившие силу
+                </label>
+            </div>
+            <button type="submit" class="btn btn-primary" style="padding:10px 20px;">Найти</button>
+        </div>
+    </form>
+</div>
+
+{% if parsed %}
+<p style="color: var(--text-muted); font-size: 13px;">
+    Распознано: номер <b>{{ parsed.number|default:'—' }}</b>, статья <b>{{ parsed.article|default:'—' }}</b>,
+    пункт <b>{{ parsed.paragraph|default:'—' }}</b>, ТН ВЭД <b>{{ parsed.hs_code|default:'—' }}</b>,
+    дата <b>{{ on_date|date:'d.m.Y' }}</b>
+</p>
+{% endif %}
+
+{% if results %}
+<h3>Найденные фрагменты ({{ results.count }})</h3>
+{% for item in results.results %}
+<div class="panel" style="padding: 14px; margin-bottom: 12px;">
+    <div style="display:flex; justify-content:space-between; gap:10px; align-items:baseline;">
+        <a href="{% url 'legal:legal_document_detail' item.document.id %}?version={{ item.version.id }}"
+           style="color: var(--accent); font-weight: bold; text-decoration: none;">
+            {{ item.document.title }}{% if item.document.number %} №{{ item.document.number }}{% endif %}
+        </a>
+        <span style="color: var(--text-muted); font-size: 12px; white-space: nowrap;">
+            ред. с {{ item.version.valid_from }}{% if item.version.valid_to %} по {{ item.version.valid_to }}{% else %} н.в.{% endif %}
+            · score {{ item.score }}
+        </span>
+    </div>
+    <div style="color: var(--text-muted); font-size: 12px; margin: 4px 0;">
+        {{ item.document.issuer }} · {{ item.fragment.path|default:item.fragment.number }} · каналы: {{ item.why|join:', ' }}
+        {% if not item.version.is_current %} · <span style="color: var(--warning);">НЕ текущая редакция</span>{% endif %}
+    </div>
+    <div style="font-size: 14px; color: var(--text-main);">{{ item.fragment.snippet }}</div>
+</div>
+{% empty %}
+<p style="color: var(--text-muted);">Ничего не найдено. Проверьте запрос или загрузите акты командой import_legal_json.</p>
+{% endfor %}
+{% endif %}
+
+{% if measures %}
+<h3 style="margin-top: 26px;">Разрешительные документы / меры ({{ measures.count }})</h3>
+<div class="panel" style="padding: 14px; overflow-x: auto;">
+<table style="width:100%; border-collapse:collapse; font-size: 14px;">
+    <thead>
+    <tr style="border-bottom:1px solid var(--border-color); text-align:left; color: var(--text-muted);">
+        <th style="padding:8px;">Мера</th>
+        <th style="padding:8px;">ТН ВЭД</th>
+        <th style="padding:8px;">Страна</th>
+        <th style="padding:8px;">Требуемый документ</th>
+        <th style="padding:8px;">Орган</th>
+        <th style="padding:8px;">Условие</th>
+        <th style="padding:8px;">Основание</th>
+    </tr>
+    </thead>
+    <tbody>
+    {% for m in measures.results %}
+    <tr style="border-bottom:1px solid var(--border-color);">
+        <td style="padding:8px;">{{ m.measure_type }}</td>
+        <td style="padding:8px;">{{ m.hs_from }} – {{ m.hs_to }}</td>
+        <td style="padding:8px;">{{ m.country_code|default:'любая' }}</td>
+        <td style="padding:8px;">{{ m.required_doc }}</td>
+        <td style="padding:8px;">{{ m.issuing_body }}</td>
+        <td style="padding:8px;">{{ m.condition }}</td>
+        <td style="padding:8px;">
+            <a href="{% url 'legal:legal_document_detail' m.legal_basis.id %}" style="color: var(--accent);">
+                {{ m.legal_basis.title|truncatechars:60 }}
+            </a>
+            {% if m.basis_fragment %}<div style="color: var(--text-muted); font-size:12px;">{{ m.basis_fragment.path }}</div>{% endif %}
+        </td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="7" style="padding:8px; color: var(--text-muted);">Меры по заданным параметрам не найдены.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% endif %}
+
+{% if not results and not measures and not q and not hs %}
+<div class="panel" style="padding: 20px; color: var(--text-muted);">
+    Введите запрос или код ТН ВЭД. Примеры:
+    <ul>
+        <li><code>п. 12 ПП РФ 353</code> — точный поиск по реквизитам</li>
+        <li><code>сертификат на насос 841370</code> — поиск мер и оснований</li>
+        <li><code>ст. 34 311-ФЗ на 01.03.2026</code> — редакция на дату</li>
+    </ul>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,119 @@
+{% extends 'crm/base.html' %}
+{% block title %}{{ doc.title|truncatechars:80 }} — Правовая база{% endblock %}
+
+{% block content %}
+<p><a href="{% url 'legal:legal_index' %}" style="color: var(--accent);">← Поиск по правовой базе</a></p>
+
+<div class="panel" style="padding: 18px; margin-bottom: 18px;">
+    <h2 style="margin-top:0;">{{ doc.get_doc_type_display }}{% if doc.number %} №{{ doc.number }}{% endif %}{% if doc.date_signed %} от {{ doc.date_signed|date:'d.m.Y' }}{% endif %}</h2>
+    <div style="color: var(--text-muted); font-size: 14px;">
+        {{ doc.title }}
+    </div>
+    <div style="margin-top:10px; font-size: 13px; color: var(--text-muted);">
+        Орган: {{ doc.issuer|default:'—' }} · Юрисдикция: {{ doc.jurisdiction }} · Статус: {{ doc.get_status_display }}
+        {% if doc.official_url %} · <a href="{{ doc.official_url }}" target="_blank" rel="noopener" style="color:var(--accent);">Официальный текст</a>{% endif %}
+    </div>
+</div>
+
+<div style="display: grid; grid-template-columns: 300px 1fr; gap: 18px; align-items: start;">
+    <div>
+        <div class="panel" style="padding: 14px; margin-bottom: 16px;">
+            <h3 style="margin-top:0; font-size: 16px;">Редакции</h3>
+            {% for v in versions %}
+            <div style="padding:8px 0; border-bottom:1px solid var(--border-color); font-size: 13px;">
+                <a href="?version={{ v.pk }}" style="color: {% if version and v.pk == version.pk %}var(--warning){% else %}var(--accent){% endif %}; text-decoration:none;">
+                    №{{ v.version_no }} · с {{ v.valid_from|date:'d.m.Y' }}
+                </a>
+                {% if v.valid_to %} по {{ v.valid_to|date:'d.m.Y' }}{% else %} н.в.{% endif %}
+                {% if v.is_current %} <b style="color:var(--accent);">(текущая)</b>{% endif %}
+                {% if v.amendment_document %} <div style="color:var(--text-muted);">изм.: {{ v.amendment_document.number }}</div>{% endif %}
+            </div>
+            {% empty %}
+            <p style="color:var(--text-muted);">Редакций пока нет.</p>
+            {% endfor %}
+            {% if versions|length > 1 %}
+            <p style="margin-top:12px;">
+                <a href="{% url 'legal:legal_document_diff' doc.id %}" style="color:var(--accent);">Сравнить редакции →</a>
+            </p>
+            {% endif %}
+        </div>
+
+        <div class="panel" style="padding: 14px;">
+            <h3 style="margin-top:0; font-size: 16px;">Меры по акту</h3>
+            {% for m in measures %}
+            <div style="font-size:13px; padding:6px 0; border-bottom:1px solid var(--border-color);">
+                {{ m.measure_type }} · {{ m.hs_from }}–{{ m.hs_to }}<br>
+                <span style="color:var(--text-muted);">{{ m.required_doc }}</span>
+            </div>
+            {% empty %}
+            <p style="color:var(--text-muted); font-size:13px;">Нет привязанных мер.</p>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div>
+        <div class="panel" style="padding: 16px; margin-bottom: 16px;">
+            <h3 style="margin-top:0;">
+                Текст редакции
+                {% if version %} с {{ version.valid_from|date:'d.m.Y' }}{% if version.valid_to %} по {{ version.valid_to|date:'d.m.Y' }}{% else %} н.в.{% endif %}{% endif %}
+            </h3>
+            {% for f in fragments %}
+            <div style="padding:10px 0; border-bottom:1px solid var(--border-color);">
+                <div style="font-size:13px; color:var(--accent); font-weight:bold;">
+                    {{ f.path|default:f.number|default:f.get_level_display }}
+                    {% if f.title %} · {{ f.title }}{% endif %}
+                </div>
+                <div style="font-size:14px; margin-top:4px;">{{ f.text_plain|default:f.text }}</div>
+            </div>
+            {% empty %}
+            <p style="color:var(--text-muted);">В этой редакции нет фрагментов.</p>
+            {% endfor %}
+        </div>
+
+        <div class="panel" style="padding: 16px; margin-bottom: 16px;">
+            <h3 style="margin-top:0; font-size:16px;">Комментарии и аналитика</h3>
+            {% for n in notes %}
+            <div style="padding:10px 0; border-bottom:1px solid var(--border-color);">
+                <div style="font-size:12px; color:var(--text-muted);">
+                    {{ n.get_note_type_display }} · {{ n.author|default:'—' }} · {{ n.created_at|date:'d.m.Y H:i' }}
+                    {% if n.fragment %} · {{ n.fragment.path }}{% endif %}
+                    {% if n.needs_review %} · <span style="color:var(--warning);">требует проверки</span>{% endif %}
+                </div>
+                <div style="font-size:14px; margin-top:4px;">{{ n.body|linebreaksbr }}</div>
+            </div>
+            {% empty %}
+            <p style="color:var(--text-muted);">Заметок пока нет.</p>
+            {% endfor %}
+
+            <form method="post" action="{% url 'legal:legal_document_detail' doc.id %}" style="margin-top:14px;">
+                {% csrf_token %}
+                {% if version %}<input type="hidden" name="version" value="{{ version.pk }}">{% endif %}
+                <div style="display:flex; gap:10px; margin-bottom:8px;">
+                    <select name="note_type" style="padding:8px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-main); color:var(--text-main);">
+                        {% for value, label in note_types %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                    </select>
+                    <select name="visibility" style="padding:8px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-main); color:var(--text-main);">
+                        <option value="team">Команде</option>
+                        <option value="private">Личная</option>
+                    </select>
+                </div>
+                <textarea name="body" rows="3" required placeholder="Комментарий или аналитическая записка..."
+                          style="width:100%; padding:10px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-main); color:var(--text-main);"></textarea>
+                <button type="submit" class="btn btn-primary" style="margin-top:8px;">Добавить заметку</button>
+            </form>
+        </div>
+
+        {% if amendments %}
+        <div class="panel" style="padding: 16px;">
+            <h3 style="margin-top:0; font-size:16px;">Изменения</h3>
+            {% for a in amendments %}
+            <div style="font-size:13px; padding:8px 0; border-bottom:1px solid var(--border-color);">
+                <b>{{ a.get_change_type_display }}</b> · {{ a.changer_document.number }} · {{ a.effective_date|date:'d.m.Y' }}
+                {% if a.summary %}<div style="color:var(--text-muted);">{{ a.summary }}</div>{% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

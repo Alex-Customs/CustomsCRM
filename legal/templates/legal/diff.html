@@ -1,0 +1,43 @@
+{% extends 'crm/base.html' %}
+{% block title %}Сравнение редакций — {{ doc.number }} — Правовая база{% endblock %}
+
+{% block content %}
+<p><a href="{% url 'legal:legal_document_detail' doc.id %}" style="color: var(--accent);">← Карточка акта</a></p>
+<h2>Сравнение редакций: {{ doc.get_doc_type_display }} №{{ doc.number }}</h2>
+
+<div class="panel" style="padding: 14px; margin-bottom: 18px;">
+    <form method="get">
+        <div style="display:flex; gap:12px; align-items:end; flex-wrap:wrap;">
+            <div>
+                <label style="display:block; font-size:12px; color:var(--text-muted);">Было</label>
+                <select name="from" style="padding:8px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-main); color:var(--text-main);">
+                    {% for v in versions %}
+                    <option value="{{ v.pk }}" {% if v.pk == from_id %}selected{% endif %}>с {{ v.valid_from|date:'d.m.Y' }} (№{{ v.version_no }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label style="display:block; font-size:12px; color:var(--text-muted);">Стало</label>
+                <select name="to" style="padding:8px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-main); color:var(--text-main);">
+                    {% for v in versions %}
+                    <option value="{{ v.pk }}" {% if v.pk == to_id %}selected{% endif %}>с {{ v.valid_from|date:'d.m.Y' }} (№{{ v.version_no }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary">Сравнить</button>
+        </div>
+    </form>
+</div>
+
+<p style="color:var(--text-muted);">Изменённых фрагментов: {{ diff.count }}</p>
+
+{% for ch in diff.changes %}
+<div class="panel" style="padding: 14px; margin-bottom: 12px;">
+    <div style="font-weight:bold; color:var(--accent);">{{ ch.path }} · {{ ch.change }}</div>
+    {% if ch.before %}<div style="margin-top:8px; font-size:13px; color:var(--danger);"><b>Было:</b> {{ ch.before }}</div>{% endif %}
+    {% if ch.after %}<div style="margin-top:8px; font-size:13px; color:var(--accent);"><b>Стало:</b> {{ ch.after }}</div>{% endif %}
+</div>
+{% empty %}
+<div class="panel" style="padding: 16px; color:var(--text-muted);">Различий не найдено.</div>
+{% endfor %}
+{% endblock %}

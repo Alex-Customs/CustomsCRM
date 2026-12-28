@@ -6,6 +6,7 @@ from django.urls import path
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib.auth import views as auth_views
+from django.urls import include
 from crm import views
 from declarations import views as decl_views
 from messaging import views as messaging_views
@@ -203,6 +204,9 @@ urlpatterns = [
     path('declarations/<int:declaration_id>/graphs/<str:graph_code>/attachments/', views.declaration_graph_attachments, name='declaration_graph_attachments'),
     path('declarations/<int:declaration_id>/graphs/attachments/<int:attachment_id>/delete/', views.declaration_graph_attachment_delete, name='declaration_graph_attachment_delete'),
     path('declarations/blank-scale/', views.declaration_blank_scale_save, name='declaration_blank_scale_save'),
+
+    # Информационно-правовая база (НПА, редакции, меры, комментарии)
+    path('legal/', include('legal.urls')),
 
     # Добавление КТС, если ДТ выпустили в 12 статусе
     path('deal/<int:deal_id>/kts-check/', views.deal_kts_check, name='deal_kts_check'),
