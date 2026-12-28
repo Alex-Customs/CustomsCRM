@@ -1,0 +1,120 @@
+<!-- Просмотр изображений из вложений сообщений (вместо мгновенного скачивания) -->
+<style>
+    .att-tile-image { cursor: pointer; }
+    .att-lightbox {
+        position: fixed; inset: 0; z-index: 10050;
+        background: rgba(0, 0, 0, 0.85);
+        display: flex; align-items: center; justify-content: center;
+        padding: 20px;
+    }
+    .att-lightbox-box {
+        max-width: 94vw; max-height: 94vh;
+        background: var(--bg-panel);
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        overflow: hidden;
+        display: flex; flex-direction: column;
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+    }
+    .att-lightbox-bar {
+        display: flex; justify-content: space-between; align-items: center; gap: 14px;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--border-color);
+        color: var(--text-main); font-size: 13px;
+    }
+    .att-lightbox-name {
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        max-width: 65vw;
+    }
+    .att-lightbox-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+    .att-lightbox-btn {
+        padding: 6px 12px; border-radius: 6px;
+        border: 1px solid var(--border-color);
+        background: var(--bg-hover); color: var(--text-main);
+        text-decoration: none; cursor: pointer; font-size: 13px;
+    }
+    .att-lightbox-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .att-lightbox-body {
+        padding: 12px; overflow: auto;
+        display: flex; align-items: center; justify-content: center;
+        background: #111;
+    }
+    .att-lightbox-body img {
+        max-width: 90vw; max-height: 78vh;
+        object-fit: contain; display: block;
+    }
+</style>
+
+<div id="att-lightbox" class="att-lightbox" style="display: none;" role="dialog" aria-modal="true"
+     onclick="if (event.target === this) closeAttachmentViewer();">
+    <div class="att-lightbox-box">
+        <div class="att-lightbox-bar">
+            <span id="att-lightbox-name" class="att-lightbox-name"></span>
+            <div class="att-lightbox-actions">
+                <button type="button" id="att-lightbox-download" class="att-lightbox-btn">⬇ Скачать</button>
+                <button type="button" class="att-lightbox-btn" onclick="closeAttachmentViewer()">✕</button>
+            </div>
+        </div>
+        <div class="att-lightbox-body">
+            <img id="att-lightbox-img" src="" alt="">
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    let currentUrl = '';
+    let currentName = '';
+
+    window.openAttachmentViewer = function (url, name) {
+        if (!url) return;
+        currentUrl = url;
+        currentName = name || 'image';
+        var box = document.getElementById('att-lightbox');
+        if (!box) { window.open(url, '_blank'); return; }
+        var img = document.getElementById('att-lightbox-img');
+        img.src = url;
+        img.alt = currentName;
+        document.getElementById('att-lightbox-name').textContent = currentName;
+        document.getElementById('att-lightbox-download').onclick = function () {
+            downloadAttachment(currentUrl, currentName);
+        };
+        box.style.display = 'flex';
+    };
+
+    window.closeAttachmentViewer = function () {
+        var box = document.getElementById('att-lightbox');
+        if (!box) return;
+        box.style.display = 'none';
+        var img = document.getElementById('att-lightbox-img');
+        if (img) img.removeAttribute('src');
+    };
+
+    window.downloadAttachment = function (url, name) {
+        // Сначала пытаемся скачать через blob (работает даже для inline-изображений),
+        // при CORS-ограничении открываем исходную ссылку — сервер отдаст файл на скачивание.
+        fetch(url, { mode: 'cors' })
+            .then(function (res) {
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return res.blob();
+            })
+            .then(function (blob) {
+                var objUrl = URL.createObjectURL(blob);
+                var a = document.createElement('a');
+                a.href = objUrl;
+                a.download = name || 'image';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(function () { URL.revokeObjectURL(objUrl); }, 5000);
+            })
+            .catch(function () {
+                window.open(url, '_blank');
+            });
+    };
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') window.closeAttachmentViewer();
+    });
+})();
+</script>

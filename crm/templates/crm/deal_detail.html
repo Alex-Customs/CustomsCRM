@@ -1227,16 +1227,34 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            const tile = document.createElement('a');
-            tile.className = 'att-tile';
-            tile.href = url;
-            tile.target = '_blank';
-            tile.title = name;
+            const attType = (att.type || '').toLowerCase();
+            const attMime = ((att.mimeType || att.mime_type || '') + '').toLowerCase();
+            const isImage = imageExts.includes(ext) || attType.includes('image') ||
+                attType.includes('sticker') || attMime.includes('image') ||
+                /\/image\/|\.(jpe?g|png|gif|webp|bmp|svg)(\?|$)/i.test(url);
+            const tile = document.createElement(isImage ? 'div' : 'a');
+            tile.className = isImage ? 'att-tile att-tile-image' : 'att-tile';
+            if (isImage) {
+                tile.setAttribute('role', 'button');
+                tile.setAttribute('tabindex', '0');
+                tile.title = 'Открыть: ' + name;
+                tile.onclick = () => openAttachmentViewer(url, name);
+                tile.onkeydown = (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        openAttachmentViewer(url, name);
+                    }
+                };
+            } else {
+                tile.href = url;
+                tile.target = '_blank';
+                tile.title = name;
+            }
 
             const icon = document.createElement('div');
             icon.className = 'att-icon';
 
-            if (imageExts.includes(ext) || (att.type || '').includes('image') || (att.type || '').includes('sticker')) {
+            if (isImage) {
                 const img = document.createElement('img');
                 img.className = 'att-thumb';
                 img.src = url;
@@ -1592,4 +1610,6 @@ function rejectDealMessage(messageId) {
         </div>
     </div>
 </div>
+
+{% include 'crm/_attachment_viewer.html' %}
 {% endblock %}
