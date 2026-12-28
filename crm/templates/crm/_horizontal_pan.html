@@ -47,9 +47,13 @@
     const INTERACTIVE = [
         'input', 'textarea', 'select', 'option', 'button', 'a', 'label',
         'audio', 'video', 'iframe', 'canvas', '[contenteditable]',
-        '[draggable="true"]', '[data-hpan-ignore]', '.hpan-topbar',
+        '[draggable="true"]', '[onclick]', '[role="button"]',
+        '[data-hpan-ignore]', '.hpan-topbar',
         '.message-dropzone', '.flatpickr-calendar', '.select2-container'
     ].join(', ');
+    // Панели и полноэкранные интерфейсы, где перетаскивание мешает кликам
+    const SKIP = '.sidebar, .messenger-container, .chat-list, .chat-window, ' +
+                 '.chat-items, .chat-messages, #media-modal, [data-hpan-ignore]';
     const OVERFLOW_X = ['auto', 'scroll', 'overlay'];
 
     const entries = new Map();   // элемент -> {target, bar, spacer, isWindow}
@@ -114,6 +118,8 @@
 
         if (isWindow) {
             const content = document.querySelector('.content') || document.body;
+            const st = getComputedStyle(content);
+            if (st.display.indexOf('flex') !== -1 || st.overflow === 'hidden') return null;
             content.insertBefore(bar, content.firstChild);
         } else {
             const parent = target.parentNode;
@@ -149,15 +155,19 @@
         for (const el of all) {
             if (entries.has(el)) continue;
             if (el.classList.contains('hpan-topbar') || el.closest('.hpan-topbar')) continue;
-            if (el.closest('.sidebar')) continue;
+            if (el.closest(SKIP)) continue;
             if (el.tagName === 'SCRIPT' || el.tagName === 'STYLE') continue;
             const st = getComputedStyle(el);
             if (OVERFLOW_X.indexOf(st.overflowX) === -1) continue;
-            if (el.scrollWidth <= el.clientWidth + 2) continue;
+            if (el.scrollWidth <= el.clientWidth + 20) continue;
             register(el, false);
         }
         // Горизонтальный скролл всей страницы
-        const rootOverflow = document.documentElement.scrollWidth > document.documentElement.clientWidth + 2;
+        const contentEl = document.querySelector('.content');
+        const contentSt = contentEl ? getComputedStyle(contentEl) : null;
+        const pageEligible = contentSt && contentSt.display.indexOf('flex') === -1 && contentSt.overflow !== 'hidden';
+        const rootOverflow = pageEligible &&
+            document.documentElement.scrollWidth > document.documentElement.clientWidth + 2;
         if (rootOverflow && !windowEntry) {
             windowEntry = register(document.documentElement, true);
         } else if (!rootOverflow && windowEntry) {
@@ -172,6 +182,7 @@
         scanTimer = setTimeout(() => { scanTimer = null; scan(); }, delay);
     }
     function findEntry(node) {
+        if (node.closest && node.closest(SKIP)) return null;
         let el = node;
         while (el && el !== document.body && el !== document.documentElement) {
             if (entries.has(el)) return entries.get(el);
