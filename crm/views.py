@@ -1,4 +1,4 @@
-import csv, os, datetime, json, random, qrcode, base64, re, traceback, requests, time, imaplib, email, shutil, uuid
+import csv, os, datetime, json, random, qrcode, base64, re, traceback, requests, time, imaplib, email, shutil, uuid, tempfile
 
 from docx import Document as DocxDocument
 from docx.oxml.ns import qn
@@ -69,6 +69,9 @@ from messaging.counters import (
     quick_filter_urls, reply_exists_subquery,
 )
 from messaging.models import Channel, Message
+
+# --- ИМПОРТЫ СЕРВИСОВ ---
+from . import services_yandex_disk as ydisk
 
 # --- ИМПОРТЫ ФОРМ ---
 from .forms import (
@@ -925,10 +928,17 @@ def deal_detail(request, deal_id):
     last_in_msg = deal.messages.filter(direction='in').order_by('-created_at').first()
     last_recipient = (preferred or (reply_chat_options[0] if reply_chat_options else {})).get('chat_id') or (last_in_msg.external_chat_id if last_in_msg else '') or (last_in_msg.sender if last_in_msg else '')
 
+    documents_list = deal.documents.all().order_by('-uploaded_at')
+    for doc in documents_list:
+        doc.yandex_web_url = ydisk.disk_web_url(doc.yandex_path) if doc.yandex_path else ''
+        doc.has_local_copy = ydisk.local_copy_exists(doc)
+
     return render(request, 'crm/deal_detail.html', {
         'deal': deal,
         'tasks': deal.tasks.all().order_by('is_completed', 'due_date'),
-        'documents': deal.documents.all().order_by('-uploaded_at'),
+        'documents': documents_list,
+        'yandex_disk_configured': ydisk.is_configured(),
+        'yandex_deal_folder_url': ydisk.disk_web_url(ydisk.deal_folder_path(deal)) if ydisk.is_configured() else '',
         'form': task_form,
         'doc_form': doc_form,
         'calc_form': calc_form,
@@ -5000,6 +5010,63 @@ def delete_document(request, doc_id):
     return JsonResponse({'status': 'success'})
 
 
+def _can_view_deal_documents(user, deal):
+    return (
+        user.is_superuser
+        or deal.responsible == user
+        or deal.tasks.filter(assigned_to=user).exists()
+    )
+
+
+def _serve_document(request, doc_id, as_attachment=False):
+    doc = get_object_or_404(Document, id=doc_id)
+    if not _can_view_deal_documents(request.user, doc.deal):
+        return HttpResponse('Нет доступа к документу', status=403)
+    try:
+        data = ydisk.read_document_bytes(doc)
+    except Exception as exc:
+        return HttpResponse(f'Не удалось получить файл с Яндекс.Диска: {exc}', status=502)
+    if data is None:
+        return HttpResponse('Файл не найден ни в CRM, ни на Яндекс.Диске', status=404)
+    filename = ydisk.document_filename(doc)
+    response = HttpResponse(data, content_type=ydisk.document_content_type(doc))
+    disposition = 'attachment' if as_attachment else 'inline'
+    response['Content-Disposition'] = f"{disposition}; filename*=UTF-8''{quote(filename)}"
+    return response
+
+
+@login_required
+def view_document(request, doc_id):
+    """Открыть документ в браузере (локальная копия или Яндекс.Диск)."""
+    return _serve_document(request, doc_id, as_attachment=False)
+
+
+@login_required
+def download_document(request, doc_id):
+    """Скачать документ (локальная копия или Яндекс.Диск)."""
+    return _serve_document(request, doc_id, as_attachment=True)
+
+
+@login_required
+@require_POST
+def sync_document_to_disk(request, doc_id):
+    """Повторно загрузить документ на Яндекс.Диск."""
+    doc = get_object_or_404(Document, id=doc_id)
+    if not _can_view_deal_documents(request.user, doc.deal):
+        return JsonResponse({'status': 'error', 'message': 'Нет прав'}, status=403)
+    result = ydisk.sync_document(doc, force=True)
+    doc.refresh_from_db()
+    if result['status'] in ('uploaded', 'already'):
+        flash_messages.success(request, 'Документ загружен на Яндекс.Диск.')
+        return JsonResponse({'status': 'success', 'yandex_web_url': ydisk.disk_web_url(doc.yandex_path)})
+    msg = result.get('error') or (
+        'Яндекс.Диск не настроен' if result['status'] == 'disabled'
+        else 'Локальный файл отсутствует'
+    )
+    flash_messages.error(request, f'Не удалось загрузить на Яндекс.Диск: {msg}')
+    return JsonResponse({'status': 'error', 'message': msg}, status=502)
+
+
 @login_required
 def add_attachment_to_checklist(request, message_id):
     if request.method != 'POST':
@@ -5785,26 +5852,37 @@ def recognize_document(request, doc_id):
     
     if not doc.file:
         return JsonResponse({'status': 'error', 'message': 'Файл не найден'}, status=400)
-    
+
     poppler_path = settings.POPPLER_PATH or None
-    file_path = doc.file.path
+    filename = ydisk.document_filename(doc)
     text = ""
-    
+    tmp_path = None
+
     try:
-        if file_path.lower().endswith('.pdf'):
-            images = convert_from_path(file_path, poppler_path=poppler_path)
+        data = ydisk.read_document_bytes(doc)
+        if data is None:
+            return JsonResponse({'status': 'error', 'message': 'Файл не найден'}, status=404)
+        with tempfile.NamedTemporaryFile(suffix=os.path.splitext(filename)[1], delete=False) as tmp:
+            tmp.write(data)
+            tmp_path = tmp.name
+
+        if tmp_path.lower().endswith('.pdf'):
+            images = convert_from_path(tmp_path, poppler_path=poppler_path)
             for img in images:
                 text += pytesseract.image_to_string(img, lang='rus+eng')
         else:
-            img = Image.open(file_path)
+            img = Image.open(tmp_path)
             text = pytesseract.image_to_string(img, lang='rus+eng')
-            
+
         doc.recognized_text = text.strip()
         doc.save(update_fields=['recognized_text'])
-        
+
         return JsonResponse({'status': 'success', 'text': text.strip()})
     except Exception as e:
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
 
 # ============================================================
 #  СКАЧАТЬ В ВОРД (WORD)

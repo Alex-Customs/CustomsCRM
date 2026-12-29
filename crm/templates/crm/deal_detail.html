@@ -528,17 +528,30 @@
 
         <!-- Документы -->
         <div class="panel">
-            <h3>Документы, собранные для данной сделки</h3>
+            <h3 style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                Документы, собранные для данной сделки
+                {% if yandex_disk_configured %}
+                <a href="{{ yandex_deal_folder_url }}" target="_blank" rel="noopener"
+                   title="Открыть папку сделки на Яндекс.Диске"
+                   style="font-size: 12px; font-weight: normal; color: var(--accent); text-decoration: none;">📁 Папка на Яндекс.Диске</a>
+                {% endif %}
+            </h3>
 
             <ul class="doc-list">
                 {% for doc in documents %}
                     <li style="display: flex; flex-direction: column; padding: 15px 0; border-bottom: 1px solid var(--border-color); gap: 10px;">
                         <!-- Строка с файлом и кнопками -->
-                        <div style="display: flex; align-items: center; gap: 10px; width: 100%;">
+                        <div style="display: flex; align-items: center; gap: 10px; width: 100%; flex-wrap: wrap;">
                             <span class="doc-type" style="min-width: 80px; text-align: center;">{{ doc.doc_type|default:"Без типа" }}</span>
-                            <a href="{{ doc.file.url }}" target="_blank" rel="noopener" style="flex-grow: 1; color: var(--text-main); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                            <a href="{% url 'view_document' doc.id %}" target="_blank" rel="noopener" title="Открыть документ (с диска, если локальной копии нет)" style="flex-grow: 1; min-width: 160px; color: var(--text-main); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                                 {{ doc.file.name|slice:"6:" }}
                             </a>
+                            <a href="{% url 'download_document' doc.id %}" class="btn" style="padding: 6px 10px; font-size: 12px; background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color); text-decoration: none; white-space: nowrap;" title="Скачать документ">⬇ Скачать</a>
+                            {% if doc.yandex_web_url %}
+                                <a href="{{ doc.yandex_web_url }}" target="_blank" rel="noopener" class="btn" style="padding: 6px 10px; font-size: 12px; background: transparent; color: var(--accent); border: 1px solid var(--accent); text-decoration: none; white-space: nowrap;" title="Открыть файл на Яндекс.Диске">☁ Диск</a>
+                            {% elif yandex_disk_configured %}
+                                <button type="button" onclick="syncDocToDisk({{ doc.id }}, this)" class="btn" style="padding: 6px 10px; font-size: 12px; background: transparent; color: var(--accent); border: 1px solid var(--accent); cursor: pointer; white-space: nowrap;" title="Загрузить на Яндекс.Диск">☁ На Диск</button>
+                            {% endif %}
                             
                             <button onclick="recognizeDoc({{ doc.id }})" class="btn" style="padding: 6px 12px; font-size: 12px; background: var(--accent); border: none; cursor: pointer; white-space: nowrap;">🔍 Распознать</button>
                             
@@ -549,6 +562,11 @@
                             
                             <span class="doc-date" style="font-size: 12px; color: var(--text-muted); white-space: nowrap;">{{ doc.uploaded_at|date:"d.m.Y" }}</span>
                         </div>
+                        {% if doc.yandex_error %}
+                            <div style="font-size: 12px; color: var(--danger);">⚠ Ошибка Яндекс.Диска: {{ doc.yandex_error }}</div>
+                        {% elif doc.yandex_path and not doc.has_local_copy %}
+                            <div style="font-size: 12px; color: var(--text-muted);">☁ Хранится только на Яндекс.Диске (открывается и скачивается через CRM)</div>
+                        {% endif %}
                         
                         <!-- Блок распознанного текста (ПОД строкой) -->
                         {% if doc.recognized_text %}
@@ -1483,6 +1501,30 @@ function recognizeDoc(docId) {
         }
     })
     .catch(err => showToast('Ошибка соединения', 'error'))
+    .finally(() => {
+        btn.innerText = originalText;
+        btn.disabled = false;
+    });
+}
+
+function syncDocToDisk(docId, btn) {
+    const originalText = btn.innerText;
+    btn.innerText = '⏳...';
+    btn.disabled = true;
+    fetch(`/document/${docId}/sync-disk/`, {
+        method: 'POST',
+        headers: { 'X-CSRFToken': '{{ csrf_token }}' }
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.status === 'success') {
+            showToast('Документ загружен на Яндекс.Диск', 'success');
+            location.reload();
+        } else {
+            showToast('Ошибка: ' + (data.message || 'неизвестная'), 'error');
+        }
+    })
+    .catch(() => showToast('Ошибка соединения', 'error'))
     .finally(() => {
         btn.innerText = originalText;
         btn.disabled = false;

@@ -212,3 +212,21 @@ POPPLER_PATH = os.environ.get('POPPLER_PATH', '')
 # Увеличиваем лимиты для загрузки файлов (20 МБ)
 DATA_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024
+
+# ============================================================
+#  Яндекс.Диск: хранилище рабочих файлов клиентов
+# ============================================================
+# Способ 1 (приоритет): OAuth-токен REST API Диска
+YANDEX_DISK_TOKEN = os.environ.get('YANDEX_DISK_TOKEN', '')
+# Способ 2: логин + пароль приложения (Яндекс ID → Пароли приложений), WebDAV
+YANDEX_DISK_LOGIN = os.environ.get('YANDEX_DISK_LOGIN', '')
+YANDEX_DISK_APP_PASSWORD = os.environ.get('YANDEX_DISK_APP_PASSWORD', '')
+# Верхняя папка на Диске; '/' — сразу в корень
+YANDEX_DISK_ROOT = os.environ.get('YANDEX_DISK_ROOT', 'CRM')
+# Сколько дней держать локальную копию в MEDIA_ROOT после загрузки на Диск
+YANDEX_DISK_LOCAL_TTL_DAYS = int(os.environ.get('YANDEX_DISK_LOCAL_TTL_DAYS', '14'))
+# Удалять ли файл на Диске при удалении документа из CRM
+YANDEX_DISK_DELETE_ON_DOCUMENT_DELETE = os.environ.get(
+    'YANDEX_DISK_DELETE_ON_DOCUMENT_DELETE', 'True'
+).lower() in ('1', 'true', 'yes', 'on')
+YANDEX_DISK_TIMEOUT = int(os.environ.get('YANDEX_DISK_TIMEOUT', '10'))

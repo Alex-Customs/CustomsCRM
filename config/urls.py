@@ -161,6 +161,9 @@ urlpatterns = [
     path('checklist-item/<int:item_id>/upload/', views.upload_doc_to_checklist, name='upload_doc_to_checklist'),
     path('checklist-item/<int:item_id>/missing/', views.mark_doc_missing, name='mark_doc_missing'),
     path('document/<int:doc_id>/delete/', views.delete_document, name='delete_document'),
+    path('document/<int:doc_id>/view/', views.view_document, name='view_document'),
+    path('document/<int:doc_id>/download/', views.download_document, name='download_document'),
+    path('document/<int:doc_id>/sync-disk/', views.sync_document_to_disk, name='sync_document_to_disk'),
     path('api/message/<int:message_id>/add-attachment/', views.add_attachment_to_checklist, name='add_attachment_to_checklist'),
 
     # Тестирование

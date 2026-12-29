@@ -546,6 +546,10 @@ class Document(models.Model):
     uploaded_at = models.DateTimeField("Дата загрузки", auto_now_add=True)
     uploaded_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, verbose_name="Кто загрузил")
     recognized_text = models.TextField("Распознанный текст", blank=True, null=True)
+    yandex_path = models.CharField("Путь на Яндекс.Диске", max_length=1024, blank=True, null=True)
+    yandex_synced_at = models.DateTimeField("Загружено на Яндекс.Диск", blank=True, null=True)
+    yandex_error = models.TextField("Ошибка синхронизации с Яндекс.Диском", blank=True, null=True)
+    local_copy_delete_after = models.DateTimeField("Удалить локальную копию после", blank=True, null=True)
 
     class Meta:
         verbose_name = "Документ"
