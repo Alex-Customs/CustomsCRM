@@ -46,6 +46,13 @@
                         style="background: var(--warning); color: #fff; border: none; font-size: 12px; padding: 4px 10px; border-radius: 4px; cursor: pointer;">
                     🚫 Отклонить
                 </button>
+                {% if not msg.has_reply %}
+                <button type="button" class="no-reply-btn {% if msg.no_reply_needed %}active{% endif %}"
+                        onclick="toggleNoReplyNeeded({{ msg.id }}, this)"
+                        title="{% if msg.no_reply_needed %}Ответ не нужен. Нажмите, чтобы вернуть в «Ждут ответа»{% else %}Отметить, что ответ не требуется{% endif %}">
+                    {% if msg.no_reply_needed %}✓ Не требует ответа{% else %}Не требует ответа{% endif %}
+                </button>
+                {% endif %}
             </div>
         </div>
         {% empty %}

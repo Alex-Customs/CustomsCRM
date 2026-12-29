@@ -63,6 +63,7 @@ class Message(models.Model):
     transcription = models.TextField("Расшифровка голосового", blank=True)
     transcription_error = models.CharField("Ошибка расшифровки", max_length=255, blank=True)
     is_rejected = models.BooleanField("Отклонено", default=False)
+    no_reply_needed = models.BooleanField("Не требует ответа", default=False)
 
     class Meta:
         verbose_name = "Сообщение"

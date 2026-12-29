@@ -22,7 +22,9 @@ def reply_exists_subquery():
 
 def unanswered_messages_qs(qs=None):
     qs = qs if qs is not None else incoming_messages_qs()
-    return qs.annotate(has_reply=Exists(reply_exists_subquery())).filter(has_reply=False)
+    return qs.annotate(has_reply=Exists(reply_exists_subquery())).filter(
+        has_reply=False, no_reply_needed=False
+    )
 
 
 def message_counts():

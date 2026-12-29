@@ -1,0 +1,84 @@
+<!-- Отметка «Не требует ответа» для входящих сообщений -->
+<style>
+    .no-reply-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 9px;
+        font-size: 11px;
+        line-height: 1.4;
+        border-radius: 10px;
+        border: 1px solid var(--border-color);
+        background: var(--bg-hover);
+        color: var(--text-muted);
+        cursor: pointer;
+        white-space: nowrap;
+    }
+    .no-reply-btn:hover { border-color: var(--accent); color: var(--text-main); }
+    .no-reply-btn.active {
+        background: rgba(34, 197, 94, 0.15);
+        border-color: #22c55e;
+        color: #16a34a;
+        font-weight: 600;
+    }
+    .no-reply-btn:disabled { opacity: 0.6; cursor: wait; }
+</style>
+
+<script>
+(function () {
+    if (window.__noReplyInit) return;
+    window.__noReplyInit = true;
+
+    function setBtnState(btn, active) {
+        btn.dataset.noReplyNeeded = active ? '1' : '0';
+        btn.classList.toggle('active', active);
+        btn.textContent = active ? '✓ Не требует ответа' : 'Не требует ответа';
+        btn.title = active
+            ? 'Ответ не нужен. Нажмите, чтобы вернуть в «Ждут ответа»'
+            : 'Отметить, что ответ не требуется';
+    }
+
+    window.buildNoReplyButton = function (msg) {
+        if (!msg || msg.direction !== 'in' || msg.has_reply) return null;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'no-reply-btn';
+        btn.dataset.messageId = msg.id;
+        btn.onclick = function () { window.toggleNoReplyNeeded(msg.id, btn); };
+        setBtnState(btn, Boolean(msg.no_reply_needed));
+        return btn;
+    };
+
+    window.toggleNoReplyNeeded = async function (messageId, btn) {
+        if (btn) btn.disabled = true;
+        try {
+            const csrfEl = document.querySelector('input[name="csrfmiddlewaretoken"]');
+            const res = await fetch(`/api/message/${messageId}/no-reply-needed/`, {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrfEl ? csrfEl.value : '' }
+            });
+            const data = await res.json();
+            if (data.status !== 'success') throw new Error(data.message || 'Ошибка');
+            if (btn) setBtnState(btn, Boolean(data.no_reply_needed));
+            if (data.unanswered_count !== undefined) {
+                document.querySelectorAll('[data-filter-count="unanswered"]').forEach(el => {
+                    el.textContent = String(data.unanswered_count);
+                });
+                const unansweredBadge = document.getElementById('unanswered-badge');
+                if (unansweredBadge) {
+                    const n = Number(data.unanswered_count || 0);
+                    unansweredBadge.textContent = String(n);
+                    unansweredBadge.style.display = n > 0 ? 'inline-block' : 'none';
+                }
+            }
+            if (typeof window.refreshUnreadCounts === 'function') {
+                window.refreshUnreadCounts();
+            }
+        } catch (e) {
+            if (typeof showToast === 'function') showToast('Не удалось обновить отметку', 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    };
+})();
+</script>

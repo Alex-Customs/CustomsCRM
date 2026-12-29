@@ -426,15 +426,22 @@
             <h3>💬 Переписка с клиентом</h3>
             
             <div style="max-height: 400px; overflow-y: auto; padding-right: 5px;">
-                {% for msg in deal.messages.all %}
+                {% for msg in messages_list %}
                 {% if not msg.is_rejected %}
                     <div class="deal-message-card" id="deal-msg-{{ msg.id }}" style="background: var(--bg-main); padding: 12px; border-radius: 8px; margin-bottom: 10px; border-left: 3px solid {% if msg.direction == 'in' %}var(--accent){% else %}var(--warning){% endif %};">
                         {% if msg.direction == 'in' %}
-                            <button type="button" onclick="rejectDealMessage({{ msg.id }})"
-                                    title="Отклонить сообщение только от этой сделки"
-                                    style="float: right; background: transparent; border: 1px solid var(--border-color); color: var(--text-muted); border-radius: 6px; padding: 2px 8px; font-size: 11px; cursor: pointer;">
-                                ✕ Отклонить от сделки
-                            </button>
+                            <div style="float: right; display: flex; gap: 6px; align-items: center; margin-left: 8px;">
+                                <button type="button" class="no-reply-btn {% if msg.no_reply_needed %}active{% endif %}"
+                                        onclick="toggleNoReplyNeeded({{ msg.id }}, this)"
+                                        title="{% if msg.no_reply_needed %}Ответ не нужен. Нажмите, чтобы вернуть в «Ждут ответа»{% else %}Отметить, что ответ не требуется{% endif %}">
+                                    {% if msg.no_reply_needed %}✓ Не требует ответа{% else %}Не требует ответа{% endif %}
+                                </button>
+                                <button type="button" onclick="rejectDealMessage({{ msg.id }})"
+                                        title="Отклонить сообщение только от этой сделки"
+                                        style="background: transparent; border: 1px solid var(--border-color); color: var(--text-muted); border-radius: 6px; padding: 2px 8px; font-size: 11px; cursor: pointer;">
+                                    ✕ Отклонить от сделки
+                                </button>
+                            </div>
                         {% endif %}
                         <div style="display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 12px;">
                             <div>

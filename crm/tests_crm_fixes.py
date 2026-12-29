@@ -17,6 +17,7 @@ from crm.forms import BrokerContractForm, BrokerInvoiceForm
 from crm.models import (
     Broker, BrokerContract, BrokerInvoice, Company, ContactPerson, Deal, DealLink,
 )
+from messaging.counters import message_counts, unanswered_messages_qs
 from messaging.models import Channel, Message
 
 
@@ -654,3 +655,75 @@ class AudioTranscriptionTests(TestCase):
             'q': 'квитанция',
         })
         self.assertEqual(len(search.json()['messages']), 1)
+
+
+class NoReplyNeededTests(TestCase):
+    def setUp(self):
+        gs, _ = GlobalSettings.objects.get_or_create(
+            id=1, defaults={'modules_enabled': ['crm', 'messaging']}
+        )
+        gs.modules_enabled = list(set(gs.modules_enabled or []) | {'messaging'})
+        gs.save(update_fields=['modules_enabled'])
+        self.user = User.objects.create_superuser('noreply_admin', 'noreply@example.com', 'pass')
+        self.client.force_login(self.user)
+        self.channel = Channel.objects.create(name='Wazzup TG', channel_type='telegram')
+        self.msg = Message.objects.create(
+            channel=self.channel, direction='in', sender='Клиент', recipient='CRM',
+            text='Спасибо, всё понятно', external_chat_id='chat-no-reply',
+        )
+        self.answered = Message.objects.create(
+            channel=self.channel, direction='in', sender='Клиент', recipient='CRM',
+            text='Есть ответ', external_chat_id='chat-answered',
+        )
+        self.out = Message.objects.create(
+            channel=self.channel, direction='out', sender='CRM', recipient='Клиент',
+            text='Ответ', external_chat_id='chat-answered',
+        )
+
+    def test_toggle_excludes_message_from_unanswered_everywhere(self):
+        url = reverse('toggle_no_reply_needed', args=[self.msg.id])
+        self.assertEqual(self.client.get(url).status_code, 405)
+
+        resp = self.client.post(url)
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data['status'], 'success')
+        self.assertTrue(data['no_reply_needed'])
+        self.assertEqual(data['unanswered_count'], 0)
+
+        self.msg.refresh_from_db()
+        self.assertTrue(self.msg.no_reply_needed)
+        self.assertEqual(message_counts()['unanswered_count'], 0)
+        self.assertFalse(unanswered_messages_qs().exists())
+
+        self.assertEqual(
+            [c['chat_id'] for c in self.client.get(reverse('messages_inbox') + '?filter=unanswered').context['chats']],
+            [],
+        )
+        self.assertEqual(
+            list(self.client.get(reverse('unassigned_messages') + '?filter=unanswered').context['messages']),
+            [],
+        )
+
+        hist = self.client.get(reverse('get_chat_history'), {
+            'channel_id': str(self.channel.id), 'chat_id': 'chat-no-reply',
+        })
+        self.assertTrue(hist.json()['messages'][0]['no_reply_needed'])
+        self.assertFalse(hist.json()['messages'][0]['has_reply'])
+
+        # Повторный нажатие возвращает сообщение в «Ждут ответа»
+        resp2 = self.client.post(url)
+        self.assertFalse(resp2.json()['no_reply_needed'])
+        self.assertEqual(resp2.json()['unanswered_count'], 1)
+        self.assertEqual(message_counts()['unanswered_count'], 1)
+
+    def test_button_rendered_and_requires_login(self):
+        html = self.client.get(reverse('unassigned_messages')).content.decode('utf-8')
+        self.assertIn('toggleNoReplyNeeded', html)
+        self.assertIn('Не требует ответа', html)
+        self.assertTrue(hasattr(self.msg, 'no_reply_needed'))
+
+        self.client.logout()
+        resp = self.client.post(reverse('toggle_no_reply_needed', args=[self.msg.id]))
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn('/login/', resp['Location'])

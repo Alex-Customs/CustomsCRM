@@ -760,10 +760,18 @@
                             }
                         }
 
+                        const footer = document.createElement('div');
+                        footer.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:5px;';
                         const timeSpan = document.createElement('span');
                         timeSpan.className = 'msg-time';
+                        timeSpan.style.marginTop = '0';
                         timeSpan.innerText = msg.created_at;
-                        bubble.appendChild(timeSpan);
+                        footer.appendChild(timeSpan);
+                        if (typeof window.buildNoReplyButton === 'function') {
+                            const noReplyBtn = window.buildNoReplyButton(msg);
+                            if (noReplyBtn) footer.appendChild(noReplyBtn);
+                        }
+                        bubble.appendChild(footer);
                         
                         container.appendChild(bubble);
                     });

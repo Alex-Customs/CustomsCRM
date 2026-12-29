@@ -893,7 +893,9 @@ def deal_detail(request, deal_id):
         can_add_invoice = True
 
     deal.messages.filter(direction='in', is_read=False).update(is_read=True)
-    messages_list = deal.messages.select_related('channel', 'author', 'contact').all()
+    messages_list = deal.messages.select_related('channel', 'author', 'contact').annotate(
+        has_reply=Exists(reply_exists_subquery())
+    ).order_by('-created_at')
     for msg in messages_list:
         msg.attachments = _normalize_attachments(msg.attachments)
         msg.attachments_json = json.dumps(msg.attachments, ensure_ascii=False)
@@ -2955,7 +2957,7 @@ def messages_inbox(request):
                 chats[key]['new_count'] += 1
             if msg.deal_id is None:
                 chats[key]['unassigned_count'] += 1
-            if not msg.has_reply:
+            if not msg.has_reply and not msg.no_reply_needed:
                 chats[key]['unanswered_count'] += 1
 
     chat_list = list(chats.values())
@@ -2992,11 +2994,13 @@ def get_chat_history(request):
 
     messages = Message.objects.filter(
         channel_id=channel_id, external_chat_id=chat_id
-    ).order_by('created_at')
+    ).annotate(has_reply=Exists(reply_exists_subquery())).order_by('created_at')
     if not messages.exists():
         messages = Message.objects.filter(
             channel_id=channel_id
-        ).filter(Q(sender=chat_id) | Q(recipient=chat_id)).order_by('created_at')
+        ).filter(Q(sender=chat_id) | Q(recipient=chat_id)).annotate(
+            has_reply=Exists(reply_exists_subquery())
+        ).order_by('created_at')
 
     # Активные сделки чата + сообщение для создания сделки
     chat_messages = list(messages)
@@ -3061,6 +3065,8 @@ def get_chat_history(request):
         'attachments': _normalize_attachments(m.attachments),
         'chat_type': m.chat_type or '',
         'chat_id': m.external_chat_id or '',
+        'has_reply': bool(getattr(m, 'has_reply', False)),
+        'no_reply_needed': m.no_reply_needed,
     } for m in messages]
     return JsonResponse({
         'status': 'success', 'messages': data, 'query': q,
@@ -3093,6 +3099,22 @@ def transcribe_message(request, message_id):
     msg.transcription_error = ''
     msg.save(update_fields=['transcription', 'transcription_error'])
     return JsonResponse({'status': 'success', 'text': msg.transcription})
+
+
+@login_required
+@require_POST
+def toggle_no_reply_needed(request, message_id):
+    """Отметить входящее сообщение как «не требует ответа» (или отменить отметку)."""
+    msg = get_object_or_404(Message, pk=message_id)
+    msg.no_reply_needed = not msg.no_reply_needed
+    msg.save(update_fields=['no_reply_needed'])
+    return JsonResponse({
+        'status': 'success',
+        'id': msg.id,
+        'no_reply_needed': msg.no_reply_needed,
+        'unanswered_count': message_counts()['unanswered_count'],
+    })
+
 
 @csrf_exempt
 def telegram_webhook(request, channel_id):
@@ -5841,7 +5863,7 @@ def unassigned_messages(request):
     if quick_filter == 'new':
         messages_list = messages_list.filter(id__in=new_ids)
     elif quick_filter == 'unanswered':
-        messages_list = messages_list.filter(has_reply=False)
+        messages_list = messages_list.filter(has_reply=False, no_reply_needed=False)
     messages_list = list(messages_list)
     for msg in messages_list:
         msg.has_attachments = bool(_normalize_attachments(msg.attachments))
