@@ -3244,6 +3244,7 @@ def wazzup_webhook(request):
 
             channel = Channel.objects.filter(wazzup_channel_id=wazzup_channel_id).first()
             if not channel:
+                print(f"[WAZZUP] SKIP unknown channelId={wazzup_channel_id} isEcho={is_echo}")
                 continue
 
             # Сначала ищем контакт в карточке компании клиента (по chatId/телефону/username)
@@ -3278,7 +3279,7 @@ def wazzup_webhook(request):
             # Входящие: по одной копии на открытую сделку компании.
             # Echo (isEcho=true): исходящее, отправленное не из CRM (другой мессенджер/телефон) —
             # сохраняем как out, чтобы в CRM была полная переписка.
-            create_inbound_messages(
+            saved = create_inbound_messages(
                 channel,
                 text=text,
                 sender=echo_sender if is_echo else (sender_name or chat_id),
@@ -3291,6 +3292,8 @@ def wazzup_webhook(request):
                 attachments=attachments_json,
                 direction='out' if is_echo else 'in',
             )
+            print(f"[WAZZUP] SAVED dir={'out' if is_echo else 'in'} "
+                  f"messageId={message_id} chatId={chat_id} rows={len(saved)}")
 
         return JsonResponse({'status': 'ok'})
 
