@@ -3070,7 +3070,10 @@ def get_chat_history(request):
         'transcription_error': m.transcription_error or '',
         'sender': m.sender,
         'recipient': m.recipient,
-        'author_name': m.author.get_full_name() if m.author else 'CRM',
+        'author_name': (
+            m.author.get_full_name() if m.author
+            else (m.sender if m.direction == 'out' and m.sender and m.sender != 'CRM' else 'CRM')
+        ),
         'created_at': m.created_at.strftime('%d.%m.%Y %H:%M'),
         'attachments': _normalize_attachments(m.attachments),
         'chat_type': m.chat_type or '',
@@ -3167,6 +3170,18 @@ def telegram_webhook(request, channel_id):
     return JsonResponse({'ok': True})
 
 
+def _wazzup_echo_sender(m):
+    """Имя сотрудника/оператора из эхо-сообщения Wazzup (ответ из другого мессенджера)."""
+    for key in ('userName', 'operatorName', 'managerName', 'authorName', 'senderName',
+                'user', 'operator', 'sender'):
+        val = m.get(key)
+        if isinstance(val, dict):
+            val = val.get('name') or val.get('fullName') or val.get('username')
+        if isinstance(val, str) and val.strip() and val.strip().lower() != 'crm':
+            return val.strip()
+    return 'CRM'
+
+
 @csrf_exempt
 def wazzup_webhook(request):
     if request.method != 'POST':
@@ -3186,14 +3201,12 @@ def wazzup_webhook(request):
             return JsonResponse({'status': 'error', 'message': 'Invalid JSON'}, status=400)
 
         for m in data.get('messages', []):
-            # Пропускаем эхо исходящих
-            if m.get('isEcho'):
-                continue
             msg_type = (m.get('type') or 'text').lower()
             # Пропускаем системные/неподдерживаемые, но принимаем медиа
             if msg_type in ('system', 'unknown'):
                 continue
 
+            is_echo = bool(m.get('isEcho'))
             wazzup_channel_id = m.get('channelId')
             chat_id = m.get('chatId')
             chat_type = m.get('chatType', 'whatsapp')
@@ -3205,6 +3218,13 @@ def wazzup_webhook(request):
             phone = contact_data.get('phone') or ''
             avatar_url = contact_data.get('avatarUri') or ''
             username = contact_data.get('username') or ''
+            if is_echo:
+                # В эхо contact — это клиент, а отправитель — сотрудник; не подменяем имя контакта
+                lookup_contact_data = {k: v for k, v in contact_data.items() if k != 'name'}
+                echo_sender = _wazzup_echo_sender(m)
+            else:
+                lookup_contact_data = contact_data
+                echo_sender = 'CRM'
 
             attachments = _wazzup_message_attachments(m)
             attachments_json = json.dumps(attachments, ensure_ascii=False) if attachments else None
@@ -3228,44 +3248,48 @@ def wazzup_webhook(request):
 
             # Сначала ищем контакт в карточке компании клиента (по chatId/телефону/username)
             company_contact = find_company_contact(
-                chat_id=chat_id, phone=phone, username=username, name=sender_name
+                chat_id=chat_id, phone=phone, username=username,
+                name=lookup_contact_data.get('name') or '',
             )
             contact = company_contact or ContactPerson.objects.filter(external_chat_id=chat_id).first()
-            if not contact:
-                contact = ContactPerson.objects.create(
-                    full_name=sender_name or chat_id,
-                    phone=phone or (chat_id if chat_id and chat_id[0].isdigit() else None),
-                    external_chat_id=chat_id,
-                    avatar_url=avatar_url or None,
-                    company=None,
-                )
-            else:
-                changed = []
-                if sender_name and contact.full_name != sender_name:
-                    contact.full_name = sender_name
-                    changed.append('full_name')
-                if phone and contact.phone != phone:
-                    contact.phone = phone
-                    changed.append('phone')
-                if avatar_url and contact.avatar_url != avatar_url:
-                    contact.avatar_url = avatar_url
-                    changed.append('avatar_url')
-                if changed:
-                    contact.save(update_fields=changed)
+            if not is_echo:
+                if not contact:
+                    contact = ContactPerson.objects.create(
+                        full_name=sender_name or chat_id,
+                        phone=phone or (chat_id if chat_id and chat_id[0].isdigit() else None),
+                        external_chat_id=chat_id,
+                        avatar_url=avatar_url or None,
+                        company=None,
+                    )
+                else:
+                    changed = []
+                    if sender_name and contact.full_name != sender_name:
+                        contact.full_name = sender_name
+                        changed.append('full_name')
+                    if phone and contact.phone != phone:
+                        contact.phone = phone
+                        changed.append('phone')
+                    if avatar_url and contact.avatar_url != avatar_url:
+                        contact.avatar_url = avatar_url
+                        changed.append('avatar_url')
+                    if changed:
+                        contact.save(update_fields=changed)
 
-            # Контакт из карточки компании клиента -> привязываем ко всем открытым сделкам.
-            # Точный chatType сохраняем, чтобы ответ ушёл в тот же чат/группу.
+            # Входящие: по одной копии на открытую сделку компании.
+            # Echo (isEcho=true): исходящее, отправленное не из CRM (другой мессенджер/телефон) —
+            # сохраняем как out, чтобы в CRM была полная переписка.
             create_inbound_messages(
                 channel,
                 text=text,
-                sender=sender_name or chat_id,
-                recipient='CRM',
+                sender=echo_sender if is_echo else (sender_name or chat_id),
+                recipient=chat_id if is_echo else 'CRM',
                 chat_id=chat_id,
                 message_id=message_id,
                 chat_type=chat_type,
                 contact=contact,
-                contact_data=contact_data,
+                contact_data=lookup_contact_data,
                 attachments=attachments_json,
+                direction='out' if is_echo else 'in',
             )
 
         return JsonResponse({'status': 'ok'})

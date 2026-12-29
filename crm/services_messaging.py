@@ -234,30 +234,97 @@ def create_inbound_messages(
     channel, *, text, sender, recipient='CRM',
     chat_id='', message_id='', chat_type='',
     contact=None, company=None, contact_data=None, attachments=None,
+    direction='in',
 ):
     """
-    Сохраняет входящее сообщение: по одной копии на каждую открытую сделку компании,
-    к которой привязан контакт. Если открытых сделок нет — оставляет в «Неразобранных».
-    Возвращает список созданных Message.
+    Сохраняет сообщение Wazzup.
+
+    direction='in' — по одной копии на каждую открытую сделку компании контакта;
+                     если открытых сделок нет — в «Неразобранных».
+    direction='out' (эхо ответов из других мессенджеров/приложений) — одна запись
+                     на чат, чтобы не дублировать сообщение в переписке.
+
+    Возвращает список созданных/обновлённых Message.
     """
     contact_data = contact_data or {}
-    found = find_company_contact(
-        chat_id=chat_id,
-        phone=contact_data.get('phone') or (contact.phone if contact else ''),
-        username=contact_data.get('username') or '',
-        email=contact_data.get('email') or (contact.email if contact else ''),
-        name=contact_data.get('name') or (contact.full_name if contact else ''),
-    )
-    if found:
-        contact = found
-        company = found.company
+    if direction == 'out' and contact and contact.company_id:
+        found = contact
+        company = contact.company
+    else:
+        found = find_company_contact(
+            chat_id=chat_id,
+            phone=contact_data.get('phone') or (contact.phone if contact else ''),
+            username=contact_data.get('username') or '',
+            email=contact_data.get('email') or (contact.email if contact else ''),
+            name=contact_data.get('name') or ((contact.full_name if contact else '') if direction == 'in' else ''),
+        )
+        if found:
+            contact = found
+            company = found.company
 
     if not company and contact and contact.company_id:
         company = contact.company
 
+    ext_id = str(message_id) if message_id else None
+
+    if direction == 'out':
+        from django.utils import timezone
+
+        qs = Message.objects.filter(
+            channel=channel, direction='out', external_chat_id=chat_id or None,
+        )
+        existing = None
+        if ext_id:
+            existing = qs.filter(external_id=ext_id).first()
+        if not existing:
+            # Wazzup иногда присылает другой messageId в эхо, чем вернул API отправки
+            existing = qs.filter(
+                text=text, created_at__gte=timezone.now() - timezone.timedelta(minutes=5),
+            ).first()
+
+        deal = resolve_deal_for_message(channel, chat_id, contact=contact)
+        if existing:
+            update_fields = []
+            for field, value in (
+                ('external_id', ext_id),
+                ('chat_type', chat_type or None),
+                ('contact', contact),
+                ('company', company),
+                ('deal', deal),
+                ('attachments', attachments),
+            ):
+                if value and not getattr(existing, field):
+                    setattr(existing, field, value)
+                    update_fields.append(field)
+            if update_fields:
+                existing.save(update_fields=update_fields)
+            result = [existing]
+        else:
+            result = [Message.objects.create(
+                channel=channel,
+                direction='out',
+                is_read=True,
+                external_id=ext_id,
+                external_chat_id=chat_id or None,
+                chat_type=chat_type or None,
+                sender=sender,
+                recipient=chat_id or recipient,
+                text=text,
+                contact=contact,
+                company=company,
+                deal=deal,
+                attachments=attachments,
+            )]
+
+        # Ответ дан в другом мессенджере => входящие этого чата уже просмотрены
+        if chat_id:
+            Message.objects.filter(
+                channel=channel, external_chat_id=chat_id, direction='in', is_read=False,
+            ).update(is_read=True)
+        return result
+
     deals = get_open_deals_for_contact(contact)
     targets = deals or [None]
-    ext_id = str(message_id) if message_id else None
 
     created = []
     for deal in targets:
