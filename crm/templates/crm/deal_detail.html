@@ -431,11 +431,13 @@
                     <div class="deal-message-card" id="deal-msg-{{ msg.id }}" style="background: var(--bg-main); padding: 12px; border-radius: 8px; margin-bottom: 10px; border-left: 3px solid {% if msg.direction == 'in' %}var(--accent){% else %}var(--warning){% endif %};">
                         {% if msg.direction == 'in' %}
                             <div style="float: right; display: flex; gap: 6px; align-items: center; margin-left: 8px;">
+                                {% if not msg.has_reply %}
                                 <button type="button" class="no-reply-btn {% if msg.no_reply_needed %}active{% endif %}"
                                         onclick="toggleNoReplyNeeded({{ msg.id }}, this)"
                                         title="{% if msg.no_reply_needed %}Ответ не нужен. Нажмите, чтобы вернуть в «Ждут ответа»{% else %}Отметить, что ответ не требуется{% endif %}">
                                     {% if msg.no_reply_needed %}✓ Не требует ответа{% else %}Не требует ответа{% endif %}
                                 </button>
+                                {% endif %}
                                 <button type="button" onclick="rejectDealMessage({{ msg.id }})"
                                         title="Отклонить сообщение только от этой сделки"
                                         style="background: transparent; border: 1px solid var(--border-color); color: var(--text-muted); border-radius: 6px; padding: 2px 8px; font-size: 11px; cursor: pointer;">
