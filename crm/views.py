@@ -5649,11 +5649,14 @@ def my_tasks(request):
     else:
         request.session['my_tasks_view'] = view_type
 
+    now = timezone.now()
     return render(request, 'crm/my_tasks.html', {
         'overdue': overdue,
         'today_tasks': today_tasks,
         'tomorrow_tasks': tomorrow_tasks,
         'week_tasks': week_tasks,
+        'now': now,
+        'soon_threshold': now + datetime.timedelta(minutes=30),
         'view_type': view_type,
         'total_count': tasks_qs.count(),
         'is_manager': is_manager,

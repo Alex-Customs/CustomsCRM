@@ -17,7 +17,7 @@
         <div class="form-group">{{ form.end_date.label }} {{ form.end_date }}</div>
         <button type="submit" class="btn" style="background: var(--accent); color: #fff;">💾 Сохранить</button>
         {% url 'projects_list' as projects_url %}
-        <a href="#" onclick="if(window.history.length>1){window.history.back();}else{window.location.href='{{ projects_url }}';} return false;" class="btn" style="background: var(--bg-hover); color: var(--text-main);">← Назад</a>
+        <a href="{{ projects_url }}" class="btn" style="background: var(--bg-hover); color: var(--text-main); text-decoration: none;">← Назад</a>
     </form>
 </div>
 {% endblock %}

@@ -135,6 +135,8 @@ def get_unread_count(request):
             'chat_id': latest.get('external_chat_id') or '',
         }
 
+    from crm.services_task_badges import task_badge_counts
+
     return JsonResponse({
         'count': count,
         'incoming_new_count': incoming_new_count,
@@ -142,6 +144,7 @@ def get_unread_count(request):
         'unassigned_count': unassigned_count,
         'latest_incoming': latest_payload,
         'latest_incoming_id': latest['id'] if latest else 0,
+        **task_badge_counts(request.user),
     })
 
 

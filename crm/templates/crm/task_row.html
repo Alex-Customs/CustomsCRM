@@ -1,4 +1,5 @@
-<div style="display: flex; justify-content: space-between; align-items: center; padding: 12px; border-bottom: 1px solid var(--border-color);">
+<div class="{% if not task.is_completed and task.due_date < now %}task-row-overdue{% elif not task.is_completed and task.due_date <= soon_threshold %}task-row-soon{% endif %}"
+     style="display: flex; justify-content: space-between; align-items: center; padding: 12px; border-bottom: 1px solid var(--border-color);">
     <div style="display: flex; align-items: center; gap: 10px; flex: 1;">
         <input type="checkbox" class="task-checkbox" data-id="{{ task.id }}" style="width: 18px; height: 18px; cursor: pointer;">
         <div>

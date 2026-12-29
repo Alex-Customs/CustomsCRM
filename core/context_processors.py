@@ -1,3 +1,4 @@
+from crm.services_task_badges import task_badge_counts
 from messaging.counters import incoming_messages_qs, message_counts
 from messaging.models import InternalMessage
 from .models import GlobalSettings
@@ -13,8 +14,13 @@ def unread_messages(request):
             'incoming_new_count': counts['incoming_new_count'],
             'unanswered_count': counts['unanswered_count'],
             'latest_incoming_id': latest_id,
+            **task_badge_counts(request.user),
         }
-    return {'unread_chat_count': 0, 'incoming_new_count': 0, 'unanswered_count': 0, 'latest_incoming_id': 0}
+    return {
+        'unread_chat_count': 0, 'incoming_new_count': 0, 'unanswered_count': 0,
+        'latest_incoming_id': 0,
+        'today_tasks_count': 0, 'soon_tasks_count': 0, 'overdue_tasks_count': 0,
+    }
 
 def global_settings(request):
     try:

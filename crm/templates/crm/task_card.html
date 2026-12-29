@@ -1,4 +1,5 @@
-<div style="background: var(--bg-main); border-radius: 6px; padding: 12px; margin-bottom: 10px; border-left: 3px solid var(--border-color);">
+<div class="{% if not task.is_completed and task.due_date <= soon_threshold %}task-card-soon{% endif %}"
+     style="background: var(--bg-main); border-radius: 6px; padding: 12px; margin-bottom: 10px; border-left: 3px solid var(--border-color);">
     <div style="display: flex; justify-content: space-between; align-items: flex-start;">
         <div style="font-weight: bold; color: var(--text-main); font-size: 13px; margin-bottom: 5px; cursor: pointer;"
              onclick="window.location='{% url 'task_edit' task.id %}'">
