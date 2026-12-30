@@ -183,6 +183,9 @@ urlpatterns = [
 
     # Декларация
     path('settings/declaration-layout/', views.declaration_layout_settings, name='declaration_layout_settings'),
+    path('settings/declaration-explanations/', views.declaration_graph_explanations_settings, name='declaration_graph_explanations_settings'),
+    path('api/declaration-explanations/<str:graph_code>/', views.declaration_graph_explanation_api, name='declaration_graph_explanation_api'),
+    path('api/declaration-explanations/attachments/<int:attachment_id>/delete/', views.declaration_graph_explanation_attachment_delete, name='declaration_graph_explanation_attachment_delete'),
     path('declarations/', views.declaration_list, name='declaration_list'),
     path('declarations/create/', views.declaration_create, name='declaration_create'),
     path('declarations/create/<int:deal_id>/', views.declaration_create, name='declaration_create_for_deal'),

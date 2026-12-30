@@ -316,12 +316,40 @@ class CustomsDocument(models.Model):
 #  НАСТРОЙКИ РАСКЛАДКИ ДЕКЛАРАЦИИ
 # ============================================================
 
+class DeclarationGraphExplanation(models.Model):
+    """Общее пояснение к графе ДТ (для всех деклараций)."""
+
+    graph_code = models.CharField(
+        "Код графы", max_length=10, unique=True, db_index=True
+    )
+    title = models.CharField("Заголовок", max_length=200, blank=True)
+    text = models.TextField("Текст пояснения", blank=True)
+    updated_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='declaration_graph_explanations', verbose_name="Изменил"
+    )
+    updated_at = models.DateTimeField("Дата изменения", auto_now=True)
+
+    class Meta:
+        verbose_name = "Пояснение к графе ДТ"
+        verbose_name_plural = "Пояснения к графам ДТ"
+        ordering = ['graph_code']
+
+    def __str__(self):
+        return f"Пояснение к графе {self.graph_code}"
+
+
 class DeclarationGraphAttachment(models.Model):
-    """Вложение (картинка/файл) к конкретной графе декларации."""
+    """Вложение (картинка/файл) к пояснению графы ДТ."""
 
     declaration = models.ForeignKey(
-        Declaration, on_delete=models.CASCADE,
-        related_name='graph_attachments', verbose_name="Декларация"
+        Declaration, on_delete=models.CASCADE, null=True, blank=True,
+        related_name='graph_attachments', verbose_name="Декларация (устар.)"
+    )
+    explanation = models.ForeignKey(
+        DeclarationGraphExplanation, on_delete=models.CASCADE,
+        null=True, blank=True, related_name='attachments',
+        verbose_name="Пояснение к графе"
     )
     graph_code = models.CharField("Код графы", max_length=10, db_index=True)
     file = models.FileField("Файл", upload_to='declaration_graphs/%Y/%m/')
@@ -334,8 +362,8 @@ class DeclarationGraphAttachment(models.Model):
     created_at = models.DateTimeField("Дата", auto_now_add=True)
 
     class Meta:
-        verbose_name = "Вложение графы ДТ"
-        verbose_name_plural = "Вложения граф ДТ"
+        verbose_name = "Вложение пояснения графы ДТ"
+        verbose_name_plural = "Вложения пояснений граф ДТ"
         ordering = ['created_at']
 
     @property
@@ -349,7 +377,7 @@ class DeclarationGraphAttachment(models.Model):
         return self.original_name or (self.file.name.rsplit('/', 1)[-1] if self.file else '')
 
     def __str__(self):
-        return f"ДТ {self.declaration_id} графа {self.graph_code}: {self.filename}"
+        return f"Графа {self.graph_code}: {self.filename}"
 
 
 class DeclarationFieldSettings(models.Model):

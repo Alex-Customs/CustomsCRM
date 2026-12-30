@@ -1,0 +1,339 @@
+{% extends 'crm/base.html' %}
+{% block title %}Пояснения к графам ДТ — CRM{% endblock %}
+
+{% block extra_css %}
+<style>
+    .expl-layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 18px; align-items: start; }
+    @media (max-width: 800px) { .expl-layout { grid-template-columns: 1fr; } }
+    .expl-panel {
+        background: var(--bg-panel); border: 1px solid var(--border-color);
+        border-radius: 10px; padding: 16px;
+    }
+    .expl-sidebar { position: sticky; top: 10px; }
+    .expl-sidebar h3, .expl-main h3 { margin: 0 0 12px 0; color: var(--accent); font-size: 15px; }
+    .expl-search {
+        width: 100%; box-sizing: border-box; margin-bottom: 10px; padding: 8px 10px;
+        background: var(--bg-main); border: 1px solid var(--border-color);
+        border-radius: 6px; color: var(--text-main); font-family: inherit; font-size: 13px;
+    }
+    .expl-list { max-height: 65vh; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+    .expl-graph-btn {
+        display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+        padding: 7px 9px; border-radius: 6px; border: 1px solid transparent;
+        background: transparent; color: var(--text-main); cursor: pointer;
+        font-family: inherit; font-size: 13px;
+    }
+    .expl-graph-btn:hover { background: var(--bg-hover); }
+    .expl-graph-btn.active { background: rgba(76,175,80,0.14); border-color: var(--accent); }
+    .expl-graph-code {
+        display: inline-block; min-width: 28px; padding: 2px 5px; text-align: center;
+        background: var(--bg-main); border: 1px solid var(--border-color);
+        border-radius: 4px; font-weight: bold; color: var(--accent); font-size: 12px;
+    }
+    .expl-graph-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .expl-graph-flags { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
+    .expl-label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
+    .expl-input, .expl-textarea {
+        width: 100%; box-sizing: border-box; background: var(--bg-main);
+        border: 1px solid var(--border-color); border-radius: 6px;
+        color: var(--text-main); font-family: inherit; font-size: 14px; padding: 10px;
+    }
+    .expl-input:focus, .expl-textarea:focus { outline: none; border-color: var(--accent); }
+    .expl-textarea { min-height: 200px; resize: vertical; line-height: 1.5; }
+    .expl-toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+    .expl-status { font-size: 12px; color: var(--accent); }
+    .expl-files-head {
+        display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between;
+        margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border-color);
+    }
+    .expl-files-head h4 { margin: 0; font-size: 14px; color: var(--text-main); }
+    .expl-hint { font-size: 12px; color: var(--text-muted); margin: 8px 0 12px; }
+    .expl-file-list { display: flex; flex-wrap: wrap; gap: 10px; }
+    .expl-file-item {
+        position: relative; width: 150px; padding: 8px; border: 1px solid var(--border-color);
+        border-radius: 8px; background: var(--bg-main); display: flex; flex-direction: column;
+        align-items: center; gap: 6px;
+    }
+    .expl-file-thumb {
+        width: 100%; height: 95px; object-fit: contain; cursor: zoom-in; border-radius: 4px;
+        background: var(--bg-panel);
+    }
+    .expl-file-icon { width: 100%; height: 95px; display: flex; align-items: center; justify-content: center; font-size: 40px; }
+    .expl-file-name {
+        font-size: 11px; color: var(--text-main); text-align: center; word-break: break-word;
+        text-decoration: none; max-width: 100%;
+    }
+    .expl-file-name:hover { color: var(--accent); }
+    .expl-file-meta { font-size: 10px; color: var(--text-muted); }
+    .expl-file-del {
+        background: rgba(239,68,68,0.12); border: 1px solid var(--danger); color: var(--danger);
+        border-radius: 4px; padding: 3px 8px; cursor: pointer; font-size: 11px; font-family: inherit;
+    }
+    .expl-fullscreen {
+        display: none; position: fixed; inset: 0; z-index: 9999;
+        background: rgba(0,0,0,0.9); align-items: center; justify-content: center; padding: 30px;
+    }
+    .expl-fullscreen.active { display: flex; }
+    .expl-fullscreen img { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .expl-fullscreen button {
+        position: absolute; top: 16px; right: 20px; background: #333; color: #fff;
+        border: none; border-radius: 6px; padding: 8px 14px; cursor: pointer; font-size: 18px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+{% csrf_token %}
+<div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:16px;">
+    <h2 style="margin:0;">📖 Настройки пояснений к графам ДТ</h2>
+    <a href="{% url 'declaration_list' %}" class="btn-secondary">← К декларациям</a>
+    <a href="{% url 'declaration_layout_settings' %}" class="btn-secondary">⚙️ Настройки раскладки</a>
+</div>
+<p style="color: var(--text-muted); margin: 0 0 18px; font-size: 13px;">
+    Пояснения и картинки/файлы к ним общие для всех деклараций. В окне каждой графы они показываются в панели «Пояснения к графе».
+</p>
+
+<div class="expl-layout">
+    <div class="expl-panel expl-sidebar">
+        <h3>Графы ДТ</h3>
+        <input type="text" id="expl-search" class="expl-search" placeholder="Поиск по номеру или названию…">
+        <div class="expl-list" id="expl-list"></div>
+    </div>
+
+    <div class="expl-panel expl-main">
+        <h3 id="expl-title">Графа</h3>
+        <form id="expl-form">
+            <label class="expl-label" for="expl-heading">Заголовок пояснения</label>
+            <input type="text" id="expl-heading" class="expl-input" maxlength="200" placeholder="Заголовок (по умолчанию — название графы)">
+
+            <label class="expl-label" for="expl-text" style="margin-top:14px;">Текст пояснения к графе</label>
+            <textarea id="expl-text" class="expl-textarea" placeholder="Введите пояснение: правила заполнения, ссылки, особенности…"></textarea>
+
+            <div class="expl-toolbar">
+                <button type="submit" class="btn" style="background: var(--accent); padding: 10px 20px; border: none; border-radius: 6px; color: #fff; cursor: pointer; font-weight: bold;">💾 Сохранить пояснение</button>
+                <span class="expl-status" id="expl-status"></span>
+            </div>
+        </form>
+
+        <div class="expl-files-head">
+            <h4>📎 Картинки и файлы к пояснению</h4>
+            <label class="btn-secondary" style="cursor:pointer;">
+                + Добавить картинки/файлы
+                <input type="file" id="expl-file-input" multiple style="display:none;">
+            </label>
+        </div>
+        <div class="expl-hint">Можно загрузить несколько файлов сразу. Картинки показываются превью и открываются на весь экран в пояснении к графе.</div>
+        <div class="expl-file-list" id="expl-file-list"></div>
+    </div>
+</div>
+
+<div class="expl-fullscreen" id="expl-fullscreen" onclick="if(event.target===this) closeExplFullscreen()">
+    <button type="button" onclick="closeExplFullscreen()">✖</button>
+    <img id="expl-fullscreen-img" src="" alt="">
+</div>
+
+<script id="explanations-data" type="application/json">{{ explanations_json|safe }}</script>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const EXPLANATIONS = JSON.parse(document.getElementById('explanations-data').textContent || '{}');
+let activeCode = "{{ selected_code|escapejs }}";
+if (!EXPLANATIONS[activeCode]) activeCode = Object.keys(EXPLANATIONS)[0] || '1';
+
+function explCsrf() {
+    return document.querySelector('input[name="csrfmiddlewaretoken"]')?.value || '';
+}
+function explApiUrl(code) {
+    return '/api/declaration-explanations/' + encodeURIComponent(code) + '/';
+}
+function explDeleteUrl(id) {
+    return '/api/declaration-explanations/attachments/' + encodeURIComponent(id) + '/delete/';
+}
+function escHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function setStatus(text, isError) {
+    const el = document.getElementById('expl-status');
+    if (!el) return;
+    el.textContent = text || '';
+    el.style.color = isError ? 'var(--danger)' : 'var(--accent)';
+}
+function openExplFullscreen(url) {
+    const box = document.getElementById('expl-fullscreen');
+    const img = document.getElementById('expl-fullscreen-img');
+    if (!box || !img) return;
+    img.src = url;
+    box.classList.add('active');
+}
+function closeExplFullscreen() {
+    const box = document.getElementById('expl-fullscreen');
+    const img = document.getElementById('expl-fullscreen-img');
+    if (box) box.classList.remove('active');
+    if (img) img.src = '';
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeExplFullscreen(); });
+
+function renderGraphList() {
+    const list = document.getElementById('expl-list');
+    if (!list) return;
+    const query = (document.getElementById('expl-search')?.value || '').trim().toLowerCase();
+    list.innerHTML = '';
+    Object.keys(EXPLANATIONS).forEach(code => {
+        const item = EXPLANATIONS[code];
+        const hay = (code + ' ' + item.name + ' ' + item.title + ' ' + item.text).toLowerCase();
+        if (query && !hay.includes(query)) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'expl-graph-btn' + (code === activeCode ? ' active' : '');
+        btn.dataset.code = code;
+        const flags = [];
+        if (item.text) flags.push('📝');
+        if (item.attachments && item.attachments.length) flags.push('📎' + item.attachments.length);
+        btn.innerHTML = '<span class="expl-graph-code">' + escHtml(code) + '</span>' +
+            '<span class="expl-graph-name" title="' + escHtml(item.name) + '">' + escHtml(item.name) + '</span>' +
+            '<span class="expl-graph-flags">' + flags.join(' ') + '</span>';
+        btn.onclick = () => selectGraph(code);
+        list.appendChild(btn);
+    });
+}
+
+function renderFiles(item) {
+    const list = document.getElementById('expl-file-list');
+    if (!list) return;
+    list.innerHTML = '';
+    const files = item.attachments || [];
+    if (!files.length) {
+        list.innerHTML = '<span class="expl-hint">Пока нет картинок и файлов.</span>';
+        return;
+    }
+    files.forEach(f => {
+        const box = document.createElement('div');
+        box.className = 'expl-file-item';
+        if (f.is_image) {
+            const img = document.createElement('img');
+            img.className = 'expl-file-thumb';
+            img.src = f.url;
+            img.alt = f.name;
+            img.onclick = () => openExplFullscreen(f.url);
+            box.appendChild(img);
+        } else {
+            const icon = document.createElement('div');
+            icon.className = 'expl-file-icon';
+            icon.textContent = '📄';
+            box.appendChild(icon);
+        }
+        const link = document.createElement('a');
+        link.className = 'expl-file-name';
+        link.href = f.url;
+        link.target = '_blank';
+        link.title = f.name;
+        link.textContent = f.name;
+        box.appendChild(link);
+        const meta = document.createElement('div');
+        meta.className = 'expl-file-meta';
+        meta.textContent = f.created_at || '';
+        box.appendChild(meta);
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'expl-file-del';
+        del.textContent = '✖ Удалить';
+        del.onclick = () => deleteFile(f.id);
+        box.appendChild(del);
+        list.appendChild(box);
+    });
+}
+
+function selectGraph(code) {
+    if (!EXPLANATIONS[code]) return;
+    activeCode = code;
+    const item = EXPLANATIONS[code];
+    document.getElementById('expl-title').textContent = 'Графа ' + code + ' — ' + item.name;
+    document.getElementById('expl-heading').value = item.title || item.name || '';
+    document.getElementById('expl-text').value = item.text || '';
+    setStatus('');
+    renderFiles(item);
+    renderGraphList();
+    try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('graph', code);
+        window.history.replaceState(null, '', url);
+    } catch (e) {}
+}
+
+async function saveExplanation() {
+    const text = document.getElementById('expl-text').value;
+    const title = document.getElementById('expl-heading').value;
+    setStatus('Сохранение…');
+    try {
+        const res = await fetch(explApiUrl(activeCode), {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': explCsrf()},
+            body: JSON.stringify({title: title, text: text}),
+            credentials: 'same-origin',
+        });
+        const data = await res.json();
+        if (data.status !== 'ok') throw new Error(data.message || 'Ошибка сохранения');
+        EXPLANATIONS[activeCode] = data;
+        setStatus('✓ Пояснение сохранено');
+        renderGraphList();
+    } catch (e) {
+        setStatus('Ошибка: ' + e.message, true);
+    }
+}
+
+async function uploadFiles(files) {
+    if (!files || !files.length) return;
+    setStatus('Загрузка файлов…');
+    const fd = new FormData();
+    fd.append('csrfmiddlewaretoken', explCsrf());
+    Array.from(files).forEach(f => fd.append('files', f));
+    try {
+        const res = await fetch(explApiUrl(activeCode), {
+            method: 'POST', body: fd, credentials: 'same-origin',
+        });
+        const data = await res.json();
+        if (data.status !== 'ok') throw new Error(data.message || 'Ошибка загрузки');
+        EXPLANATIONS[activeCode] = data;
+        renderFiles(data);
+        renderGraphList();
+        setStatus('✓ Файлы добавлены');
+    } catch (e) {
+        setStatus('Ошибка: ' + e.message, true);
+    } finally {
+        const input = document.getElementById('expl-file-input');
+        if (input) input.value = '';
+    }
+}
+
+async function deleteFile(id) {
+    if (!window.confirm('Удалить файл из пояснения?')) return;
+    const fd = new FormData();
+    fd.append('csrfmiddlewaretoken', explCsrf());
+    try {
+        const res = await fetch(explDeleteUrl(id), {
+            method: 'POST', body: fd, credentials: 'same-origin',
+        });
+        const data = await res.json();
+        if (data.status !== 'ok') throw new Error(data.message || 'Ошибка удаления');
+        const item = EXPLANATIONS[activeCode];
+        if (item) {
+            item.attachments = (item.attachments || []).filter(a => a.id !== id);
+            renderFiles(item);
+            renderGraphList();
+        }
+        setStatus('✓ Файл удалён');
+    } catch (e) {
+        setStatus('Ошибка: ' + e.message, true);
+    }
+}
+
+document.getElementById('expl-form').addEventListener('submit', e => {
+    e.preventDefault();
+    saveExplanation();
+});
+document.getElementById('expl-search').addEventListener('input', renderGraphList);
+document.getElementById('expl-file-input').addEventListener('change', e => uploadFiles(e.target.files));
+selectGraph(activeCode);
+</script>
+{% endblock %}

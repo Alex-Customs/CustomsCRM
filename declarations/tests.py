@@ -261,3 +261,90 @@ class DeclarationGraphModalTests(TestCase):
         resp = self.client.post(reverse('declaration_blank_scale_save'), {'scale': '500'})
         self.assertEqual(resp.status_code, 400)
 
+
+TEMP_EXPLANATION_ROOT = os.path.join(tempfile.gettempdir(), 'crm_declaration_explanations_test')
+
+
+class DeclarationGraphExplanationTests(TestCase):
+    def setUp(self):
+        from core.models import GlobalSettings
+        GlobalSettings.objects.get_or_create(id=1, defaults={'modules_enabled': ['declarations']})
+        self.user = User.objects.create_superuser('expl_admin', 'admin@example.com', 'pass')
+        self.client.force_login(self.user)
+
+    def test_settings_page_and_form(self):
+        url = reverse('declaration_graph_explanations_settings')
+        resp = self.client.get(url, {'graph': '14'})
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode('utf-8')
+        self.assertIn('Настройки пояснений к графам ДТ', html)
+        self.assertIn('id="expl-file-input"', html)
+        self.assertIn('let activeCode = "14";', html)
+
+        resp = self.client.post(url, {
+            'action': 'save_text', 'graph_code': '14',
+            'title': 'Декларант', 'text': 'Проверить ИНН и ЕГРЮЛ',
+        })
+        self.assertEqual(resp.status_code, 302)
+        from .models import DeclarationGraphExplanation
+        expl = DeclarationGraphExplanation.objects.get(graph_code='14')
+        self.assertEqual(expl.text, 'Проверить ИНН и ЕГРЮЛ')
+        self.assertEqual(expl.updated_by, self.user)
+
+    @override_settings(MEDIA_ROOT=TEMP_EXPLANATION_ROOT)
+    def test_explanation_api_text_files_and_delete(self):
+        import shutil
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from .models import Declaration, DeclarationGraphAttachment
+
+        os.makedirs(TEMP_EXPLANATION_ROOT, exist_ok=True)
+        self.addCleanup(lambda: shutil.rmtree(TEMP_EXPLANATION_ROOT, ignore_errors=True))
+
+        api_url = reverse('declaration_graph_explanation_api', args=['14'])
+        resp = self.client.post(api_url, data='{"title": "Декларант", "text": "Строка 1\\nСтрока 2"}',
+                                content_type='application/json')
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data['status'], 'ok')
+        self.assertEqual(data['text'], 'Строка 1\nСтрока 2')
+        self.assertEqual(data['attachments'], [])
+
+        files = [
+            SimpleUploadedFile('passport.png', b'\x89PNG\r\n\x1a\n', content_type='image/png'),
+            SimpleUploadedFile('rules.pdf', b'%PDF-1.7', content_type='application/pdf'),
+        ]
+        resp = self.client.post(api_url, {'files': files})
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(len(data['attachments']), 2)
+        self.assertTrue(data['attachments'][0]['is_image'])
+        self.assertFalse(data['attachments'][1]['is_image'])
+        self.assertEqual(data['text'], 'Строка 1\nСтрока 2')
+        self.assertEqual(DeclarationGraphAttachment.objects.filter(
+            explanation__graph_code='14', declaration__isnull=True
+        ).count(), 2)
+
+        resp = self.client.get(api_url)
+        self.assertEqual(len(resp.json()['attachments']), 2)
+
+        # В окне графы вложения показываются в панели пояснения, а не в редакторе графы
+        decl = Declaration.objects.create(declarant=self.user)
+        detail = self.client.get(reverse('declaration_detail', args=[decl.id]))
+        self.assertEqual(detail.status_code, 200)
+        html = detail.content.decode('utf-8')
+        self.assertIn('id="graph-explanations-settings-link"', html)
+        self.assertIn('id="graph-explanation-text"', html)
+        self.assertIn('📖 Пояснения к графе', html)
+        self.assertIn('loadGraphExplanation', html)
+        self.assertNotIn('id="graph-attachment-input"', html)
+        self.assertNotIn('📎 Вложения графы', html)
+        self.assertIn('"14": 2', html)
+
+        att_id = data['attachments'][0]['id']
+        del_url = reverse('declaration_graph_explanation_attachment_delete', args=[att_id])
+        self.assertEqual(self.client.get(del_url).status_code, 405)
+        resp = self.client.post(del_url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()['graph_code'], '14')
+        self.assertEqual(len(self.client.get(api_url).json()['attachments']), 1)
+

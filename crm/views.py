@@ -46,7 +46,7 @@ from core.decorators import module_required
 # --- ИМПОРТЫ ИЗ ДЕКЛАРАЦИЙ ---
 from declarations.models import (
     Declaration, DeclarationItem, DeclarationDocument, DeclarationFieldSettings,
-    DeclarationGraphAttachment,
+    DeclarationGraphAttachment, DeclarationGraphExplanation,
 )
 
 # --- ИМПОРТЫ ИЗ HR ---
@@ -324,6 +324,75 @@ BLANK_EXTRA_LABELS = {
     '48': 'Отсрочка платежа',
     '51': 'Предполагаемые органы транзита',
 }
+
+# Все графы, для которых можно настроить пояснение (общие для всех ДТ)
+DECLARATION_GRAPH_NAMES = {
+    '1': 'Декларация',
+    '2': 'Отправитель/Экспортёр',
+    '3': 'Формы',
+    '4': 'Отгрузочные спецификации',
+    '5': 'Всего товаров',
+    '6': 'Всего мест',
+    '7': 'Справочный номер',
+    '8': 'Получатель',
+    '9': 'Лицо, ответственное за финансовое урегулирование',
+    '10': 'Страна первого назначения / последнего отправления',
+    '11': 'Торгующая страна',
+    '12': 'Общая таможенная стоимость',
+    '13': 'Поворотная ведомость',
+    '14': 'Декларант',
+    '15': 'Страна отправления/экспорта',
+    '16': 'Страна происхождения',
+    '17': 'Страна назначения',
+    '18': 'Транспортное средство при отправлении',
+    '19': 'Контейнеры',
+    '20': 'Условия поставки',
+    '21': 'Активное транспортное средство на границе',
+    '22': 'Валюта и общая сумма по счёту',
+    '23': 'Курс валюты',
+    '24': 'Характер сделки',
+    '25': 'Вид транспорта на границе',
+    '26': 'Вид транспорта в стране',
+    '27': 'Место погрузки/разгрузки',
+    '28': 'Финансовые и банковские сведения',
+    '29': 'Таможенный орган',
+    '30': 'Местонахождение товаров',
+    '31': 'Маркировка, места, контейнеры',
+    '32': 'Номер товара',
+    '33': 'Код товара по ТН ВЭД',
+    '34': 'Код страны происхождения',
+    '35': 'Вес брутто (кг)',
+    '36': 'Преференции',
+    '37': 'Процедура',
+    '38': 'Вес нетто (кг)',
+    '39': 'Квота',
+    '40': 'Предшествующий документ',
+    '41': 'Дополнительная единица измерения',
+    '42': 'Цена товара',
+    '43': 'Код МОС',
+    '44': 'Документы',
+    '45': 'Таможенная стоимость',
+    '46': 'Стат. стоимость',
+    '47': 'Исчисление платежей',
+    '48': 'Отсрочка платежа',
+    '49': 'Реквизиты склада',
+    '51': 'Предполагаемые органы транзита',
+    '52': 'Гарантия',
+    '53': 'Орган (и страна) назначения',
+    '54': 'Место и дата',
+    'A': 'Служебные отметки',
+    'B': 'Подробности подсчёта',
+    'C': 'Служебные отметки декларанта',
+    'D': 'Завершение таможенного оформления',
+}
+
+
+def _sorted_graph_codes():
+    extra = set(DeclarationGraphExplanation.objects.values_list('graph_code', flat=True))
+    return sorted(
+        set(DECLARATION_GRAPH_NAMES) | extra,
+        key=lambda c: (0, int(c)) if str(c).isdigit() else (1, str(c)),
+    )
 
 # Каждая строка — список (код графы, ширина в колонках из 12)
 BLANK_FORM_ROWS = [
@@ -4638,10 +4707,7 @@ def declaration_detail(request, declaration_id):
         'blank_map': blank_by_code,
         'fields_by_code': {f['code']: f for f in fields_rendered},
         'declaration_blank_scale': getattr(profile, 'declaration_blank_scale', 0) or 0,
-        'graph_attachment_counts_json': json.dumps({
-            row['graph_code']: row['cnt']
-            for row in declaration.graph_attachments.values('graph_code').annotate(cnt=Count('id'))
-        }, ensure_ascii=False),
+        'graph_attachment_counts_json': json.dumps(_graph_attachment_counts(declaration), ensure_ascii=False),
         'items_data_json': json.dumps([
             {
                 'id': obj.id,
@@ -4895,6 +4961,136 @@ def _graph_attachment_payload(att):
         'is_image': att.is_image,
         'created_at': timezone.localtime(att.created_at).strftime('%d.%m.%Y %H:%M') if att.created_at else '',
     }
+
+
+def _graph_attachment_counts(declaration=None):
+    """Количество вложений пояснений по графам (+ устаревшие вложения этой ДТ)."""
+    qs = DeclarationGraphAttachment.objects.all()
+    if declaration is not None:
+        qs = qs.filter(Q(declaration=declaration) | Q(explanation__isnull=False))
+    counts = {}
+    for row in qs.values('graph_code').annotate(cnt=Count('id')):
+        counts[row['graph_code']] = counts.get(row['graph_code'], 0) + row['cnt']
+    return counts
+
+
+def _explanation_payload(graph_code, explanation=None):
+    graph_code = str(graph_code).strip().upper()[:10]
+    if explanation is None:
+        explanation = DeclarationGraphExplanation.objects.filter(graph_code=graph_code).first()
+    attachments = DeclarationGraphAttachment.objects.filter(
+        explanation__graph_code=graph_code
+    ).select_related('explanation').order_by('created_at', 'id')
+    return {
+        'graph_code': graph_code,
+        'name': DECLARATION_GRAPH_NAMES.get(graph_code, 'Графа ' + graph_code),
+        'title': (explanation.title if explanation else '') or DECLARATION_GRAPH_NAMES.get(graph_code, 'Графа ' + graph_code),
+        'text': explanation.text if explanation else '',
+        'updated_at': timezone.localtime(explanation.updated_at).strftime('%d.%m.%Y %H:%M') if explanation and explanation.updated_at else '',
+        'attachments': [_graph_attachment_payload(att) for att in attachments],
+    }
+
+
+@login_required
+@module_required('declarations', "Модуль «Декларации» отключён.")
+def declaration_graph_explanations_settings(request):
+    """Настроечная форма общих пояснений к графам ДТ и вложений к ним."""
+    codes = _sorted_graph_codes()
+    explanations = {
+        e.graph_code: e for e in DeclarationGraphExplanation.objects.all()
+    }
+    att_counts = {
+        row['graph_code']: row['cnt']
+        for row in DeclarationGraphAttachment.objects.filter(explanation__isnull=False)
+        .values('graph_code').annotate(cnt=Count('id'))
+    }
+
+    if request.method == 'POST' and request.POST.get('action') == 'save_text':
+        code = str(request.POST.get('graph_code') or '').strip().upper()[:10]
+        if code:
+            expl, _ = DeclarationGraphExplanation.objects.get_or_create(graph_code=code)
+            expl.title = (request.POST.get('title') or '')[:200]
+            expl.text = request.POST.get('text') or ''
+            expl.updated_by = request.user
+            expl.save()
+            flash_messages.success(request, f'Пояснение к графе {code} сохранено.')
+            return redirect(f"{reverse('declaration_graph_explanations_settings')}?graph={quote(code)}")
+
+    graphs_data = {
+        code: _explanation_payload(code, explanations.get(code))
+        for code in codes
+    }
+    selected = str(request.GET.get('graph') or request.POST.get('graph_code') or '').strip().upper()[:10]
+    if selected not in graphs_data:
+        selected = codes[0] if codes else '1'
+
+    return render(request, 'crm/declaration_graph_explanations_settings.html', {
+        'graphs': [
+            {
+                'code': code,
+                'name': graphs_data[code]['name'],
+                'has_text': bool(graphs_data[code]['text']),
+                'attachment_count': att_counts.get(code, 0),
+            }
+            for code in codes
+        ],
+        'selected_code': selected,
+        'explanations_json': json.dumps(graphs_data, ensure_ascii=False).replace('<', '\\u003c'),
+    })
+
+
+@login_required
+@module_required('declarations', "Модуль «Декларации» отключён.")
+def declaration_graph_explanation_api(request, graph_code):
+    """Чтение/редактирование пояснения и загрузка картинок/файлов к графе."""
+    code = str(graph_code).strip().upper()[:10]
+    if not code:
+        return JsonResponse({'status': 'error', 'message': 'Не указана графа'}, status=400)
+
+    expl = DeclarationGraphExplanation.objects.filter(graph_code=code).first()
+    if request.method == 'POST':
+        data = request.POST
+        if request.content_type == 'application/json':
+            try:
+                data = json.loads(request.body or b'{}')
+            except (json.JSONDecodeError, TypeError):
+                data = {}
+        if 'text' in data or 'title' in data:
+            expl, _ = DeclarationGraphExplanation.objects.get_or_create(graph_code=code)
+            expl.title = str(data.get('title') or '')[:200]
+            expl.text = str(data.get('text') or '')
+            expl.updated_by = request.user
+            expl.save()
+
+        files = request.FILES.getlist('files') or request.FILES.getlist('file')
+        if files:
+            if expl is None:
+                expl, _ = DeclarationGraphExplanation.objects.get_or_create(graph_code=code)
+            for f in files[:20]:
+                DeclarationGraphAttachment.objects.create(
+                    explanation=expl,
+                    graph_code=code,
+                    file=f,
+                    original_name=(getattr(f, 'name', '') or '')[:255],
+                    content_type=(getattr(f, 'content_type', '') or '')[:100],
+                    uploaded_by=request.user,
+                )
+        return JsonResponse({'status': 'ok', **_explanation_payload(code, expl)})
+
+    return JsonResponse({'status': 'ok', **_explanation_payload(code, expl)})
+
+
+@login_required
+@module_required('declarations', "Модуль «Декларации» отключён.")
+@require_POST
+def declaration_graph_explanation_attachment_delete(request, attachment_id):
+    att = get_object_or_404(
+        DeclarationGraphAttachment, id=attachment_id, explanation__isnull=False
+    )
+    graph_code = att.graph_code
+    att.file.delete(save=False)
+    att.delete()
+    return JsonResponse({'status': 'ok', 'graph_code': graph_code})
 
 
 @login_required

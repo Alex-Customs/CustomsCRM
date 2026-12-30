@@ -1303,21 +1303,21 @@
                 </div>
                 <div id="graph-extra-actions" style="margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap;"></div>
 
+            </div>
+            <div>
+                <div class="graph-hint" id="graph-hint">
+                    <h4>Подсказка</h4>
+                    <p>Выберите значение и нажмите «Записать в графу».</p>
+                </div>
                 <div class="graph-attachments" id="graph-attachments-block">
                     <div class="graph-attachments-head">
-                        <span>📎 Вложения графы</span>
-                        <label class="btn-secondary graph-attach-btn">
-                            + Добавить файлы
-                            <input type="file" id="graph-attachment-input" multiple style="display:none;" onchange="uploadGraphAttachments(this.files)">
-                        </label>
+                        <span>📖 Пояснения к графе</span>
+                        <a id="graph-explanations-settings-link" class="btn-secondary graph-attach-btn" style="text-decoration:none;" target="_blank">⚙️ Настроить пояснения</a>
                     </div>
-                    <div class="graph-attachments-hint">Можно добавить картинки и файлы (несколько сразу). Картинки показываются превью.</div>
+                    <div class="graph-attachments-hint">Текст пояснения и картинки/файлы добавляются в настроечной форме пояснений к графам.</div>
+                    <div id="graph-explanation-text"></div>
                     <div class="graph-attachments-list" id="graph-attachments-list"></div>
                 </div>
-            </div>
-            <div class="graph-hint" id="graph-hint">
-                <h4>Подсказка</h4>
-                <p>Выберите значение и нажмите «Записать в графу».</p>
             </div>
         </div>
         <div class="modal-footer" style="justify-content: space-between;">
@@ -1414,17 +1414,17 @@
 <script>
 const DT_DECLARATION_ID = {{ declaration.id }};
 const DT_SCALE_SAVE_URL = '{% url "declaration_blank_scale_save" %}';
-const DT_GRAPH_ATTACHMENTS_URL = '{% url "declaration_graph_attachments" declaration.id "CODE" %}';
-const DT_GRAPH_ATTACHMENT_DELETE_URL = '{% url "declaration_graph_attachment_delete" declaration.id 0 %}';
+const DT_EXPLANATIONS_URL = '{% url "declaration_graph_explanation_api" "CODE" %}';
+const DT_EXPLANATIONS_SETTINGS_URL = '{% url "declaration_graph_explanations_settings" %}';
 function dtCsrfToken() {
     const el = document.querySelector('input[name="csrfmiddlewaretoken"]');
     return el ? el.value : '';
 }
-function dtAttachmentsUrl(code) {
-    return DT_GRAPH_ATTACHMENTS_URL.replace('CODE', encodeURIComponent(code));
+function dtExplanationUrl(code) {
+    return DT_EXPLANATIONS_URL.replace('CODE', encodeURIComponent(code));
 }
-function dtAttachmentDeleteUrl(id) {
-    return DT_GRAPH_ATTACHMENT_DELETE_URL.replace('/0/', '/' + id + '/');
+function dtEscapeHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
 function openGraphAttachFullscreen(url) {
@@ -1479,73 +1479,37 @@ function renderGraphAttachments(items) {
         meta.className = 'graph-attach-meta';
         meta.textContent = item.created_at || '';
         box.appendChild(meta);
-        const del = document.createElement('button');
-        del.type = 'button';
-        del.className = 'graph-attach-del';
-        del.textContent = '✖ Удалить';
-        del.onclick = () => deleteGraphAttachment(item.id);
-        box.appendChild(del);
         list.appendChild(box);
     });
 }
 
-async function loadGraphAttachments(code) {
+async function loadGraphExplanation(code) {
     if (!code || !activeGraph) return;
     activeGraph.attachmentsCode = code;
     const list = document.getElementById('graph-attachments-list');
+    const textBox = document.getElementById('graph-explanation-text');
+    const settingsLink = document.getElementById('graph-explanations-settings-link');
+    if (settingsLink) {
+        settingsLink.href = DT_EXPLANATIONS_SETTINGS_URL + '?graph=' + encodeURIComponent(code);
+    }
+    if (textBox) textBox.innerHTML = '';
     if (list) list.innerHTML = '<span class="graph-hint-muted">Загрузка…</span>';
     try {
-        const resp = await fetch(dtAttachmentsUrl(code), {credentials: 'same-origin'});
+        const resp = await fetch(dtExplanationUrl(code), {credentials: 'same-origin'});
         const data = await resp.json();
-        if (data.status === 'ok') renderGraphAttachments(data.items || []);
-        else if (list) list.innerHTML = '<span class="graph-hint-muted">Не удалось загрузить вложения.</span>';
-    } catch (e) {
-        if (list) list.innerHTML = '<span class="graph-hint-muted">Ошибка загрузки вложений.</span>';
-    }
-}
-
-async function uploadGraphAttachments(files) {
-    if (!activeGraph || !activeGraph.attachmentsCode || !files || !files.length) return;
-    const fd = new FormData();
-    fd.append('csrfmiddlewaretoken', dtCsrfToken());
-    Array.from(files).forEach(f => fd.append('files', f));
-    const status = document.getElementById('dt-scale-status');
-    if (status) status.textContent = 'Загрузка вложений…';
-    try {
-        const resp = await fetch(dtAttachmentsUrl(activeGraph.attachmentsCode), {
-            method: 'POST', body: fd, credentials: 'same-origin'
-        });
-        const data = await resp.json();
-        if (data.status === 'ok') {
-            await loadGraphAttachments(activeGraph.attachmentsCode);
-        } else {
-            alert(data.message || 'Не удалось загрузить файлы');
+        if (data.status !== 'ok') throw new Error();
+        if (activeGraph && activeGraph.code !== code) return;
+        if (textBox) {
+            if (data.text) {
+                textBox.innerHTML = '<div style="margin:10px 0 12px; padding:10px 12px; border-left:3px solid var(--accent); background:var(--bg-panel); border-radius:4px; white-space:pre-wrap;">' +
+                    dtEscapeHtml(data.text) + '</div>';
+            } else {
+                textBox.innerHTML = '<div class="graph-hint-muted" style="margin:8px 0 12px;">Пояснение к графе пока не задано.</div>';
+            }
         }
+        renderGraphAttachments(data.attachments || []);
     } catch (e) {
-        alert('Ошибка загрузки файлов');
-    } finally {
-        if (status) status.textContent = '';
-        const input = document.getElementById('graph-attachment-input');
-        if (input) input.value = '';
-    }
-}
-
-async function deleteGraphAttachment(attachmentId) {
-    if (!confirm('Удалить вложение?')) return;
-    const fd = new FormData();
-    fd.append('csrfmiddlewaretoken', dtCsrfToken());
-    try {
-        const resp = await fetch(dtAttachmentDeleteUrl(attachmentId), {
-            method: 'POST', body: fd, credentials: 'same-origin'
-        });
-        const data = await resp.json();
-        if (data.status === 'ok' && activeGraph) {
-            await loadGraphAttachments(activeGraph.attachmentsCode);
-        } else {
-            alert(data.message || 'Не удалось удалить вложение');
-        }
-    } catch (e) {
-        alert('Ошибка удаления вложения');
+        if (list) list.innerHTML = '<span class="graph-hint-muted">Не удалось загрузить пояснение.</span>';
     }
 }
 
@@ -1818,7 +1782,7 @@ function openGraphModal(code, cellEl) {
 
     cell.classList.add('graph-active');
     document.getElementById('graph-modal').classList.add('active');
-    loadGraphAttachments(code);
+    loadGraphExplanation(code);
 }
 
 function makeActionButton(text, handler) {
@@ -2016,7 +1980,7 @@ function openItemGraphModal(cellEl) {
 
     cellEl.classList.add('graph-active');
     document.getElementById('graph-modal').classList.add('active');
-    loadGraphAttachments(code);
+    loadGraphExplanation(code);
     if (field) {
         field.focus({preventScroll: true});
         if (field.select) { try { field.select(); } catch (e) {} }
