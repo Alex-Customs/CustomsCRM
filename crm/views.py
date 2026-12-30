@@ -66,7 +66,7 @@ from references.models import ReferenceArticle
 from django.core.mail import EmailMessage
 from messaging.counters import (
     incoming_messages_qs, message_counts, normalize_quick_filter,
-    quick_filter_urls, reply_exists_subquery,
+    quick_filter_urls, reply_exists_subquery, unanswered_messages_qs,
 )
 from messaging.models import Channel, Message
 
@@ -3126,6 +3126,44 @@ def toggle_no_reply_needed(request, message_id):
         'id': msg.id,
         'no_reply_needed': msg.no_reply_needed,
         'unanswered_count': message_counts()['unanswered_count'],
+    })
+
+
+@login_required
+@require_POST
+def bulk_no_reply_needed(request):
+    """Массово отметить или снять отметку «не требует ответа»."""
+    try:
+        data = json.loads(request.body or b'{}')
+    except (json.JSONDecodeError, TypeError):
+        data = request.POST
+
+    action = (data.get('action') or 'mark').strip()
+    if action not in ('mark', 'unmark'):
+        return JsonResponse({'status': 'error', 'message': 'Неизвестное действие'}, status=400)
+
+    if action == 'mark':
+        qs = unanswered_messages_qs()
+    else:
+        qs = incoming_messages_qs().filter(no_reply_needed=True)
+
+    channel_id = data.get('channel_id')
+    chat_id = data.get('chat_id')
+    message_ids = data.get('message_ids')
+    if channel_id:
+        qs = qs.filter(channel_id=channel_id)
+    if chat_id:
+        qs = qs.filter(external_chat_id=chat_id)
+    if message_ids:
+        qs = qs.filter(id__in=message_ids)
+
+    updated = qs.update(no_reply_needed=(action == 'mark'))
+    counts = message_counts()
+    return JsonResponse({
+        'status': 'success',
+        'updated': updated,
+        'unanswered_count': counts['unanswered_count'],
+        'no_reply_needed_count': counts['no_reply_needed_count'],
     })
 
 

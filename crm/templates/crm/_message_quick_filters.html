@@ -13,4 +13,22 @@
        class="msg-filter-btn {% if current_filter == 'unassigned' %}active{% endif %}"
        style="display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:14px; font-size:12px; font-weight:600; text-decoration:none; border:1px solid var(--danger); background:{% if current_filter == 'unassigned' %}var(--danger){% else %}rgba(239,68,68,0.12){% endif %}; color:{% if current_filter == 'unassigned' %}#fff{% else %}var(--danger){% endif %};">Неразобранные <span>{{ filter_counts.unassigned_count|default:0 }}</span></a>
 </div>
+{% if filter_counts.unanswered_count or filter_counts.no_reply_needed_count %}
+<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; padding:0 15px 10px; border-bottom:1px solid var(--border-color);">
+    {% if filter_counts.unanswered_count %}
+    <button type="button" class="no-reply-btn" data-csrf="{{ csrf_token }}"
+            onclick="bulkNoReplyNeeded('mark', this)"
+            title="Отметить все неотвеченные сообщения как «не требует ответа»">
+        ✓ Снять все «Ждут ответа» ({{ filter_counts.unanswered_count }})
+    </button>
+    {% endif %}
+    {% if filter_counts.no_reply_needed_count %}
+    <button type="button" class="no-reply-btn active" data-csrf="{{ csrf_token }}"
+            onclick="bulkNoReplyNeeded('unmark', this)"
+            title="Убрать отметку «не требует ответа» у всех сообщений">
+        ↩ Вернуть «Ждут ответа» ({{ filter_counts.no_reply_needed_count }})
+    </button>
+    {% endif %}
+</div>
+{% endif %}
 {% endwith %}

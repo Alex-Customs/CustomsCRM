@@ -80,5 +80,35 @@
             if (btn) btn.disabled = false;
         }
     };
+
+    window.bulkNoReplyNeeded = async function (action, btn) {
+        const isMark = action === 'mark';
+        const message = isMark
+            ? 'Отметить все неотвеченные сообщения как «не требует ответа» и снять уведомления?'
+            : 'Убрать отметку «не требует ответа» у всех сообщений?';
+        if (!window.confirm(message)) return;
+        if (btn) btn.disabled = true;
+        try {
+            const csrf = btn && btn.dataset.csrf
+                ? btn.dataset.csrf
+                : (document.querySelector('input[name="csrfmiddlewaretoken"]')?.value || '');
+            const res = await fetch('/api/messages/bulk-no-reply-needed/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrf,
+                },
+                body: JSON.stringify({ action: action }),
+            });
+            const data = await res.json();
+            if (data.status !== 'success') throw new Error(data.message || 'Ошибка');
+            window.location.reload();
+        } catch (e) {
+            if (typeof showToast === 'function') showToast('Не удалось выполнить массовое действие', 'error');
+            else window.alert('Не удалось выполнить массовое действие');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    };
 })();
 </script>

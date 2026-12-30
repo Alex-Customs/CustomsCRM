@@ -33,6 +33,7 @@ def message_counts():
         'incoming_new_count': incoming_qs.filter(is_read=False).count(),
         'unassigned_count': incoming_qs.filter(deal__isnull=True).count(),
         'unanswered_count': unanswered_messages_qs(incoming_qs).count(),
+        'no_reply_needed_count': incoming_qs.filter(no_reply_needed=True).count(),
     }
 
 
