@@ -1306,17 +1306,18 @@
             </div>
             <div>
                 <div class="graph-hint" id="graph-hint">
-                    <h4>Подсказка</h4>
-                    <p>Выберите значение и нажмите «Записать в графу».</p>
-                </div>
-                <div class="graph-attachments" id="graph-attachments-block">
-                    <div class="graph-attachments-head">
-                        <span>📖 Пояснения к графе</span>
-                        <a id="graph-explanations-settings-link" class="btn-secondary graph-attach-btn" style="text-decoration:none;" target="_blank">⚙️ Настроить пояснения</a>
+                    <div id="graph-hint-builtin">
+                        <h4>Подсказка</h4>
+                        <p>Выберите значение и нажмите «Записать в графу».</p>
                     </div>
-                    <div class="graph-attachments-hint">Текст пояснения и картинки/файлы добавляются в настроечной форме пояснений к графам.</div>
-                    <div id="graph-explanation-text"></div>
-                    <div class="graph-attachments-list" id="graph-attachments-list"></div>
+                    <div class="graph-attachments" id="graph-attachments-block" style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border-color);">
+                        <div class="graph-attachments-head">
+                            <span>📖 Пояснения к графе</span>
+                            <a id="graph-explanations-settings-link" class="btn-secondary graph-attach-btn" style="text-decoration:none;" target="_blank">⚙️ Настроить пояснения</a>
+                        </div>
+                        <div id="graph-explanation-text"></div>
+                        <div class="graph-attachments-list" id="graph-attachments-list"></div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1742,7 +1743,8 @@ function openGraphModal(code, cellEl) {
     if (code === '23') {
         html += '<p class="graph-hint-muted">Подсказка: введите валюту в графе 22/валюте счёта, затем нажмите «Подставить курс ЦБ РФ».</p>';
     }
-    document.getElementById('graph-hint').innerHTML = html;
+    const hintBuiltin = document.getElementById('graph-hint-builtin');
+    if (hintBuiltin) hintBuiltin.innerHTML = html;
     document.getElementById('graph-modal-meta').textContent = 'Графа ' + code + ' · изменения попадут в форму ДТ и сохранятся вместе с декларацией.';
 
     const extra = document.getElementById('graph-extra-actions');
