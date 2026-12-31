@@ -146,38 +146,23 @@
         padding: 10px 16px; border-radius: 6px; cursor: pointer;
     }
 
-    /* Вложения графы в popup */
-    .graph-attachments {
-        margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border-color);
-    }
-    .graph-attachments-head {
-        display: flex; align-items: center; justify-content: space-between;
-        gap: 10px; flex-wrap: wrap; font-size: 13px; font-weight: bold;
-        color: var(--text-main); margin-bottom: 6px;
-    }
+    /* Картинки и файлы пояснения в popup */
     .graph-attach-btn { position: relative; padding: 6px 12px; font-size: 12px; font-weight: normal; }
-    .graph-attachments-hint { font-size: 11px; color: var(--text-muted); margin-bottom: 10px; }
     .graph-attachments-list { display: flex; flex-wrap: wrap; gap: 10px; }
     .graph-attach-item {
         border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-main);
-        padding: 6px; width: 130px; display: flex; flex-direction: column; gap: 5px;
+        padding: 4px; width: 120px; display: flex; flex-direction: column; gap: 0;
         font-size: 11px; color: var(--text-main);
     }
     .graph-attach-thumb {
-        width: 100%; height: 92px; object-fit: contain; border-radius: 4px;
+        width: 100%; height: 86px; object-fit: contain; border-radius: 4px;
         background: var(--bg-panel); display: block; cursor: zoom-in;
     }
-    .graph-attach-icon { font-size: 32px; text-align: center; line-height: 92px; }
     .graph-attach-name {
         word-break: break-all; white-space: nowrap; overflow: hidden;
         text-overflow: ellipsis; color: var(--text-main); text-decoration: none;
     }
     .graph-attach-name:hover { text-decoration: underline; }
-    .graph-attach-meta { color: var(--text-muted); font-size: 10px; }
-    .graph-attach-del {
-        align-self: flex-start; background: none; border: none; padding: 0;
-        color: var(--danger); cursor: pointer; font-size: 11px;
-    }
 
     /* Масштаб бланка ДТ */
     .dt-scale-toolbar {
@@ -378,11 +363,7 @@
         display: flex; flex-direction: column; min-height: 52px; cursor: pointer;
         transition: background 0.12s;
     }
-    .graph-attach-badge {
-        position: absolute; top: 2px; right: 3px; font-size: 9px; line-height: 1;
-        background: rgba(76,175,80,0.18); border-radius: 4px; padding: 2px 3px;
-        pointer-events: none; z-index: 2;
-    }
+
     .blank-cell:last-child { border-right: none; }
     .blank-cell:hover { background: #e9f4ff; }
     .blank-cell.has-value:hover { background: #e2f5e4; }
@@ -1306,18 +1287,12 @@
             </div>
             <div>
                 <div class="graph-hint" id="graph-hint">
-                    <div id="graph-hint-builtin">
-                        <h4>Подсказка</h4>
-                        <p>Выберите значение и нажмите «Записать в графу».</p>
+                    <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:8px;">
+                        <h4 id="graph-hint-title" style="margin:0; color:var(--accent); font-size:13px;">Пояснение к графе</h4>
+                        <a id="graph-explanations-settings-link" class="btn-secondary graph-attach-btn" style="text-decoration:none; flex-shrink:0;" target="_blank">⚙️ Настроить</a>
                     </div>
-                    <div class="graph-attachments" id="graph-attachments-block" style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border-color);">
-                        <div class="graph-attachments-head">
-                            <span>📖 Пояснения к графе</span>
-                            <a id="graph-explanations-settings-link" class="btn-secondary graph-attach-btn" style="text-decoration:none;" target="_blank">⚙️ Настроить пояснения</a>
-                        </div>
-                        <div id="graph-explanation-text"></div>
-                        <div class="graph-attachments-list" id="graph-attachments-list"></div>
-                    </div>
+                    <div id="graph-explanation-text"><span class="graph-hint-muted">Загрузка…</span></div>
+                    <div class="graph-attachments-list" id="graph-attachments-list" style="margin-top:10px;"></div>
                 </div>
             </div>
         </div>
@@ -1408,7 +1383,6 @@
 </div>
 
 <script id="dt-items-data" type="application/json">{{ items_data_json|safe }}</script>
-<script id="dt-attachment-counts" type="application/json">{{ graph_attachment_counts_json|safe }}</script>
 {% endblock %}
 
 {% block extra_js %}
@@ -1450,7 +1424,7 @@ function renderGraphAttachments(items) {
     if (!list) return;
     list.innerHTML = '';
     if (!items.length) {
-        list.innerHTML = '<span class="graph-hint-muted">Пока нет вложений.</span>';
+        list.innerHTML = '<span class="graph-hint-muted">Пока нет картинок и файлов.</span>';
         return;
     }
     items.forEach(item => {
@@ -1460,26 +1434,18 @@ function renderGraphAttachments(items) {
             const img = document.createElement('img');
             img.className = 'graph-attach-thumb';
             img.src = item.url;
-            img.alt = item.name;
+            img.alt = '';
             img.onclick = () => openGraphAttachFullscreen(item.url);
             box.appendChild(img);
+            img.onerror = () => box.remove();
         } else {
-            const icon = document.createElement('div');
-            icon.className = 'graph-attach-icon';
-            icon.textContent = '📄';
-            box.appendChild(icon);
+            const link = document.createElement('a');
+            link.className = 'graph-attach-name';
+            link.href = item.url;
+            link.target = '_blank';
+            link.textContent = '📄 Открыть файл';
+            box.appendChild(link);
         }
-        const link = document.createElement('a');
-        link.className = 'graph-attach-name';
-        link.href = item.url;
-        link.target = '_blank';
-        link.title = item.name;
-        link.textContent = item.name;
-        box.appendChild(link);
-        const meta = document.createElement('div');
-        meta.className = 'graph-attach-meta';
-        meta.textContent = item.created_at || '';
-        box.appendChild(meta);
         list.appendChild(box);
     });
 }
@@ -1489,28 +1455,30 @@ async function loadGraphExplanation(code) {
     activeGraph.attachmentsCode = code;
     const list = document.getElementById('graph-attachments-list');
     const textBox = document.getElementById('graph-explanation-text');
+    const titleBox = document.getElementById('graph-hint-title');
     const settingsLink = document.getElementById('graph-explanations-settings-link');
     if (settingsLink) {
         settingsLink.href = DT_EXPLANATIONS_SETTINGS_URL + '?graph=' + encodeURIComponent(code);
     }
-    if (textBox) textBox.innerHTML = '';
-    if (list) list.innerHTML = '<span class="graph-hint-muted">Загрузка…</span>';
+    if (titleBox) titleBox.textContent = 'Пояснение к графе ' + code;
+    if (textBox) textBox.innerHTML = '<span class="graph-hint-muted">Загрузка…</span>';
+    if (list) list.innerHTML = '';
     try {
         const resp = await fetch(dtExplanationUrl(code), {credentials: 'same-origin'});
         const data = await resp.json();
         if (data.status !== 'ok') throw new Error();
         if (activeGraph && activeGraph.code !== code) return;
+        if (titleBox) titleBox.textContent = data.title || ('Графа ' + code);
         if (textBox) {
             if (data.text) {
-                textBox.innerHTML = '<div style="margin:10px 0 12px; padding:10px 12px; border-left:3px solid var(--accent); background:var(--bg-panel); border-radius:4px; white-space:pre-wrap;">' +
-                    dtEscapeHtml(data.text) + '</div>';
+                textBox.innerHTML = '<div style="white-space:pre-wrap; line-height:1.55;">' + dtEscapeHtml(data.text) + '</div>';
             } else {
-                textBox.innerHTML = '<div class="graph-hint-muted" style="margin:8px 0 12px;">Пояснение к графе пока не задано.</div>';
+                textBox.innerHTML = '<div class="graph-hint-muted">Пояснение к графе пока не задано.</div>';
             }
         }
         renderGraphAttachments(data.attachments || []);
     } catch (e) {
-        if (list) list.innerHTML = '<span class="graph-hint-muted">Не удалось загрузить пояснение.</span>';
+        if (textBox) textBox.innerHTML = '<span class="graph-hint-muted">Не удалось загрузить пояснение.</span>';
     }
 }
 
@@ -1644,53 +1612,6 @@ document.getElementById('company-modal').addEventListener('click', function(e) {
     if (e.target === this) closeCompanyModal();
 });
 
-const GRAPH_HINTS = {
-    '1': {title: 'Декларация', text: 'Тип и признак декларации. Примеры: ИМ/ЭК, процедура (40/10/31 и т.д.), признак ЭД.', bullets: ['Подбирается под процедуру и направление сделки.', 'Для электронного декларирования обычно указывается ЭД.']},
-    '2': {title: 'Отправитель/Экспортёр', text: 'Компания-отправитель по контракту/инвойсу.', bullets: ['Выберите компанию из справочника — реквизиты подтянутся автоматически.', 'Проверьте ИНН/ОГРН, адрес и страну по выписке/документам.']},
-    '3': {title: 'Формы', text: 'Количество листов (форм) ДТ, включая дополнительные листы.'},
-    '4': {title: 'Отгрузочные спецификации', text: 'Количество отгрузочных/упаковочных спецификаций, прилагаемых к ДТ.'},
-    '5': {title: 'Всего товаров', text: 'Общее количество товарных позиций в декларации.', bullets: ['Заполняется автоматически при подсчёте товаров.']},
-    '6': {title: 'Всего мест', text: 'Общее количество грузовых мест (по упаковочному листу).'},
-    '7': {title: 'Справочный номер', text: 'Справочный номер / номер декларации (присваивается при регистрации).'},
-    '8': {title: 'Получатель', text: 'Компания-получатель товара.', bullets: ['Для импорта обычно российская компания.', 'Проверьте ИНН/КПП и юридический адрес.']},
-    '9': {title: 'Лицо, ответственное за финансовое урегулирование', text: 'Лицо, отвечающее за финансовое урегулирование (если отличается).', bullets: ['Часто совпадает с получателем/плательщиком.']},
-    '14': {title: 'Декларант', text: 'Таможенный представитель или лицо, декларирующее товары.', bullets: ['Для российских юрлиц: ИНН, КПП, ОГРН, юридический адрес.', 'Для ИП: ИНН, ОГРНИП, адрес регистрации (КПП не указывается).', 'Паспортные данные — только для физических лиц.', 'Проверьте уполномоченное лицо и реквизиты по выписке ЕГРЮЛ/ЕГРИП.']},
-    '11': {title: 'Торгующая страна', text: 'Код торгующей страны (страна контрагента по сделке).'},
-    '12': {title: 'Общая таможенная стоимость', text: 'Суммарная таможенная стоимость всех товаров по ДТ (в ₽).'},
-    '15': {title: 'Страна отправления/экспорта', text: 'Код/название страны отправления.', bullets: ['Сверяется с транспортными и коммерческими документами.']},
-    '16': {title: 'Страна происхождения', text: 'Страна происхождения товара.', bullets: ['Влияет на ставки и преференции. Для разных товаров может отличаться (уточняется в товаре).']},
-    '17': {title: 'Страна назначения', text: 'Страна назначения товара.'},
-    '18': {title: 'Транспортное средство при отправлении', text: 'Идентификация и страна регистрации транспортного средства при отправлении/прибытии.'},
-    '19': {title: 'Контейнеры', text: 'Признак контейнерной перевозки и номера контейнеров.'},
-    '20': {title: 'Условия поставки', text: 'Условия Incoterms и пункт поставки (например FCA Shanghai, EXW Hamburg).'},
-    '21': {title: 'Активное транспортное средство на границе', text: 'Идентификация и страна регистрации активного транспортного средства на границе.'},
-    '22': {title: 'Валюта и общая сумма по счёту', text: 'Валюта цены контракта/инвойса и общая сумма.', bullets: ['Валюта — код ISO (USD, EUR, CNY...).', 'Сумма — по инвойсу/контракту.']},
-    '23': {title: 'Курс валюты', text: 'Курс валюты к рублю для расчёта таможенной стоимости.', bullets: ['Берётся курс ЦБ РФ на дату, определяемую правилами декларирования.', 'Можно подставить автоматически кнопкой «₽ ЦБ».', 'Для RUB курс = 1.']},
-    '24': {title: 'Характер сделки', text: 'Код характера сделки (например 010 — купля-продажа).'},
-    '25': {title: 'Вид транспорта на границе', text: 'Код вида транспорта, на котором товары пересекли границу ЕАЭС.'},
-    '26': {title: 'Вид транспорта в стране', text: 'Код вида транспорта при перемещении внутри страны.'},
-    '29': {title: 'Таможенный орган', text: 'Код таможенного органа, через который прибывает товар или убывает товар. На экспорте данная графа часто не заполняется - так товар может убывать через любой удобный таможенный пост.'},
-    '30': {title: 'Местонахождение товаров', text: 'СВХ/ТС/зона таможенного контроля, где находятся товары.', bullets: ['Указывается код/наименование места по документам о размещении.']},
-    '31': {title: 'Маркировка, места, контейнеры', text: 'Маркировка, количество мест, номера контейнеров, отличительные признаки.'},
-    '33': {title: 'Код товара по ТН ВЭД', text: 'Код ТН ВЭД ЕАЭС (10 знаков).', bullets: ['Определяет ставки пошлин/налогов, меры контроля и разрешительные документы.', 'Подберите код по началу цифр или по описанию товара из справочника ТН ВЭД.']},
-    '44': {title: 'Документы', text: 'Документы, представляемые при декларировании (графа 44).', bullets: ['Контракт, инвойс, упаковочный, транспортные, разрешительные и др.', 'Открыть список документов можно кнопкой «Открыть графу 44».']},
-    '47': {title: 'Исчисление платежей', text: 'Пошлины, НДС, акцизы и сборы рассчитываются по коду ТН ВЭД и таможенной стоимости.'},
-    '48': {title: 'Отсрочка платежа', text: 'Отметка о предоставлении отсрочки/рассрочки уплаты платежей (при наличии).'},
-    '10': {title: 'Страна первого назначения / последнего отправления', text: 'Код страны первого назначения (импорт) или последней страны отправления (экспорт).'},
-    '13': {title: 'Поворотная ведомость', text: 'Отметка о наличии поворотной ведомости при вывозе товаров с таможенной территории.'},
-    '27': {title: 'Место погрузки/разгрузки', text: 'Пункт погрузки (экспорт) или разгрузки (импорт) по транспортным документам.'},
-    '28': {title: 'Финансовые и банковские сведения', text: 'Реквизиты банка и расчётного счёта плательщика, сведения о валютном контракте.'},
-    '49': {title: 'Реквизиты склада', text: 'Наименование и код склада временного хранения / таможенного склада.'},
-    '51': {title: 'Предполагаемые органы транзита', text: 'Коды таможенных органов (и стран) транзита при перевозке под таможенным контролем.'},
-    '52': {title: 'Гарантия', text: 'Сведения об обеспечении уплаты таможенных платежей (при транзите).'},
-    '53': {title: 'Орган (и страна) назначения', text: 'Код таможенного органа назначения при транзите.'},
-    '54': {title: 'Место и дата', text: 'Место и дата составления/подписи декларации.'},
-    'A': {title: 'Служебные отметки', text: 'Отметки таможенного органа, заполняются при регистрации/выпуске.'},
-    'B': {title: 'Подробности подсчёта', text: 'Детализация расчёта таможенных платежей по товарным позициям (графа 47).'},
-    'C': {title: 'Служебные отметки декларанта', text: 'Служебные отметки и подпись декларанта.'},
-    'D': {title: 'Завершение таможенного оформления', text: 'Отметки о выпуске товаров и завершении оформления.'}
-};
-
 let activeGraph = null;
 
 function openGraphModal(code, cellEl) {
@@ -1734,17 +1655,6 @@ function openGraphModal(code, cellEl) {
     if (applyBtn) applyBtn.style.display = fields.length ? '' : 'none';
     if (clearBtn) clearBtn.style.display = fields.length ? '' : 'none';
 
-    const hint = GRAPH_HINTS[code] || {title: name, text: 'Заполните значение графы. После проверки нажмите «Записать в графу».', bullets: []};
-    let html = '<h4>' + escapeHtml(hint.title || name) + '</h4>';
-    html += '<p>' + escapeHtml(hint.text || '') + '</p>';
-    if (hint.bullets && hint.bullets.length) {
-        html += '<ul>' + hint.bullets.map(b => '<li>' + escapeHtml(b) + '</li>').join('') + '</ul>';
-    }
-    if (code === '23') {
-        html += '<p class="graph-hint-muted">Подсказка: введите валюту в графе 22/валюте счёта, затем нажмите «Подставить курс ЦБ РФ».</p>';
-    }
-    const hintBuiltin = document.getElementById('graph-hint-builtin');
-    if (hintBuiltin) hintBuiltin.innerHTML = html;
     document.getElementById('graph-modal-meta').textContent = 'Графа ' + code + ' · изменения попадут в форму ДТ и сохранятся вместе с декларацией.';
 
     const extra = document.getElementById('graph-extra-actions');
@@ -1883,25 +1793,6 @@ function clearGraphValue() {
 }
 
 // --- Режим «Свой»: редактирование граф товара (31-46) ---
-const ITEM_GRAPH_HINTS = {
-    '31': {title: 'Графа 31 — Маркировка и описание товара', text: 'Наименование товара, маркировка, количество мест и отличительные признаки.', bullets: ['Можно выбрать описание из справочника ТН ВЭД — код подставится в графу 33 автоматически.']},
-    '32': {title: 'Графа 32 — Номер товара', text: 'Порядковый номер товарной позиции в ДТ.'},
-    '33': {title: 'Графа 33 — Код товара ТН ВЭД ЕАЭС', text: '10-значный код по ТН ВЭД.', bullets: ['Подберите код по первым цифрам или по тексту описания.', 'Ставка пошлины показывается в подсказке.']},
-    '34': {title: 'Графа 34 — Код страны происхождения', text: 'Двухбуквенный код страны происхождения товара (например CN, DE, RU).'},
-    '35': {title: 'Графа 35 — Вес брутто', text: 'Вес брутто в килограммах, включая вес упаковки и поддонов.'},
-    '36': {title: 'Графа 36 — Преференции', text: 'Основание для тарифных преференций (при наличии).'},
-    '37': {title: 'Графа 37 — Процедура', text: 'Код таможенной процедуры и признак декларирования.'},
-    '38': {title: 'Графа 38 — Вес нетто', text: 'Вес нетто в килограммах без упаковки.'},
-    '39': {title: 'Графа 39 — Квота', text: 'Номер/код квоты, если товар ввозится в рамках квоты.'},
-    '40': {title: 'Графа 40 — Предшествующий документ', text: 'Сведения о ранее выданной декларации/документе (при необходимости).'},
-    '41': {title: 'Графа 41 — Дополнительная единица измерения', text: 'Количество и дополнительная единица измерения (шт, л, кг и т.д.).'},
-    '42': {title: 'Графа 42 — Цена товара', text: 'Стоимость товара по инвойсу в валюте контракта (графа 22).'},
-    '43': {title: 'Графа 43 — Код МОС', text: 'Код меры ограничения/контроля (при наличии).'},
-    '44': {title: 'Графа 44 — Документы', text: 'Документы, подтверждающие сведения о товаре.', bullets: ['Контракт, инвойс, упаковочный лист, сертификаты и разрешения.', 'Открыть список документов можно кнопкой ниже.']},
-    '45': {title: 'Графа 45 — Таможенная стоимость', text: 'Таможенная стоимость товара в рублях.'},
-    '46': {title: 'Графа 46 — Статистическая стоимость', text: 'Статистическая стоимость товара в рублях.'},
-};
-
 const ITEM_NUMERIC_FIELDS = ['item_number', 'gross_weight', 'net_weight', 'price', 'customs_value', 'stat_value'];
 
 function openItemGraphModal(cellEl) {
@@ -1947,13 +1838,6 @@ function openItemGraphModal(cellEl) {
     if (applyBtn) applyBtn.style.display = field ? '' : 'none';
     if (clearBtn) clearBtn.style.display = field ? '' : 'none';
 
-    const hint = ITEM_GRAPH_HINTS[code] || GRAPH_HINTS[code]
-        || {title: name, text: 'Заполните значение графы и нажмите «Записать в графу».', bullets: []};
-    let html = '<h4>' + escapeHtml(hint.title || name) + '</h4><p>' + escapeHtml(hint.text || '') + '</p>';
-    if (hint.bullets && hint.bullets.length) {
-        html += '<ul>' + hint.bullets.map(b => '<li>' + escapeHtml(b) + '</li>').join('') + '</ul>';
-    }
-    document.getElementById('graph-hint').innerHTML = html;
     document.getElementById('graph-modal-meta').textContent =
         `Товар №${cellEl.closest('.blank-item-card')?.querySelector('.dt-item-no')?.textContent.trim() || '?'} · графа ${code} · сохраняется сразу`;
 
@@ -2478,17 +2362,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (range) range.value = String(saved || dtComputeAutoScale());
         refreshDeclarationScale();
     }
-    const countsEl = document.getElementById('dt-attachment-counts');
-    let counts = {};
-    try { counts = JSON.parse(countsEl ? countsEl.textContent : '{}') || {}; } catch (e) {}
-    document.querySelectorAll('.graph-cell[data-graph-code]').forEach(cell => {
-        const n = counts[cell.dataset.graphCode] || 0;
-        if (!n || cell.querySelector('.graph-attach-badge')) return;
-        const badge = document.createElement('span');
-        badge.className = 'graph-attach-badge';
-        badge.textContent = '📎' + n;
-        cell.appendChild(badge);
-    });
+
 });
 window.addEventListener('resize', function() { refreshDeclarationScale(); });
 

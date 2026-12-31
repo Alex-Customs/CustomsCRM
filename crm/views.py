@@ -4707,7 +4707,7 @@ def declaration_detail(request, declaration_id):
         'blank_map': blank_by_code,
         'fields_by_code': {f['code']: f for f in fields_rendered},
         'declaration_blank_scale': getattr(profile, 'declaration_blank_scale', 0) or 0,
-        'graph_attachment_counts_json': json.dumps(_graph_attachment_counts(declaration), ensure_ascii=False),
+
         'items_data_json': json.dumps([
             {
                 'id': obj.id,
@@ -4963,15 +4963,17 @@ def _graph_attachment_payload(att):
     }
 
 
-def _graph_attachment_counts(declaration=None):
-    """Количество вложений пояснений по графам (+ устаревшие вложения этой ДТ)."""
-    qs = DeclarationGraphAttachment.objects.all()
-    if declaration is not None:
-        qs = qs.filter(Q(declaration=declaration) | Q(explanation__isnull=False))
-    counts = {}
-    for row in qs.values('graph_code').annotate(cnt=Count('id')):
-        counts[row['graph_code']] = counts.get(row['graph_code'], 0) + row['cnt']
-    return counts
+
+
+def _default_explanation(graph_code):
+    from declarations.graph_explanations_defaults import GRAPH_HINTS, compose_explanation_text
+    hint = GRAPH_HINTS.get(str(graph_code).strip().upper())
+    if not hint:
+        return {'title': '', 'text': ''}
+    return {
+        'title': hint.get('title') or '',
+        'text': compose_explanation_text(hint),
+    }
 
 
 def _explanation_payload(graph_code, explanation=None):
@@ -4981,11 +4983,14 @@ def _explanation_payload(graph_code, explanation=None):
     attachments = DeclarationGraphAttachment.objects.filter(
         explanation__graph_code=graph_code
     ).select_related('explanation').order_by('created_at', 'id')
+    default = _default_explanation(graph_code)
+    title = (explanation.title if explanation and explanation.title else '') or default['title'] or DECLARATION_GRAPH_NAMES.get(graph_code, 'Графа ' + graph_code)
+    text = (explanation.text if explanation and explanation.text else '') or default['text']
     return {
         'graph_code': graph_code,
         'name': DECLARATION_GRAPH_NAMES.get(graph_code, 'Графа ' + graph_code),
-        'title': (explanation.title if explanation else '') or DECLARATION_GRAPH_NAMES.get(graph_code, 'Графа ' + graph_code),
-        'text': explanation.text if explanation else '',
+        'title': title,
+        'text': text,
         'updated_at': timezone.localtime(explanation.updated_at).strftime('%d.%m.%Y %H:%M') if explanation and explanation.updated_at else '',
         'attachments': [_graph_attachment_payload(att) for att in attachments],
     }

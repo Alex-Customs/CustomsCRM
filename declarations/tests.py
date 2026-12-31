@@ -190,11 +190,14 @@ class DeclarationGraphModalTests(TestCase):
         html = resp.content.decode('utf-8')
         self.assertIn('id="graph-modal"', html)
         self.assertIn('openGraphModal', html)
-        self.assertIn('GRAPH_HINTS', html)
+        self.assertIn('loadGraphExplanation', html)
         self.assertIn('data-graph-code="14"', html)
         self.assertIn('id="id_currency_rate"', html)
-        self.assertIn('id="graph-attachments-block"', html)
+        self.assertIn('id="graph-hint-title"', html)
+        self.assertIn('id="graph-explanation-text"', html)
         self.assertIn('changeDeclarationScale', html)
+        self.assertNotIn('graph-attach-badge', html)
+        self.assertNotIn('dt-attachment-counts', html)
 
     def test_custom_blank_renders_scale_toolbar(self):
         from core.models import UserProfile
@@ -334,11 +337,14 @@ class DeclarationGraphExplanationTests(TestCase):
         html = detail.content.decode('utf-8')
         self.assertIn('id="graph-explanations-settings-link"', html)
         self.assertIn('id="graph-explanation-text"', html)
-        self.assertIn('📖 Пояснения к графе', html)
+        self.assertIn('id="graph-hint-title"', html)
         self.assertIn('loadGraphExplanation', html)
         self.assertNotIn('id="graph-attachment-input"', html)
         self.assertNotIn('📎 Вложения графы', html)
-        self.assertIn('"14": 2', html)
+        self.assertNotIn('graph-attach-badge', html)
+        self.assertNotIn('graph-attach-meta', html)
+        self.assertNotIn('item.name', html)
+        self.assertNotIn('item.created_at', html)
 
         att_id = data['attachments'][0]['id']
         del_url = reverse('declaration_graph_explanation_attachment_delete', args=[att_id])
@@ -347,4 +353,29 @@ class DeclarationGraphExplanationTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()['graph_code'], '14')
         self.assertEqual(len(self.client.get(api_url).json()['attachments']), 1)
+
+    def test_builtin_hints_migrated_into_explanations(self):
+        from .models import DeclarationGraphExplanation
+
+        seeded = DeclarationGraphExplanation.objects.filter(graph_code='1').first()
+        self.assertIsNotNone(seeded, 'Миграция 0007 должна перенести встроенную подсказку в пояснения')
+        self.assertIn('Тип и признак декларации', seeded.text)
+
+        api_url = reverse('declaration_graph_explanation_api', args=['1'])
+        data = self.client.get(api_url).json()
+        self.assertEqual(data['title'], 'Декларация')
+        self.assertIn('Тип и признак декларации', data['text'])
+        self.assertIn('Для электронного декларирования обычно указывается ЭД.', data['text'])
+
+        settings_html = self.client.get(reverse('declaration_graph_explanations_settings'), {'graph': '1'}).content.decode('utf-8')
+        self.assertIn('Тип и признак декларации', settings_html)
+
+        # Заполненное пользователем пояснение не затирается встроенным
+        seeded.title = 'Своё'
+        seeded.text = 'Свой текст'
+        seeded.save(update_fields=['title', 'text'])
+        self.assertEqual(self.client.get(api_url).json()['text'], 'Свой текст')
+
+        # Встроенные подсказки для граф товара тоже доступны в пояснениях
+        self.assertIn('Вес брутто', self.client.get(reverse('declaration_graph_explanation_api', args=['35'])).json()['text'])
 
