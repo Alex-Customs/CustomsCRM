@@ -23,6 +23,7 @@ from django.contrib.auth.models import User
 from django.db import IntegrityError
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.urls import reverse
 from django.utils import timezone
 from datetime import timedelta
@@ -72,6 +73,7 @@ from messaging.models import Channel, Message
 
 # --- ИМПОРТЫ СЕРВИСОВ ---
 from . import services_yandex_disk as ydisk
+from . import services_my_works as my_works
 
 # --- ИМПОРТЫ ФОРМ ---
 from .forms import (
@@ -3639,9 +3641,12 @@ def fetch_emails(request, channel_id):
 # ============================================================
 @login_required
 def my_salary(request):
+    active_tab = request.GET.get('tab', 'salary')
+    if active_tab == 'works':
+        return _my_works_tab(request)
+
     year = int(request.GET.get('year', timezone.now().year))
     if year < 2000 or year > 2100: year = timezone.now().year
-    active_tab = request.GET.get('tab', 'salary')
 
     # 1. Получаем должности сотрудника
     my_positions = EmployeePosition.objects.filter(user=request.user, is_active=True).select_related('position')
@@ -3685,9 +3690,45 @@ def my_salary(request):
         'months_data': months_data,
         'total_accrued': total_accrued, 'total_paid': total_paid,
         'active_tab': active_tab,
-        'my_deals': Deal.objects.filter(responsible=request.user).order_by('-created_at'),
         'my_positions': my_positions,
         'my_rules': my_rules,
+    })
+
+
+def _my_works_tab(request):
+    """Вкладка «Мои работы»: поиск, фильтры, периоды и выгрузка в Excel."""
+    params = request.GET
+    works_qs = my_works.build_my_works_queryset(request.user, params)
+    _date_from, _date_to, period, period_label = my_works.resolve_period(params)
+
+    if params.get('export') == 'excel':
+        return my_works.export_my_works_excel(works_qs, period)
+
+    works_count = works_qs.count()
+    works_total = works_qs.aggregate(total=Sum('amount'))['total'] or 0
+    works_page = Paginator(works_qs, 50).get_page(params.get('page'))
+    for deal in works_page:
+        deal.works_doc_summary = my_works.work_document_summary(deal)
+
+    return render(request, 'crm/my_salary.html', {
+        'active_tab': 'works',
+        'works_page': works_page,
+        'works_count': works_count,
+        'works_total': works_total,
+        'works_period': period,
+        'works_period_label': period_label,
+        'works_export_url': my_works.build_works_export_url(params),
+        'works_options': {
+            'periods': my_works.PERIOD_CHOICES,
+            'work_types': WORK_TYPES,
+            'stages': PipelineStage.objects.all(),
+            'companies': Company.objects.filter(deals__responsible=request.user).distinct().order_by('name'),
+            'brokers': Broker.objects.all().order_by('name'),
+            'closing_status': Deal.CLOSING_STATUS_CHOICES,
+            'result_codes': Deal.RESULT_CODE_CHOICES,
+            'payment_types': Deal.PAYMENT_TYPE_CHOICES,
+            'checklist_types': Deal.CHECKLIST_TYPE_CHOICES,
+        },
     })
 
 

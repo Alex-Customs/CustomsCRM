@@ -69,6 +69,50 @@
     .tabs-nav a {
         text-decoration: none; padding: 8px 15px; border-radius: 6px; font-weight: bold; font-size: 14px;
     }
+
+    /* Раздел «Мои работы»: фильтры и список */
+    .works-filters {
+        background: var(--bg-panel); border: 1px solid var(--border-color); border-radius: 10px;
+        padding: 18px; margin-bottom: 18px;
+    }
+    .works-search-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+    .works-fields-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px 12px; }
+    .works-field { display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
+    .works-search { flex: 2 1 320px; }
+    .works-field label { color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; }
+    .works-input {
+        background: var(--bg-main); border: 1px solid var(--border-color); color: var(--text-main);
+        padding: 8px 10px; border-radius: 6px; height: 38px; box-sizing: border-box; width: 100%; font-size: 13px;
+    }
+    .works-input:focus { outline: none; border-color: var(--accent); }
+    .works-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+    .works-btn {
+        background: var(--accent); color: #fff; border: none; border-radius: 6px;
+        padding: 0 18px; height: 38px; line-height: 38px; font-weight: bold; font-size: 13px;
+        cursor: pointer; text-decoration: none; display: inline-flex; align-items: center;
+    }
+    .works-btn:hover { filter: brightness(1.1); }
+    .works-btn-reset {
+        background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color);
+    }
+    .works-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .works-head h3 { margin: 0; }
+    .works-summary { color: var(--text-muted); font-size: 13px; }
+    .works-row {
+        display: flex; justify-content: space-between; align-items: flex-start; gap: 15px;
+        margin-bottom: 10px; padding: 12px 14px; background: var(--bg-main);
+        border: 1px solid var(--border-color); border-radius: 6px;
+    }
+    .works-index { color: var(--accent); font-weight: bold; text-decoration: none; font-size: 15px; }
+    .works-index:hover { text-decoration: underline; }
+    .works-title { color: var(--text-main); font-size: 14px; margin-top: 2px; }
+    .works-meta { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+    .works-docs { font-size: 12px; color: var(--text-main); margin-top: 6px; word-break: break-word; }
+    .works-amount { text-align: right; flex-shrink: 0; }
+    .works-amount .sum { font-weight: bold; font-size: 16px; color: var(--text-main); }
+    .works-amount .paid { font-size: 12px; margin-top: 4px; }
+    .works-pager { display: flex; gap: 12px; align-items: center; justify-content: center; margin-top: 15px; font-size: 13px; }
+    .works-pager a { color: var(--accent); text-decoration: none; }
 </style>
 {% endblock %}
 
@@ -123,26 +167,202 @@
 
 <!-- ВКЛАДКА: МОИ РАБОТЫ -->
 {% elif active_tab == 'works' %}
+<form method="get" action="{% url 'my_salary' %}" class="works-filters" id="works-filters-form">
+    <input type="hidden" name="tab" value="works">
+    <div class="works-search-row">
+        <div class="works-field works-search">
+            <label for="works-q">Поиск по работам</label>
+            <input id="works-q" type="text" name="q" class="works-input" value="{{ request.GET.q|default:'' }}" placeholder="Декларация, клиент, описание сделки, документ, индекс…">
+        </div>
+        <div class="works-field">
+            <label for="works-period">Период (дата создания сделки)</label>
+            <select id="works-period" name="period" class="works-input" onchange="toggleWorksDates()">
+                {% for value, label in works_options.periods %}
+                <option value="{{ value }}" {% if works_period == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="works-field" id="works-date-from-wrap">
+            <label for="works-date-from">С</label>
+            <input id="works-date-from" type="date" name="date_from" class="works-input" value="{{ request.GET.date_from|default:'' }}">
+        </div>
+        <div class="works-field" id="works-date-to-wrap">
+            <label for="works-date-to">По</label>
+            <input id="works-date-to" type="date" name="date_to" class="works-input" value="{{ request.GET.date_to|default:'' }}">
+        </div>
+    </div>
+
+    <div class="works-fields-grid">
+        <div class="works-field">
+            <label>Тип работы</label>
+            <select name="work_type" class="works-input">
+                <option value="">Все типы</option>
+                {% for value, label in works_options.work_types %}
+                <option value="{{ value }}" {% if request.GET.work_type == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="works-field">
+            <label>Этап воронки</label>
+            <select name="stage_ref" class="works-input">
+                <option value="">Все этапы</option>
+                {% for stage in works_options.stages %}
+                <option value="{{ stage.id }}" {% if request.GET.stage_ref == stage.id|stringformat:"s" %}selected{% endif %}>{{ stage.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="works-field">
+            <label>Статус закрытия</label>
+            <select name="closing_status" class="works-input">
+                <option value="">Все статусы</option>
+                {% for value, label in works_options.closing_status %}
+                <option value="{{ value }}" {% if request.GET.closing_status == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="works-field">
+            <label>Оплата</label>
+            <select name="is_paid" class="works-input">
+                <option value="">Любая</option>
+                <option value="1" {% if request.GET.is_paid == '1' %}selected{% endif %}>Оплачено</option>
+                <option value="0" {% if request.GET.is_paid == '0' %}selected{% endif %}>Не оплачено</option>
+            </select>
+        </div>
+        <div class="works-field">
+            <label>Код завершения</label>
+            <select name="result_code" class="works-input">
+                <option value="">Любой</option>
+                {% for value, label in works_options.result_codes %}
+                <option value="{{ value }}" {% if request.GET.result_code == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="works-field">
+            <label>Способ оплаты</label>
+            <select name="payment_type" class="works-input">
+                <option value="">Любой</option>
+                {% for value, label in works_options.payment_types %}
+                <option value="{{ value }}" {% if request.GET.payment_type == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="works-field">
+            <label>Тип чек-листа</label>
+            <select name="checklist_type" class="works-input">
+                <option value="">Любой</option>
+                {% for value, label in works_options.checklist_types %}
+                <option value="{{ value }}" {% if request.GET.checklist_type == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="works-field">
+            <label>Клиент</label>
+            <select name="company_id" class="works-input">
+                <option value="">Все клиенты</option>
+                {% for company in works_options.companies %}
+                <option value="{{ company.id }}" {% if request.GET.company_id == company.id|stringformat:"s" %}selected{% endif %}>{{ company.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="works-field">
+            <label>Брокер</label>
+            <select name="broker_id" class="works-input">
+                <option value="">Все брокеры</option>
+                {% for broker in works_options.brokers %}
+                <option value="{{ broker.id }}" {% if request.GET.broker_id == broker.id|stringformat:"s" %}selected{% endif %}>{{ broker.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="works-field">
+            <label>Сумма от (₽)</label>
+            <input type="number" step="0.01" name="amount_from" class="works-input" value="{{ request.GET.amount_from|default:'' }}" placeholder="0">
+        </div>
+        <div class="works-field">
+            <label>Сумма до (₽)</label>
+            <input type="number" step="0.01" name="amount_to" class="works-input" value="{{ request.GET.amount_to|default:'' }}" placeholder="—">
+        </div>
+        <div class="works-field">
+            <label>Зарплата начислена</label>
+            <select name="salary_accrued" class="works-input">
+                <option value="">Любая</option>
+                <option value="1" {% if request.GET.salary_accrued == '1' %}selected{% endif %}>Да</option>
+                <option value="0" {% if request.GET.salary_accrued == '0' %}selected{% endif %}>Нет</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="works-actions">
+        <button type="submit" class="works-btn">🔍 Применить</button>
+        <a href="{% url 'my_salary' %}?tab=works" class="works-btn works-btn-reset">Сбросить</a>
+        <a href="{{ works_export_url }}" class="works-btn">📥 Скачать в Excel</a>
+    </div>
+</form>
+
 <div class="panel">
-    <h3 style="margin-top: 0;">📁 Мои работы (сделки)</h3>
-    {% for deal in my_deals %}
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding: 12px; background: var(--bg-main); border-radius: 6px;">
+    <div class="works-head">
+        <h3 style="margin-top: 0;">📁 Мои работы (сделки)</h3>
+        <div class="works-summary">
+            Найдено: <b>{{ works_count }}</b> · Сумма: <b>{{ works_total|floatformat:2 }} ₽</b> · Период: <b>{{ works_period_label }}</b>
+        </div>
+    </div>
+    {% for deal in works_page %}
+        <div class="works-row">
             <div>
-                <a href="{% url 'deal_detail' deal.id %}" style="color: var(--accent); font-weight: bold; text-decoration: none; font-size: 16px;">{{ deal.index }}</a>
-                <div style="color: var(--text-main); font-size: 14px;">{{ deal.title }}</div>
-                <div style="font-size: 12px; color: var(--text-muted);">Клиент: {{ deal.company.name }}</div>
+                <a href="{% url 'deal_detail' deal.id %}" class="works-index">{{ deal.index }}</a>
+                <div class="works-title">{{ deal.title }}</div>
+                <div class="works-meta">Клиент: <b>{{ deal.company.name }}</b> · {{ deal.get_work_type_display }}{% if deal.stage_ref %} · {{ deal.stage_ref.name }}{% endif %} · {{ deal.created_at|date:"d.m.Y" }}</div>
+                {% if deal.works_doc_summary != '—' %}
+                    <div class="works-docs">📄 {{ deal.works_doc_summary }}</div>
+                {% endif %}
             </div>
-            <div style="text-align: right;">
-                <div style="font-weight: bold; font-size: 16px;">{{ deal.amount|floatformat:2 }} ₽</div>
-                <div style="font-size: 12px; color: {% if deal.is_paid %}var(--accent){% else %}var(--danger){% endif %};">
+            <div class="works-amount">
+                <div class="sum">{{ deal.amount|floatformat:2 }} ₽</div>
+                <div class="paid" style="color: {% if deal.is_paid %}var(--accent){% else %}var(--danger){% endif %};">
                     {% if deal.is_paid %}✅ Оплачено{% else %}❌ Не оплачено{% endif %}
                 </div>
             </div>
         </div>
     {% empty %}
-        <p style="color: var(--text-muted); text-align: center; padding: 20px;">Вы еще не участвовали в сделках.</p>
+        <p style="color: var(--text-muted); text-align: center; padding: 20px;">По выбранным условиям сделок не найдено.</p>
     {% endfor %}
+
+    {% if works_page.has_other_pages %}
+    <div class="works-pager">
+        {% if works_page.has_previous %}
+            <a href="?{% for k, v in request.GET.items %}{% if k != 'page' %}{{ k }}={{ v|urlencode }}&{% endif %}{% endfor %}page={{ works_page.previous_page_number }}">← Назад</a>
+        {% endif %}
+        <span>Стр. {{ works_page.number }} из {{ works_page.paginator.num_pages }}</span>
+        {% if works_page.has_next %}
+            <a href="?{% for k, v in request.GET.items %}{% if k != 'page' %}{{ k }}={{ v|urlencode }}&{% endif %}{% endfor %}page={{ works_page.next_page_number }}">Вперёд →</a>
+        {% endif %}
+    </div>
+    {% endif %}
 </div>
+
+<script>
+function toggleWorksDates() {
+    const period = document.getElementById('works-period')?.value || '';
+    const show = period === 'custom';
+    ['works-date-from-wrap', 'works-date-to-wrap'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = show ? '' : 'none';
+    });
+}
+document.addEventListener('DOMContentLoaded', function () {
+    toggleWorksDates();
+    ['works-date-from', 'works-date-to'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('change', function () {
+            if (el.value) {
+                const select = document.getElementById('works-period');
+                if (select) select.value = 'custom';
+                toggleWorksDates();
+            }
+        });
+    });
+});
+</script>
 
 <!-- ВКЛАДКА: МОИ ДОЛЖНОСТИ -->
 {% elif active_tab == 'positions' %}
