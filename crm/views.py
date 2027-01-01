@@ -1004,6 +1004,21 @@ def deal_detail(request, deal_id):
         doc.yandex_web_url = ydisk.disk_web_url(doc.yandex_path) if doc.yandex_path else ''
         doc.has_local_copy = ydisk.local_copy_exists(doc)
 
+    from .models import DealPaymentCalculation
+    calc_direction = current_op if current_op in ('import', 'export') else 'import'
+    payment_calc = DealPaymentCalculation.objects.filter(deal=deal, direction=calc_direction).first()
+    payment_calc_totals = payment_calc.totals if payment_calc else None
+    required_docs = list(
+        deal.checklist.filter(operation_type=calc_direction, is_required=True)
+        .order_by('order', 'id')
+        .values_list('name', flat=True)
+    )
+    try:
+        gs = GlobalSettings.objects.get_settings()
+        is_calculator_enabled = gs.is_module_enabled('calculator')
+    except Exception:
+        is_calculator_enabled = True
+
     return render(request, 'crm/deal_detail.html', {
         'deal': deal,
         'tasks': deal.tasks.all().order_by('is_completed', 'due_date'),
@@ -1033,6 +1048,11 @@ def deal_detail(request, deal_id):
                 Q(from_deal=deal) | Q(to_deal=deal)
             ).select_related('from_deal', 'from_deal__company', 'to_deal', 'to_deal__company')
         ],
+        'is_calculator_enabled': is_calculator_enabled,
+        'payment_calc': payment_calc,
+        'payment_calc_totals': payment_calc_totals,
+        'required_docs': required_docs,
+        'calc_direction': calc_direction,
     })
 
 
@@ -6737,3 +6757,208 @@ def update_deal_amount(request, deal_id):
         import traceback
         traceback.print_exc() 
         return JsonResponse({'status': 'error', 'message': f'Ошибка сервера: {str(e)}'}, status=500)
+
+
+# ============================================================
+#  ??????????? ?????????? ???????? (?????, POPUP)
+# ============================================================
+
+@login_required
+def deal_payment_calculator(request, deal_id):
+    deal = get_object_or_404(Deal.objects.select_related('company'), id=deal_id)
+    direction = request.GET.get('direction') or deal.checklist_type or 'import'
+    if direction not in ('import', 'export'):
+        direction = 'import'
+    from .models import DealPaymentCalculation
+    obj = DealPaymentCalculation.objects.filter(deal=deal, direction=direction).first()
+    payload = obj.payload if obj and isinstance(obj.payload, dict) else {}
+    payload.setdefault('direction', direction)
+    payload.setdefault('currency', 'USD')
+    payload.setdefault('currency_rate', '')
+    payload.setdefault('calc_date', timezone.localdate().isoformat())
+    payload.setdefault('incoterms', 'FCA')
+    payload.setdefault('delivery_total', '')
+    payload.setdefault('delivery_to_border', '')
+    payload.setdefault('delivery_after_border', '')
+    payload.setdefault('delivery_currency', payload.get('currency', 'USD'))
+    payload.setdefault('is_paid', False)
+    payload.setdefault('paid_currency', 'RUB')
+    payload.setdefault('insurance_paid', False)
+    payload.setdefault('insurance_amount', '')
+    payload.setdefault('insurance_currency', payload.get('currency', 'USD'))
+    payload.setdefault('items', [])
+    if not payload['items']:
+        payload['items'] = [{
+            'product': '', 'qty': '', 'unit': '??', 'price': '', 'value': '',
+            'origin_country': '', 'brand': '', 'net_weight': '', 'gross_weight': '',
+            'tnved_code': '', 'tnved_description': '', 'duty_rate': '', 'vat_rate': '',
+            'permit_doc': '', 'permit_note': '', 'extra_unit': ''
+        }]
+    result = obj.result if obj and isinstance(obj.result, dict) else {}
+    from .services_customs_calculator import INCOTERMS, CURRENCIES
+    return render(request, 'crm/deal_payment_calculator.html', {
+        'deal': deal,
+        'direction': direction,
+        'calc_payload_json': json.dumps(payload, ensure_ascii=False),
+        'calc_result_json': json.dumps(result, ensure_ascii=False),
+        'incoterms_choices': INCOTERMS,
+        'currency_choices': CURRENCIES,
+        'back_url': reverse('deal_detail', args=[deal.id]),
+    })
+
+
+@login_required
+@require_POST
+def deal_payment_calculator_save(request, deal_id):
+    deal = get_object_or_404(Deal, id=deal_id)
+    try:
+        payload = json.loads(request.body.decode('utf-8') or '{}')
+    except Exception:
+        return JsonResponse({'success': False, 'error': '???????????? JSON'}, status=400)
+    direction = (payload.get('direction') or request.GET.get('direction') or deal.checklist_type or 'import').strip().lower()
+    if direction not in ('import', 'export'):
+        direction = 'import'
+    payload['direction'] = direction
+    from .services_customs_calculator import compute as compute_payment_calc
+    result = compute_payment_calc(payload)
+    from .models import DealPaymentCalculation
+    obj, _ = DealPaymentCalculation.objects.update_or_create(
+        deal=deal, direction=direction,
+        defaults={'payload': payload, 'result': result, 'updated_by': request.user, **({'created_by': request.user} if not DealPaymentCalculation.objects.filter(deal=deal, direction=direction).exists() else {})}
+    )
+    if not obj.created_by_id:
+        obj.created_by = request.user
+        obj.save(update_fields=['created_by'])
+    return JsonResponse({'success': True, 'result': result, 'saved_at': timezone.localtime(obj.updated_at).strftime('%d.%m.%Y %H:%M')})
+
+
+@login_required
+def deal_payment_calculator_data(request, deal_id):
+    deal = get_object_or_404(Deal, id=deal_id)
+    direction = (request.GET.get('direction') or deal.checklist_type or 'import').strip().lower()
+    if direction not in ('import', 'export'):
+        direction = 'import'
+    from .models import DealPaymentCalculation
+    obj = DealPaymentCalculation.objects.filter(deal=deal, direction=direction).first()
+    return JsonResponse({
+        'success': True,
+        'direction': direction,
+        'payload': obj.payload if obj else {'direction': direction, 'items': []},
+        'result': obj.result if obj else {},
+    })
+
+
+@login_required
+def api_calc_tnved_suggest(request):
+    from .services_customs_calculator import suggest_tnved
+    q = (request.GET.get('q') or request.GET.get('code') or '').strip()
+    return JsonResponse({'success': True, 'results': suggest_tnved(q, limit=10)})
+
+
+@login_required
+def api_calc_currency_rate(request):
+    from .services_customs_calculator import get_currency_rate as get_calc_currency_rate
+    code = (request.GET.get('code') or '').strip().upper()
+    on_date = (request.GET.get('date') or '').strip() or None
+    if not code:
+        return JsonResponse({'success': False, 'error': '?? ?????? ??? ??????'}, status=400)
+    if code == 'RUB':
+        return JsonResponse({'success': True, 'code': 'RUB', 'rate': '1', 'date': on_date or timezone.localdate().isoformat(), 'source': 'local'})
+    try:
+        if on_date:
+            from datetime import date as _date
+            day = _date.fromisoformat(on_date)
+        else:
+            day = timezone.localdate()
+    except Exception:
+        day = timezone.localdate()
+    rate = get_calc_currency_rate(code, day)
+    if rate is None:
+        # fallback to declarations API logic via CBR fetch already in declarations; keep simple
+        try:
+            import requests as _requests
+            from lxml import etree as _etree
+            resp = _requests.get('https://www.cbr.ru/scripts/XML_daily.asp', params={'date_req': day.strftime('%d/%m/%Y')}, timeout=10)
+            resp.raise_for_status()
+            root = _etree.fromstring(resp.content)
+            actual = root.get('Date') or day.strftime('%d.%m.%Y')
+            found = None
+            for valute in root.findall('Valute'):
+                cc = (valute.findtext('CharCode') or '').strip().upper()
+                if cc == code:
+                    nominal = D_safe(valute.findtext('Nominal') or '1')
+                    value = D_safe((valute.findtext('Value') or '0').replace(',', '.'))
+                    if nominal > 0:
+                        found = value / nominal
+                    break
+            if found is not None:
+                # cache in CurrencyRate
+                from declarations.models import CurrencyRate as _CurrencyRate
+                _CurrencyRate.objects.update_or_create(code=code, date=day, defaults={'num_code': '', 'nominal': 1, 'rate': found, 'source': 'cbr'})
+                return JsonResponse({'success': True, 'code': code, 'rate': str(found), 'date': actual, 'source': 'cbr'})
+        except Exception:
+            pass
+        return JsonResponse({'success': False, 'error': f'???? {code} ?? ??????'}, status=404)
+    return JsonResponse({'success': True, 'code': code, 'rate': str(rate), 'date': str(day), 'source': 'db'})
+
+
+
+
+@login_required
+@require_POST
+def deal_payment_calculator_import(request, deal_id):
+    """Parse uploaded XLSX/CSV and return rows for the calculator grid."""
+    deal = get_object_or_404(Deal, id=deal_id)
+    f = request.FILES.get('file')
+    if not f:
+        return JsonResponse({'success': False, 'error': '???? ?? ??????'}, status=400)
+    name = (f.name or '').lower()
+    rows = []
+    try:
+        if name.endswith('.csv'):
+            import csv, io
+            data = f.read()
+            try:
+                text = data.decode('utf-8-sig')
+            except Exception:
+                text = data.decode('cp1251', errors='ignore')
+            # detect delimiter
+            sample = text[:2000]
+            delim = '\t' if sample.count('\t') >= max(sample.count(';'), sample.count(',')) else (';' if sample.count(';') > sample.count(',') else ',')
+            for row in csv.reader(io.StringIO(text), delimiter=delim):
+                rows.append([str(c or '').strip() for c in row])
+        elif name.endswith('.xlsx') or name.endswith('.xlsm'):
+            from openpyxl import load_workbook
+            wb = load_workbook(f, data_only=True)
+            ws = wb.active
+            for row in ws.iter_rows(values_only=True):
+                rows.append(['' if c is None else str(c).strip() for c in row])
+        elif name.endswith('.xls'):
+            return JsonResponse({'success': False, 'error': '?????? .xls ?? ??????????????. ????????? ??? .xlsx ??? .csv.'}, status=400)
+        else:
+            return JsonResponse({'success': False, 'error': '?????????????? .xlsx ? .csv'}, status=400)
+    except Exception as e:
+        return JsonResponse({'success': False, 'error': f'?????? ?????? ?????: {e}'}, status=400)
+
+    # drop empty rows
+    rows = [r for r in rows if any(str(c).strip() for c in r)]
+    # skip header
+    if rows:
+        joined = ' '.join(rows[0]).lower()
+        if '?????' in joined and ('??' in joined or '???' in joined or '????' in joined):
+            rows = rows[1:]
+    mapped = []
+    for c in rows:
+        c = list(c) + [''] * 20
+        mapped.append({
+            'product': c[0], 'qty': c[1], 'unit': c[2] or '??', 'price': c[3], 'value': c[4],
+            'origin_country': c[5], 'brand': c[6], 'net_weight': c[7], 'gross_weight': c[8],
+            'tnved_code': c[9], 'duty_rate': c[10], 'vat_rate': c[11], 'permit_doc': c[12],
+        })
+    return JsonResponse({'success': True, 'items': mapped, 'count': len(mapped)})
+def D_safe(v):
+    from decimal import Decimal, InvalidOperation
+    try:
+        return Decimal(str(v).replace(' ', '').replace(',', '.'))
+    except Exception:
+        return Decimal('0')

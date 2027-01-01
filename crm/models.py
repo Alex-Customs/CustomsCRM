@@ -570,6 +570,9 @@ class CalculationHistory(models.Model):
         verbose_name = "История расчётов"
         verbose_name_plural = "История расчётов"
 
+    def __str__(self):
+        return f"{self.deal_id} {self.tnved_code} {self.total_payments}"
+
 
 class DealHistory(models.Model):
     deal = models.ForeignKey(Deal, related_name='history', on_delete=models.CASCADE)
@@ -948,3 +951,30 @@ class PurchaseDocument(models.Model):
 
     def __str__(self):
         return f"{self.get_doc_type_display()} ({self.purchase})"
+class DealPaymentCalculation(models.Model):
+    DIRECTION_CHOICES = (
+        ('import', 'Импорт'),
+        ('export', 'Экспорт'),
+    )
+
+    deal = models.ForeignKey(Deal, related_name='payment_calculations', on_delete=models.CASCADE, verbose_name="Сделка")
+    direction = models.CharField("Направление", max_length=10, choices=DIRECTION_CHOICES, default='import')
+    payload = models.JSONField("Данные калькулятора", default=dict, blank=True)
+    result = models.JSONField("Результат расчёта", default=dict, blank=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='payment_calculations_created', verbose_name="Кто создал")
+    updated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='payment_calculations_updated', verbose_name="Кто изменил")
+    created_at = models.DateTimeField("Создано", auto_now_add=True)
+    updated_at = models.DateTimeField("Обновлено", auto_now=True)
+
+    class Meta:
+        verbose_name = "Калькулятор платежей по сделке"
+        verbose_name_plural = "Калькуляторы платежей по сделкам"
+        constraints = [
+            models.UniqueConstraint(fields=['deal', 'direction'], name='unique_deal_payment_calc_direction'),
+        ]
+        ordering = ['-updated_at']
+
+    def __str__(self):
+        return f"{self.deal_id} {self.direction}"
+
+

@@ -992,55 +992,53 @@
             </div> <!-- ЗАКРЫЛИ БЛОК ОПЛАТЫ -->
 
 
-                <!-- Калькулятор -->
+                                <!-- Калькулятор платежей -->
                 {% if is_calculator_enabled %}
-                <div class="panel">
-                    <h3>Калькулятор платежей</h3>
-
-                    <form method="POST" class="calc-form">
-                        {% csrf_token %}
-                        <input type="hidden" name="calculate" value="1">
-
-                        <div class="calc-row"><label>{{ calc_form.tnved_code.label }}:</label>{{ calc_form.tnved_code }}</div>
-                        <div class="calc-row"><label>{{ calc_form.customs_value.label }}:</label>{{ calc_form.customs_value }}</div>
-                        <div class="calc-row"><label>{{ calc_form.currency.label }}:</label>{{ calc_form.currency }}</div>
-                        <div class="calc-row"><label>{{ calc_form.weight_kg.label }}:</label>{{ calc_form.weight_kg }}</div>
-                        <div class="calc-row"><label>{{ calc_form.duty_type.label }}:</label>{{ calc_form.duty_type }}</div>
-                        <div class="calc-row"><label>{{ calc_form.duty_rate.label }}:</label>{{ calc_form.duty_rate }}</div>
-                        <div class="calc-row"><label>{{ calc_form.vat_rate.label }}:</label>{{ calc_form.vat_rate }}</div>
-                        <button type="submit" style="width: 100%; margin-top: 10px;">🧮 Рассчитать</button>
-                    </form>
-
-                    {% if calc_result %}
-                    <div class="calc-result">
-                        <div style="color: var(--text-muted); margin-bottom: 10px; font-size: 13px;">Результат:</div>
-                        <div class="property"><div class="prop-label">ТС (руб):</div><div class="prop-value">{{ calc_result.customs_value_rub }} ₽</div></div>
-                        <div class="property"><div class="prop-label">Пошлина:</div><div class="prop-value">{{ calc_result.duty }} ₽</div></div>
-                        <div class="property"><div class="prop-label">НДС:</div><div class="prop-value">{{ calc_result.vat }} ₽</div></div>
-                        <div class="property"><div class="prop-label">Сбор:</div><div class="prop-value">{{ calc_result.customs_fee }} ₽</div></div>
-                        <hr style="border-color: var(--border-color); margin: 10px 0;">
-                        <div class="property">
-                            <div class="prop-label" style="color: var(--accent); font-weight: bold;">ИТОГО:</div>
-                            <div class="prop-value" style="color: var(--accent); font-size: 18px;">{{ calc_result.total_payments }} ₽</div>
-                        </div>
+                <div class="panel" id="payment-calc-panel">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+                        <h3 style="margin:0;">Калькулятор платежей</h3>
+                        <a href="{% url 'deal_payment_calculator' deal.id %}?direction={{ calc_direction }}" target="_blank" onclick="window.open(this.href,'paymentCalc{{ deal.id }}','popup=yes,width=1500,height=920,resizable=yes,scrollbars=yes'); return false;" class="btn" style="background: var(--accent); color:#fff; text-decoration:none; padding:8px 12px; border-radius:6px; font-size:13px;">??????? ???????????</a>
                     </div>
+                    <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">
+                        Направление: <b style="color:var(--text-main);">{% if calc_direction == 'export' %}Экспорт{% else %}Импорт{% endif %}</b>
+                        <span style="margin-left:8px;">(берётся из режима чек-листа «Сбор документов»)</span>
+                    </div>
+                    {% if payment_calc_totals %}
+                        <div class="calc-result" style="margin-top:0;">
+                            <div class="property"><div class="prop-label">Сбор:</div><div class="prop-value">{{ payment_calc_totals.fee_rub }} ₽</div></div>
+                            <div class="property"><div class="prop-label">Пошлина:</div><div class="prop-value">{{ payment_calc_totals.duty_rub }} ₽</div></div>
+                            <div class="property"><div class="prop-label">НДС:</div><div class="prop-value">{{ payment_calc_totals.vat_rub }} ₽</div></div>
+                            <div class="property"><div class="prop-label">Иные платежи:</div><div class="prop-value">{{ payment_calc_totals.other_rub }} ₽</div></div>
+                            <hr style="border-color: var(--border-color); margin: 10px 0;">
+                            <div class="property">
+                                <div class="prop-label" style="color: var(--accent); font-weight: bold;">ИТОГО:</div>
+                                <div class="prop-value" style="color: var(--accent); font-size: 18px;">{{ payment_calc_totals.total_rub }} ₽</div>
+                            </div>
+                        </div>
+                        <div style="margin-top:8px; font-size:12px; color:var(--text-muted);">
+                            Товаров в расчёте: {{ payment_calc_totals.items_count }}. Таможенная стоимость: {{ payment_calc_totals.customs_value_rub }} ₽.
+                            {% if payment_calc %}Обновлено: {{ payment_calc.updated_at|date:"d.m.Y H:i" }}{% endif %}
+                        </div>
+                    {% else %}
+                        <div class="empty-state" style="margin:0;">платежей по поставке нет</div>
                     {% endif %}
 
-                    {% if calc_history %}
-                    <div style="margin-top: 20px;">
-                        <h4 style="color: var(--text-muted); font-size: 14px; border-bottom: 1px solid var(--border-color); padding-bottom: 5px; margin-bottom: 8px;">История расчётов</h4>
-                        {% for c in calc_history %}
-                        <div class="calc-history-item">
-                            <span>{{ c.created_at|date:"d.m H:i" }} ({{ c.tnved_code }})</span>
-                            <span style="font-weight: bold;">{{ c.total_payments }} ₽</span>
-                        </div>
-                        {% endfor %}
+                    <div style="margin-top:14px; border-top:1px solid var(--border-color); padding-top:10px;">
+                        <div style="font-size:13px; color:var(--text-muted); margin-bottom:6px;">Необходимые документы по сделке ({% if calc_direction == 'export' %}экспорт{% else %}импорт{% endif %}):</div>
+                        {% if required_docs %}
+                            <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                                {% for doc_name in required_docs %}
+                                    <span style="padding:4px 8px; border:1px solid var(--border-color); border-radius:999px; font-size:12px; background:var(--bg-main);">{{ doc_name }}</span>
+                                {% endfor %}
+                            </div>
+                        {% else %}
+                            <div style="font-size:12px; color:var(--text-muted);">Список документов пуст. Добавьте документы в чек-листе выше.</div>
+                        {% endif %}
                     </div>
-                    {% endif %}
                 </div>
                 {% endif %}
 
-                <!-- Контакты -->
+<!-- Контакты -->
                 <div class="panel">
                     <h3>Контакты компании</h3>
 

@@ -74,6 +74,12 @@ urlpatterns = [
     path('registry/closing/add/', views.closing_doc_registry_edit, name='closing_doc_registry_edit'),
     path('registry/closing/<int:doc_id>/edit/', views.closing_doc_registry_edit, name='closing_doc_registry_edit'),
     path('deal/<int:deal_id>/add-invoice/', views.deal_add_invoice, name='deal_add_invoice'),
+    path('deal/<int:deal_id>/payment-calculator/', views.deal_payment_calculator, name='deal_payment_calculator'),
+    path('deal/<int:deal_id>/payment-calculator/save/', views.deal_payment_calculator_save, name='deal_payment_calculator_save'),
+    path('deal/<int:deal_id>/payment-calculator/data/', views.deal_payment_calculator_data, name='deal_payment_calculator_data'),
+    path('deal/<int:deal_id>/payment-calculator/import/', views.deal_payment_calculator_import, name='deal_payment_calculator_import'),
+    path('api/calc/tnved-suggest/', views.api_calc_tnved_suggest, name='api_calc_tnved_suggest'),
+    path('api/calc/currency-rate/', views.api_calc_currency_rate, name='api_calc_currency_rate'),
     path('registry/invoice/<int:invoice_id>/delete/', views.invoice_registry_delete, name='invoice_registry_delete'),
     path('registry/invoice/<int:invoice_id>/print/', views.print_invoice, name='print_invoice'),
 
