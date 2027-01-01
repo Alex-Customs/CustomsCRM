@@ -6760,7 +6760,7 @@ def update_deal_amount(request, deal_id):
 
 
 # ============================================================
-#  ??????????? ?????????? ???????? (?????, POPUP)
+#  Калькулятор таможенных платежей (новый, popup)
 # ============================================================
 
 @login_required
@@ -6814,7 +6814,7 @@ def deal_payment_calculator_save(request, deal_id):
     try:
         payload = json.loads(request.body.decode('utf-8') or '{}')
     except Exception:
-        return JsonResponse({'success': False, 'error': '???????????? JSON'}, status=400)
+        return JsonResponse({'success': False, 'error': 'Некорректный JSON'}, status=400)
     direction = (payload.get('direction') or request.GET.get('direction') or deal.checklist_type or 'import').strip().lower()
     if direction not in ('import', 'export'):
         direction = 'import'
@@ -6861,7 +6861,7 @@ def api_calc_currency_rate(request):
     code = (request.GET.get('code') or '').strip().upper()
     on_date = (request.GET.get('date') or '').strip() or None
     if not code:
-        return JsonResponse({'success': False, 'error': '?? ?????? ??? ??????'}, status=400)
+        return JsonResponse({'success': False, 'error': 'Не указан код валюты'}, status=400)
     if code == 'RUB':
         return JsonResponse({'success': True, 'code': 'RUB', 'rate': '1', 'date': on_date or timezone.localdate().isoformat(), 'source': 'local'})
     try:
@@ -6898,7 +6898,7 @@ def api_calc_currency_rate(request):
                 return JsonResponse({'success': True, 'code': code, 'rate': str(found), 'date': actual, 'source': 'cbr'})
         except Exception:
             pass
-        return JsonResponse({'success': False, 'error': f'???? {code} ?? ??????'}, status=404)
+        return JsonResponse({'success': False, 'error': f'Курс {code} не найден'}, status=404)
     return JsonResponse({'success': True, 'code': code, 'rate': str(rate), 'date': str(day), 'source': 'db'})
 
 
@@ -6911,7 +6911,7 @@ def deal_payment_calculator_import(request, deal_id):
     deal = get_object_or_404(Deal, id=deal_id)
     f = request.FILES.get('file')
     if not f:
-        return JsonResponse({'success': False, 'error': '???? ?? ??????'}, status=400)
+        return JsonResponse({'success': False, 'error': 'Файл не выбран'}, status=400)
     name = (f.name or '').lower()
     rows = []
     try:
@@ -6934,18 +6934,18 @@ def deal_payment_calculator_import(request, deal_id):
             for row in ws.iter_rows(values_only=True):
                 rows.append(['' if c is None else str(c).strip() for c in row])
         elif name.endswith('.xls'):
-            return JsonResponse({'success': False, 'error': '?????? .xls ?? ??????????????. ????????? ??? .xlsx ??? .csv.'}, status=400)
+            return JsonResponse({'success': False, 'error': 'Формат .xls не поддерживается. Сохраните как .xlsx или .csv.'}, status=400)
         else:
-            return JsonResponse({'success': False, 'error': '?????????????? .xlsx ? .csv'}, status=400)
+            return JsonResponse({'success': False, 'error': 'Поддерживаются .xlsx и .csv'}, status=400)
     except Exception as e:
-        return JsonResponse({'success': False, 'error': f'?????? ?????? ?????: {e}'}, status=400)
+        return JsonResponse({'success': False, 'error': f'Ошибка чтения файла: {e}'}, status=400)
 
     # drop empty rows
     rows = [r for r in rows if any(str(c).strip() for c in r)]
     # skip header
     if rows:
         joined = ' '.join(rows[0]).lower()
-        if '?????' in joined and ('??' in joined or '???' in joined or '????' in joined):
+        if 'товар' in joined and ('тн' in joined or 'кол' in joined or 'цена' in joined):
             rows = rows[1:]
     mapped = []
     for c in rows:

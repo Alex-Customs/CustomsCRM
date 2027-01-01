@@ -992,12 +992,12 @@
             </div> <!-- ЗАКРЫЛИ БЛОК ОПЛАТЫ -->
 
 
-                                <!-- Калькулятор платежей -->
+                                                <!-- Калькулятор платежей -->
                 {% if is_calculator_enabled %}
                 <div class="panel" id="payment-calc-panel">
                     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
                         <h3 style="margin:0;">Калькулятор платежей</h3>
-                        <a href="{% url 'deal_payment_calculator' deal.id %}?direction={{ calc_direction }}" target="_blank" onclick="window.open(this.href,'paymentCalc{{ deal.id }}','popup=yes,width=1500,height=920,resizable=yes,scrollbars=yes'); return false;" class="btn" style="background: var(--accent); color:#fff; text-decoration:none; padding:8px 12px; border-radius:6px; font-size:13px;">??????? ???????????</a>
+                        <a href="{% url 'deal_payment_calculator' deal.id %}?direction={{ calc_direction }}" target="_blank" onclick="window.open(this.href,'paymentCalc{{ deal.id }}','popup=yes,width=1500,height=920,resizable=yes,scrollbars=yes'); return false;" class="btn" style="background: var(--accent); color:#fff; text-decoration:none; padding:8px 12px; border-radius:6px; font-size:13px;">Открыть калькулятор</a>
                     </div>
                     <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">
                         Направление: <b style="color:var(--text-main);">{% if calc_direction == 'export' %}Экспорт{% else %}Импорт{% endif %}</b>

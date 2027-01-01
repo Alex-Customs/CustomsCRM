@@ -1,4 +1,3 @@
-{% load static %}
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -74,7 +73,7 @@
       <div id="insurance-currency-wrap"><label>?????? ?????????</label><select id="insurance_currency">{% for c in currency_choices %}<option value="{{ c }}">{{ c }}</option>{% endfor %}</select></div>
       <div><label>???? ??????? (?)</label><input id="other_payments_total" type="text" placeholder="0.00"></div>
     </div>
-    <div class="hint">?????????? ????????? = ???? ?????? ?? ????? ?? ???? ??????? + ???????? ?? ??????? ?? (?????????????? ?? ???? ??????) + ????????? (?????????????? ?? ?????????). ??????? ???? ?? ???? ?? ??? ? ?????????/?????? ?????. ??? ????????????? ?????? ??????? ???/???. ???????. ??????? ?? Excel: Ctrl+C ? Excel ? Ctrl+V ? ???????.</div>
+    <div class="hint">?????????? ????????? = ???? ?????? ?? ????? ?? ???? ??????? + ???????? ?? ??????? ?? (?????????????? ?? ???? ??????) + ????????? (?????????????? ?? ?????????). ??????? ???? ?? ???? ?? ??? ? ?????????/?????? ?????. ??? ????????????? ?????? ????? ???/???. ???????. ??????? ?? Excel: Ctrl+C ? Excel ? Ctrl+V ? ???????.</div>
   </div>
 
   <div class="panel" style="padding:10px;">
@@ -116,182 +115,48 @@ const CSRF = "{{ csrf_token }}";
 let payload = {{ calc_payload_json|safe }};
 let lastResult = {{ calc_result_json|safe }};
 let activeTnvedRow = null;
-
 function esc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function num(v){const n=parseFloat(String(v??'').replace(/\s/g,'').replace(',','.')); return isFinite(n)?n:0;}
 function fmtRub(v){return num(v).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ?';}
 function defaultRow(){return {product:'',qty:'',unit:'??',price:'',value:'',origin_country:'',brand:'',net_weight:'',gross_weight:'',tnved_code:'',tnved_description:'',duty_rate:'',vat_rate:'',permit_doc:'',permit_note:'',extra_unit:''};}
-function ensurePayload(){payload=payload&&typeof payload==='object'?payload:{}; payload.direction=payload.direction||'{{ direction }}'; payload.currency=payload.currency||'USD'; payload.delivery_currency=payload.delivery_currency||payload.currency||'USD'; payload.paid_currency=payload.paid_currency||'RUB'; payload.insurance_currency=payload.insurance_currency||payload.currency||'USD'; payload.calc_date=payload.calc_date||new Date().toISOString().slice(0,10); payload.items=Array.isArray(payload.items)&&payload.items.length?payload.items:[defaultRow()];}
-function collectHeader(){payload.direction=document.getElementById('direction').value; payload.incoterms=document.getElementById('incoterms').value; payload.currency=document.getElementById('currency').value; payload.currency_rate=document.getElementById('currency_rate').value; payload.calc_date=document.getElementById('calc_date').value; payload.delivery_total=document.getElementById('delivery_total').value; payload.delivery_to_border=document.getElementById('delivery_to_border').value; payload.delivery_after_border=document.getElementById('delivery_after_border').value; payload.delivery_currency=document.getElementById('delivery_currency').value; payload.is_paid=document.getElementById('is_paid').value==='yes'; payload.paid_currency=document.getElementById('paid_currency').value; payload.insurance_paid=document.getElementById('insurance_paid').value==='yes'; payload.insurance_amount=document.getElementById('insurance_amount').value; payload.insurance_currency=document.getElementById('insurance_currency').value;}
+function ensurePayload(){payload=payload&&typeof payload==='object'?payload:{}; payload.direction=payload.direction||'{{ direction }}'; payload.currency=payload.currency||'USD'; payload.delivery_currency=payload.delivery_currency||payload.currency||'USD'; payload.paid_currency=payload.paid_currency||'RUB'; payload.insurance_currency=payload.insurance_currency||payload.currency||'USD'; payload.calc_date=payload.calc_date||new Date().toISOString().slice(0,10); payload.items=Array.isArray(payload.items)&&payload.items.length?payload.items:[defaultRow()]; payload.other_payments_total = payload.other_payments_total || '';}
+function collectHeader(){payload.direction=document.getElementById('direction').value; payload.incoterms=document.getElementById('incoterms').value; payload.currency=document.getElementById('currency').value; payload.currency_rate=document.getElementById('currency_rate').value; payload.calc_date=document.getElementById('calc_date').value; payload.delivery_total=document.getElementById('delivery_total').value; payload.delivery_to_border=document.getElementById('delivery_to_border').value; payload.delivery_after_border=document.getElementById('delivery_after_border').value; payload.delivery_currency=document.getElementById('delivery_currency').value; payload.is_paid=document.getElementById('is_paid').value==='yes'; payload.paid_currency=document.getElementById('paid_currency').value; payload.insurance_paid=document.getElementById('insurance_paid').value==='yes'; payload.insurance_amount=document.getElementById('insurance_amount').value; payload.insurance_currency=document.getElementById('insurance_currency').value; payload.other_payments_total = document.getElementById('other_payments_total').value;}
 function toggleConditionals(){document.getElementById('paid-currency-wrap').style.display=document.getElementById('is_paid').value==='yes'?'':'none'; const ins=document.getElementById('insurance_paid').value==='yes'; document.getElementById('insurance-amount-wrap').style.display=ins?'':'none'; document.getElementById('insurance-currency-wrap').style.display=ins?'':'none';}
-
-function rowHtml(r,i,res){
-  res=res||{};
-  const dutyCellWarn = !!res.requires_extra_unit;
-  const vatReduced = (res.vat_rate!==undefined && res.vat_rate!=='' && num(res.vat_rate) < 20);
-  const brandDanger = !!res.brand_trois;
-  const chz = !!res.requires_chz;
-  const permitTitle = (res.permit_doc || r.permit_doc || r.permit_note || '??? ?????? ?? ?????????????? ??????????').replace(/"/g,'&quot;');
-  const tnvedReason = [res.tnved_description||r.tnved_description||'', res.duty_rate_text||r.duty_rate_text||'', res.duty_note||''].filter(Boolean).join('\n');
-  return `<tr data-i="${i}">
-    <td class="row-idx">${i+1}</td>
-    <td><input data-k="product" value="${esc(r.product)}"></td>
-    <td><input data-k="qty" class="num" value="${esc(r.qty)}"></td>
-    <td><input data-k="unit" value="${esc(r.unit||'??')}"></td>
-    <td><input data-k="price" class="num" value="${esc(r.price)}"></td>
-    <td><input data-k="value" class="num" value="${esc(r.value)}" placeholder="????"></td>
-    <td><input data-k="origin_country" value="${esc(r.origin_country)}"></td>
-    <td><input data-k="brand" value="${esc(r.brand)}"></td>
-    <td><input data-k="net_weight" class="num" value="${esc(r.net_weight)}"></td>
-    <td><input data-k="gross_weight" class="num" value="${esc(r.gross_weight)}"></td>
-    <td title="${esc(tnvedReason)}" class="${dutyCellWarn?'cell-warn':''}"><input data-k="tnved_code" value="${esc(r.tnved_code)}" placeholder="??????? ???? ? ??????" ondblclick="openTnvedModal(${i})"></td>
-    <td class="${dutyCellWarn?'cell-warn':''}" title="${esc(res.duty_note||'')}"><input data-k="duty_rate" class="num" value="${esc(r.duty_rate)}" placeholder="????"></td>
-    <td class="${vatReduced?'cell-warn':''}" title="${vatReduced?'????????? ????????? ?????? ???':''}"><input data-k="vat_rate" class="num" value="${esc(r.vat_rate)}" placeholder="20"></td>
-    <td title="${permitTitle}"><input data-k="permit_doc" value="${esc(r.permit_doc)}" placeholder="??/??/???/?????/?????/????"></td>
-    <td class="${brandDanger?'cell-danger':''}">${brandDanger?'<span class="pill pill-danger">?????</span> ':''}<input data-k="brand_note" value="${esc(r.brand_note||'')}" placeholder="${brandDanger?'????? ? ?????':'??? ???????'}" style="width:${brandDanger?'70%':'100%'}"></td>
-    <td class="${chz?'cell-pink':''}">${chz?'<span class="pill pill-pink">??</span>':''}</td>
-    <td class="num" style="padding:7px 6px;background:#fafafa;">${esc(res.duty_rub||'0.00')}</td>
-    <td style="text-align:center;"><button type="button" class="btn" style="padding:4px 8px;" onclick="removeRow(${i})">?</button></td>
-  </tr>`;
-}
-
-function renderRows(){
-  const body=document.getElementById('items-body');
-  const resItems=(lastResult && Array.isArray(lastResult.items))?lastResult.items:[];
-  body.innerHTML = payload.items.map((r,i)=>rowHtml(r,i,resItems[i]||{})).join('');
-  body.querySelectorAll('input,select').forEach(el=>{
-    el.addEventListener('change', onCellChange);
-    el.addEventListener('blur', onCellBlur);
-  });
-}
-function onCellChange(e){
-  const tr=e.target.closest('tr'); if(!tr) return; const i=+tr.dataset.i; const k=e.target.dataset.k; if(!k) return;
-  payload.items[i][k]=e.target.value;
-  if(k==='qty' || k==='price'){ const r=payload.items[i]; const q=num(r.qty), p=num(r.price); if(q>0 && p>0) { r.value=(q*p).toFixed(2); tr.querySelector('[data-k="value"]').value=r.value; } }
-  setStatus('????????, ?? ?????????');
-}
-function onCellBlur(e){ const k=e.target.dataset.k; if(['tnved_code','gross_weight','net_weight','duty_rate','vat_rate','price','qty','value','brand'].includes(k)) { /* lightweight: no auto fetch here */ } }
-function removeRow(i){ payload.items.splice(i,1); if(!payload.items.length) payload.items.push(defaultRow()); renderRows(); setStatus('????????, ?? ?????????'); }
-function addRow(n=1){ for(let i=0;i<n;i++) payload.items.push(defaultRow()); renderRows(); }
-function setStatus(msg){ document.getElementById('status').textContent = msg; }
-
-async function fetchRate(){
-  collectHeader();
-  if(!payload.currency || payload.currency==='RUB'){ document.getElementById('currency_rate').value='1'; return; }
-  const url = CURRENCY_RATE_URL + '?code=' + encodeURIComponent(payload.currency) + '&date=' + encodeURIComponent(payload.calc_date||'');
-  try{
-    const r = await fetch(url); const data = await r.json();
-    if(data.success){ document.getElementById('currency_rate').value = data.rate; payload.currency_rate = data.rate; setStatus('???? ????????'); }
-    else { setStatus(data.error || '???? ?? ??????'); }
-  }catch(e){ setStatus('?????? ????????? ?????'); }
-}
-
-async function recalcAndSave(save){
-  collectHeader();
-  setStatus(save ? '??????????...' : '??????...');
-  try{
-    const r = await fetch(SAVE_URL, {method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF}, body: JSON.stringify(payload)});
-    const data = await r.json();
-    if(!data.success){ setStatus(data.error || '??????'); return; }
-    lastResult = data.result || {};
-    payload.items = (lastResult.items || payload.items).map(x=>({product:x.product||'',qty:x.qty||'',unit:x.unit||'',price:x.price||'',value:x.value||'',origin_country:x.origin_country||'',brand:x.brand||'',net_weight:x.net_weight||'',gross_weight:x.gross_weight||'',tnved_code:x.tnved_code||'',tnved_description:x.tnved_description||'',duty_rate:x.duty_rate||'',vat_rate:x.vat_rate||'',permit_doc:x.permit_doc||'',permit_note:x.permit_note||'',extra_unit:''}));
-    renderRows();
-    renderResult(lastResult);
-    setStatus(save ? ('????????? ' + (data.saved_at||'')) : '??????????? (?????????)');
-  }catch(e){ console.error(e); setStatus('?????? ????/???????'); }
-}
-
-function renderResult(res){
-  const t=(res&&res.totals)||{};
-  document.getElementById('t-customs').textContent = fmtRub(t.customs_value_rub||0);
-  document.getElementById('t-fee').textContent = fmtRub(t.fee_rub||0);
-  document.getElementById('t-duty').textContent = fmtRub(t.duty_rub||0);
-  document.getElementById('t-vat').textContent = fmtRub(t.vat_rub||0);
-  document.getElementById('t-other').textContent = fmtRub(t.other_rub||0);
-  document.getElementById('t-total').textContent = fmtRub(t.total_rub||0);
-  const warns = (res&&res.warnings)||[];
-  document.getElementById('warnings').textContent = warns.length ? ('??????????????: ' + warns.filter(Boolean).join(' | ')) : '';
-}
-
-function openTnvedModal(i){ activeTnvedRow=i; document.getElementById('tnved-modal').style.display='flex'; const v=payload.items[i]?.tnved_code || payload.items[i]?.product || ''; const inp=document.getElementById('tnved-search'); inp.value=v; inp.focus(); if(v.trim()) searchTnved(); }
-function closeTnvedModal(){ document.getElementById('tnved-modal').style.display='none'; activeTnvedRow=null; }
-async function searchTnved(){
-  const q=document.getElementById('tnved-search').value.trim(); const box=document.getElementById('tnved-results');
-  if(!q){ box.innerHTML='<div class="small">??????? ??? ??? ????????.</div>'; return; }
-  box.innerHTML='<div class="small">?????...</div>';
-  try{
-    const r=await fetch(TNVED_SUGGEST_URL + '?q=' + encodeURIComponent(q)); const data=await r.json();
-    const items=data.results||[];
-    if(!items.length){ box.innerHTML='<div class="small">?????? ?? ???????. ????? ?????? ??? ??????? ? ???????.</div>'; return; }
-    box.innerHTML = items.map(it=>`<div class="suggest-item" onclick='applyTnved(${JSON.stringify(it.code)}, ${JSON.stringify(it.description||"")}, ${JSON.stringify(it.duty_rate||"")}, ${JSON.stringify(it.vat_rate||"")}, ${JSON.stringify(it.permit_doc||"")}, ${JSON.stringify(it.duty_rate_text||"")})'>
-      <div><b>${esc(it.code)}</b> ? ${esc(it.description||'')}</div>
-      <div class="small">???????: ${esc(it.duty_rate_text || (it.duty_rate?it.duty_rate+'%':'?'))} ? ???: ${esc(it.vat_rate||'?')}% ${it.permit_doc? ' ? ?????????????? ????????: '+esc(it.permit_doc):''} ${it.requires_chz?' ? ??':''}</div>
-    </div>`).join('');
-  }catch(e){ box.innerHTML='<div class="small">?????? ??????.</div>'; }
-}
-function applyTnved(code, desc, duty, vat, permit, dutyText){
-  if(activeTnvedRow==null) return; const r=payload.items[activeTnvedRow]; r.tnved_code=code; r.tnved_description=desc; if(duty!=='' && r.duty_rate==='') r.duty_rate=duty; if(vat!=='' && r.vat_rate==='') r.vat_rate=vat; if(permit && !r.permit_doc) r.permit_doc=permit; r.duty_rate_text=dutyText||''; closeTnvedModal(); renderRows(); setStatus('??? ?? ??? ??????, ????????????');
-}
-
-function parseClipboard(text){
-  const rows=[]; let row=[]; let cur=''; let inQ=false;
-  for(let i=0;i<text.length;i++){ const ch=text[i], next=text[i+1];
-    if(inQ){ if(ch=='"' && next=='"'){cur+='"'; i++;} else if(ch=='"'){inQ=false;} else cur+=ch; }
-    else { if(ch=='"') inQ=true; else if(ch=='\t'){row.push(cur); cur='';} else if(ch=='\n'){row.push(cur); rows.push(row); row=[]; cur='';} else if(ch=='\r'){} else cur+=ch; }
-  }
-  if(cur.length || row.length){ row.push(cur); rows.push(row); }
-  return rows.filter(r=>r.some(c=>String(c).trim()!==''));
-}
-
-function mapPastedRows(rows){
-  // expected order: product, qty, unit, price, value, origin, brand, net, gross, tnved, duty, vat, permit
-  return rows.map(cols=>{
-    const c = cols.map(x=>String(x??'').trim());
-    // skip header-like row
-    const joined=c.join(' ').toLowerCase();
-    if(joined.includes('?????') && joined.includes('?????')) return null;
-    const r=defaultRow();
-    [r.product,r.qty,r.unit,r.price,r.value,r.origin_country,r.brand,r.net_weight,r.gross_weight,r.tnved_code,r.duty_rate,r.vat_rate,r.permit_doc] = [c[0]||'',c[1]||'',c[2]||'??',c[3]||'',c[4]||'',c[5]||'',c[6]||'',c[7]||'',c[8]||'',c[9]||'',c[10]||'',c[11]||'',c[12]||''];
-    if(!r.unit) r.unit='??';
-    return r;
-  }).filter(Boolean);
-}
-
-document.addEventListener('paste', (e)=>{
-  const tag=(e.target.tagName||'').toLowerCase();
-  // allow normal paste into single-line inputs except when pasting multi-cell TSV
-  const text = (e.clipboardData || window.clipboardData).getData('text');
-  if(!text || (!text.includes('\t') && !text.includes('\n'))) return; // normal single value
-  if(tag==='textarea') return;
-  e.preventDefault();
-  const rows = mapPastedRows(parseClipboard(text));
-  if(!rows.length) return;
-  // If table has only one empty row, replace it
-  const hasMeaningful = payload.items.some(r=>Object.values(r).some(v=>String(v||'').trim()!==''));
-  if(!hasMeaningful) payload.items = rows;
-  else payload.items = payload.items.concat(rows);
-  renderRows(); setStatus(`????????? ?????: ${rows.length}. ??????? ?????????????.`);
-});
-
-document.getElementById('file-import').addEventListener('change', async (e)=>{
-  const f=e.target.files[0]; if(!f) return;
-  setStatus('?????? ?????...');
-  try {
-    const fd = new FormData(); fd.append('file', f);
-    const r = await fetch(IMPORT_URL, {method:'POST', headers:{'X-CSRFToken':CSRF}, body: fd});
-    const data = await r.json();
-    if(!data.success){ setStatus(data.error || '?????? ???????'); e.target.value=''; return; }
-    const mapped = (data.items||[]).map(x=>Object.assign(defaultRow(), x));
-    if(!mapped.length){ setStatus('???? ?????? ??? ?? ?????????'); e.target.value=''; return; }
-    const hasMeaningful = payload.items.some(rw=>Object.values(rw).some(v=>String(v||'').trim()!==''));
-    payload.items = hasMeaningful ? payload.items.concat(mapped) : mapped;
-    renderRows(); setStatus(`????????????? ?????: ${mapped.length}. ??????? ?????????????.`);
-  } catch(err) {
-    console.error(err); setStatus('?????? ??????? ?????');
-  }
-  e.target.value='';
-});
-
+function rowHtml(r,i,res){res=res||{}; const dutyCellWarn=!!res.requires_extra_unit; const vatReduced=(res.vat_rate!==undefined&&res.vat_rate!==''&&num(res.vat_rate)<20); const brandDanger=!!res.brand_trois; const chz=!!res.requires_chz; const permitTitle=(res.permit_doc||r.permit_doc||r.permit_note||'??? ?????? ?? ?????????????? ??????????').replace(/"/g,'&quot;'); const tnvedReason=[res.tnved_description||r.tnved_description||'',res.duty_rate_text||r.duty_rate_text||'',res.duty_note||''].filter(Boolean).join('\n');
+return `<tr data-i="${i}"><td class="row-idx">${i+1}</td>
+<td><input data-k="product" value="${esc(r.product)}"></td>
+<td><input data-k="qty" class="num" value="${esc(r.qty)}"></td>
+<td><input data-k="unit" value="${esc(r.unit||'??')}"></td>
+<td><input data-k="price" class="num" value="${esc(r.price)}"></td>
+<td><input data-k="value" class="num" value="${esc(r.value)}" placeholder="????"></td>
+<td><input data-k="origin_country" value="${esc(r.origin_country)}"></td>
+<td><input data-k="brand" value="${esc(r.brand)}"></td>
+<td><input data-k="net_weight" class="num" value="${esc(r.net_weight)}"></td>
+<td><input data-k="gross_weight" class="num" value="${esc(r.gross_weight)}"></td>
+<td title="${esc(tnvedReason)}" class="${dutyCellWarn?'cell-warn':''}"><input data-k="tnved_code" value="${esc(r.tnved_code)}" placeholder="??????? ???? ? ??????" ondblclick="openTnvedModal(${i})"></td>
+<td class="${dutyCellWarn?'cell-warn':''}" title="${esc(res.duty_note||'')}"><input data-k="duty_rate" class="num" value="${esc(r.duty_rate)}" placeholder="????"></td>
+<td class="${vatReduced?'cell-warn':''}" title="${vatReduced?'????????? ????????? ?????? ???':''}"><input data-k="vat_rate" class="num" value="${esc(r.vat_rate)}" placeholder="20"></td>
+<td title="${permitTitle}"><input data-k="permit_doc" value="${esc(r.permit_doc)}" placeholder="??/??/???/?????/?????/????"></td>
+<td class="${brandDanger?'cell-danger':''}">${brandDanger?'<span class="pill pill-danger">?????</span> ':''}<input data-k="brand_note" value="${esc(r.brand_note||'')}" placeholder="${brandDanger?'????? ? ?????':'??? ???????'}" style="width:${brandDanger?'70%':'100%'}"></td>
+<td class="${chz?'cell-pink':''}">${chz?'<span class="pill pill-pink">??</span>':''}</td>
+<td class="num" style="padding:7px 6px;background:#fafafa;">${esc(res.duty_rub||'0.00')}</td>
+<td style="text-align:center;"><button type="button" class="btn" style="padding:4px 8px;" onclick="removeRow(${i})">?</button></td></tr>`;}
+function renderRows(){const body=document.getElementById('items-body'); const resItems=(lastResult&&Array.isArray(lastResult.items))?lastResult.items:[]; body.innerHTML=payload.items.map((r,i)=>rowHtml(r,i,resItems[i]||{})).join(''); body.querySelectorAll('input,select').forEach(el=>{el.addEventListener('change', onCellChange);});}
+function onCellChange(e){const tr=e.target.closest('tr'); if(!tr) return; const i=+tr.dataset.i; const k=e.target.dataset.k; if(!k) return; payload.items[i][k]=e.target.value; if(k==='qty'||k==='price'){const r=payload.items[i]; const q=num(r.qty), p=num(r.price); if(q>0&&p>0){r.value=(q*p).toFixed(2); const v=tr.querySelector('[data-k=\"value\"]'); if(v) v.value=r.value;}} setStatus('????????, ?? ?????????');}
+function removeRow(i){payload.items.splice(i,1); if(!payload.items.length) payload.items.push(defaultRow()); renderRows(); setStatus('????????, ?? ?????????');}
+function addRow(n=1){for(let i=0;i<n;i++) payload.items.push(defaultRow()); renderRows();}
+function setStatus(msg){document.getElementById('status').textContent=msg;}
+async function fetchRate(){collectHeader(); if(!payload.currency||payload.currency==='RUB'){document.getElementById('currency_rate').value='1'; return;} const url=CURRENCY_RATE_URL+'?code='+encodeURIComponent(payload.currency)+'&date='+encodeURIComponent(payload.calc_date||''); try{const r=await fetch(url); const data=await r.json(); if(data.success){document.getElementById('currency_rate').value=data.rate; payload.currency_rate=data.rate; setStatus('???? ????????');} else {setStatus(data.error||'???? ?? ??????');}}catch(e){setStatus('?????? ????????? ?????');}}
+async function recalcAndSave(save){collectHeader(); setStatus(save?'??????????...':'??????...'); try{const r=await fetch(SAVE_URL,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':CSRF},body:JSON.stringify(payload)}); const data=await r.json(); if(!data.success){setStatus(data.error||'??????'); return;} lastResult=data.result||{}; payload.items=(lastResult.items||payload.items).map(x=>Object.assign(defaultRow(), {product:x.product||'',qty:x.qty||'',unit:x.unit||'',price:x.price||'',value:x.value||'',origin_country:x.origin_country||'',brand:x.brand||'',net_weight:x.net_weight||'',gross_weight:x.gross_weight||'',tnved_code:x.tnved_code||'',tnved_description:x.tnved_description||'',duty_rate:x.duty_rate||'',vat_rate:x.vat_rate||'',permit_doc:x.permit_doc||'',permit_note:x.permit_note||''})); renderRows(); renderResult(lastResult); setStatus(save?('????????? '+(data.saved_at||'')):'??????????? (?????????)');}catch(e){console.error(e); setStatus('?????? ????/???????');}}
+function renderResult(res){const t=(res&&res.totals)||{}; document.getElementById('t-customs').textContent=fmtRub(t.customs_value_rub||0); document.getElementById('t-fee').textContent=fmtRub(t.fee_rub||0); document.getElementById('t-duty').textContent=fmtRub(t.duty_rub||0); document.getElementById('t-vat').textContent=fmtRub(t.vat_rub||0); document.getElementById('t-other').textContent=fmtRub(t.other_rub||0); document.getElementById('t-total').textContent=fmtRub(t.total_rub||0); const warns=(res&&res.warnings)||[]; document.getElementById('warnings').textContent=warns.length?('??????????????: '+Array.from(new Set(warns.filter(Boolean))).join(' | ')):'';}
+function openTnvedModal(i){activeTnvedRow=i; document.getElementById('tnved-modal').style.display='flex'; const v=payload.items[i]?.tnved_code || payload.items[i]?.product || ''; const inp=document.getElementById('tnved-search'); inp.value=v; inp.focus(); if(v.trim()) searchTnved();}
+function closeTnvedModal(){document.getElementById('tnved-modal').style.display='none'; activeTnvedRow=null;}
+async function searchTnved(){const q=document.getElementById('tnved-search').value.trim(); const box=document.getElementById('tnved-results'); if(!q){box.innerHTML='<div class="small">??????? ??? ??? ????????.</div>'; return;} box.innerHTML='<div class="small">?????...</div>'; try{const r=await fetch(TNVED_SUGGEST_URL+'?q='+encodeURIComponent(q)); const data=await r.json(); const items=data.results||[]; if(!items.length){box.innerHTML='<div class="small">?????? ?? ???????. ????? ?????? ??? ??????? ? ???????.</div>'; return;} box.innerHTML=items.map(it=>`<div class="suggest-item" onclick='applyTnved(${JSON.stringify(it.code)}, ${JSON.stringify(it.description||"")}, ${JSON.stringify(it.duty_rate||"")}, ${JSON.stringify(it.vat_rate||"")}, ${JSON.stringify(it.permit_doc||"")}, ${JSON.stringify(it.duty_rate_text||"")})'><div><b>${esc(it.code)}</b> ? ${esc(it.description||'')}</div><div class="small">???????: ${esc(it.duty_rate_text || (it.duty_rate?it.duty_rate+'%':'?'))} ? ???: ${esc(it.vat_rate||'?')}% ${it.permit_doc? ' ? ?????????????? ????????: '+esc(it.permit_doc):''} ${it.requires_chz?' ? ??':''}</div></div>`).join('');}catch(e){box.innerHTML='<div class="small">?????? ??????.</div>';}}
+function applyTnved(code,desc,duty,vat,permit,dutyText){if(activeTnvedRow==null) return; const r=payload.items[activeTnvedRow]; r.tnved_code=code; r.tnved_description=desc; if(duty!=='' && r.duty_rate==='') r.duty_rate=duty; if(vat!=='' && r.vat_rate==='') r.vat_rate=vat; if(permit && !r.permit_doc) r.permit_doc=permit; r.duty_rate_text=dutyText||''; closeTnvedModal(); renderRows(); setStatus('??? ?? ??? ??????, ????????????');}
+function parseClipboard(text){const rows=[]; let row=[]; let cur=''; let inQ=false; for(let i=0;i<text.length;i++){const ch=text[i], next=text[i+1]; if(inQ){ if(ch=='"' && next=='"'){cur+='"'; i++;} else if(ch=='"'){inQ=false;} else cur+=ch; } else { if(ch=='"') inQ=true; else if(ch=='\t'){row.push(cur); cur='';} else if(ch=='\n'){row.push(cur); rows.push(row); row=[]; cur='';} else if(ch=='\r'){} else cur+=ch; }} if(cur.length || row.length){ row.push(cur); rows.push(row);} return rows.filter(r=>r.some(c=>String(c).trim()!==''));}
+function mapPastedRows(rows){return rows.map(cols=>{const c=cols.map(x=>String(x??'').trim()); const joined=c.join(' ').toLowerCase(); if(joined.includes('?????') && (joined.includes('??')||joined.includes('???')||joined.includes('????'))) return null; const r=defaultRow(); [r.product,r.qty,r.unit,r.price,r.value,r.origin_country,r.brand,r.net_weight,r.gross_weight,r.tnved_code,r.duty_rate,r.vat_rate,r.permit_doc]=[c[0]||'',c[1]||'',c[2]||'??',c[3]||'',c[4]||'',c[5]||'',c[6]||'',c[7]||'',c[8]||'',c[9]||'',c[10]||'',c[11]||'',c[12]||'']; if(!r.unit) r.unit='??'; return r;}).filter(Boolean);}
+document.addEventListener('paste',(e)=>{const tag=(e.target.tagName||'').toLowerCase(); const text=(e.clipboardData||window.clipboardData).getData('text'); if(!text||(!text.includes('\t')&&!text.includes('\n'))) return; if(tag==='textarea') return; e.preventDefault(); const rows=mapPastedRows(parseClipboard(text)); if(!rows.length) return; const hasMeaningful=payload.items.some(r=>Object.values(r).some(v=>String(v||'').trim()!=='')); payload.items = hasMeaningful ? payload.items.concat(rows) : rows; renderRows(); setStatus(`????????? ?????: ${rows.length}. ??????? ?????????????.`);});
+document.getElementById('file-import').addEventListener('change', async (e)=>{const f=e.target.files[0]; if(!f) return; setStatus('?????? ?????...'); try { const fd=new FormData(); fd.append('file', f); const r=await fetch(IMPORT_URL,{method:'POST',headers:{'X-CSRFToken':CSRF},body:fd}); const data=await r.json(); if(!data.success){setStatus(data.error||'?????? ???????'); e.target.value=''; return;} const mapped=(data.items||[]).map(x=>Object.assign(defaultRow(), x)); if(!mapped.length){setStatus('???? ?????? ??? ?? ?????????'); e.target.value=''; return;} const hasMeaningful=payload.items.some(rw=>Object.values(rw).some(v=>String(v||'').trim()!=='')); payload.items = hasMeaningful ? payload.items.concat(mapped) : mapped; renderRows(); setStatus(`????????????? ?????: ${mapped.length}. ??????? ?????????????.`);} catch(err){console.error(err); setStatus('?????? ??????? ?????');} e.target.value='';});
 document.getElementById('btn-add-row').addEventListener('click', ()=>{ addRow(1); setStatus('????????? ??????'); });
 document.getElementById('btn-recalc').addEventListener('click', ()=>recalcAndSave(false));
 document.getElementById('btn-save').addEventListener('click', ()=>recalcAndSave(true));
@@ -300,14 +165,10 @@ document.getElementById('direction').addEventListener('change', ()=>{ collectHea
 document.getElementById('currency').addEventListener('change', ()=>{ document.getElementById('delivery_currency').value=document.getElementById('currency').value; document.getElementById('insurance_currency').value=document.getElementById('currency').value; fetchRate(); });
 document.getElementById('calc_date').addEventListener('change', fetchRate);
 ['is_paid','insurance_paid'].forEach(id=>document.getElementById(id).addEventListener('change', toggleConditionals));
-['delivery_to_border','delivery_after_border'].forEach(id=>document.getElementById(id).addEventListener('input', ()=>{
-  const a=num(document.getElementById('delivery_to_border').value); const b=num(document.getElementById('delivery_after_border').value);
-  if(a||b) document.getElementById('delivery_total').value=(a+b).toFixed(2);
-}));
+['delivery_to_border','delivery_after_border'].forEach(id=>document.getElementById(id).addEventListener('input', ()=>{ const a=num(document.getElementById('delivery_to_border').value); const b=num(document.getElementById('delivery_after_border').value); if(a||b) document.getElementById('delivery_total').value=(a+b).toFixed(2); }));
 document.getElementById('tnved-modal').addEventListener('click', (e)=>{ if(e.target.id==='tnved-modal') closeTnvedModal(); });
-
-ensurePayload(); loadHeader();
-if(!payload.currency_rate) fetchRate();
+function loadHeader(){ ensurePayload(); document.getElementById('direction').value=payload.direction||'import'; document.getElementById('incoterms').value=payload.incoterms||''; document.getElementById('currency').value=payload.currency||'USD'; document.getElementById('currency_rate').value=payload.currency_rate||''; document.getElementById('calc_date').value=payload.calc_date||''; document.getElementById('delivery_total').value=payload.delivery_total||''; document.getElementById('delivery_to_border').value=payload.delivery_to_border||''; document.getElementById('delivery_after_border').value=payload.delivery_after_border||''; document.getElementById('delivery_currency').value=payload.delivery_currency||payload.currency||'USD'; document.getElementById('is_paid').value=payload.is_paid?'yes':'no'; document.getElementById('paid_currency').value=payload.paid_currency||'RUB'; document.getElementById('insurance_paid').value=payload.insurance_paid?'yes':'no'; document.getElementById('insurance_amount').value=payload.insurance_amount||''; document.getElementById('insurance_currency').value=payload.insurance_currency||payload.currency||'USD'; document.getElementById('other_payments_total').value=payload.other_payments_total||''; toggleConditionals(); renderRows(); renderResult(lastResult||{}); }
+ensurePayload(); loadHeader(); if(!payload.currency_rate) fetchRate();
 </script>
 </body>
 </html>
