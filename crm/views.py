@@ -1007,7 +1007,7 @@ def deal_detail(request, deal_id):
     from .models import DealPaymentCalculation
     calc_direction = current_op if current_op in ('import', 'export') else 'import'
     payment_calc = DealPaymentCalculation.objects.filter(deal=deal, direction=calc_direction).first()
-    payment_calc_totals = payment_calc.totals if payment_calc else None
+    payment_calc_totals = (payment_calc.result or {}).get('totals') if payment_calc else None
     required_docs = list(
         deal.checklist.filter(operation_type=calc_direction, is_required=True)
         .order_by('order', 'id')
@@ -6789,7 +6789,7 @@ def deal_payment_calculator(request, deal_id):
     payload.setdefault('items', [])
     if not payload['items']:
         payload['items'] = [{
-            'product': '', 'qty': '', 'unit': '??', 'price': '', 'value': '',
+            'product': '', 'qty': '', 'unit': 'шт', 'price': '', 'value': '',
             'origin_country': '', 'brand': '', 'net_weight': '', 'gross_weight': '',
             'tnved_code': '', 'tnved_description': '', 'duty_rate': '', 'vat_rate': '',
             'permit_doc': '', 'permit_note': '', 'extra_unit': ''
@@ -6951,7 +6951,7 @@ def deal_payment_calculator_import(request, deal_id):
     for c in rows:
         c = list(c) + [''] * 20
         mapped.append({
-            'product': c[0], 'qty': c[1], 'unit': c[2] or '??', 'price': c[3], 'value': c[4],
+            'product': c[0], 'qty': c[1], 'unit': c[2] or 'шт', 'price': c[3], 'value': c[4],
             'origin_country': c[5], 'brand': c[6], 'net_weight': c[7], 'gross_weight': c[8],
             'tnved_code': c[9], 'duty_rate': c[10], 'vat_rate': c[11], 'permit_doc': c[12],
         })
