@@ -59,7 +59,7 @@ class DeclarationDocumentForm(forms.ModelForm):
             'doc_code': forms.TextInput(attrs={'class': 'form-input'}),
             'name': forms.TextInput(attrs={'class': 'form-input'}),
             'number': forms.TextInput(attrs={'class': 'form-input'}),
-            'date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'),
             'file': forms.FileInput(attrs={'class': 'form-input'}),
         }
 

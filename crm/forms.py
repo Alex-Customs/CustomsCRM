@@ -38,7 +38,7 @@ class TaskForm(forms.ModelForm):
                   'result', 'file', 'image', 'recurrence']
         widgets = {
             'description': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Что нужно сделать?'}),
-            'due_date': forms.DateTimeInput(attrs={'class': 'form-input', 'type': 'datetime-local'}),
+            'due_date': forms.DateTimeInput(attrs={'class': 'form-input', 'type': 'datetime-local'}, format='%Y-%m-%dT%H:%M'),
             'task_type': forms.Select(attrs={'class': 'form-input'}),
         }
 
@@ -63,7 +63,7 @@ class TaskEditForm(forms.ModelForm):
                   'result', 'file', 'image', 'recurrence']
         widgets = {
             'description': forms.TextInput(attrs={'class': 'form-input'}),
-            'due_date': forms.DateTimeInput(attrs={'class': 'form-input', 'type': 'datetime-local'}),
+            'due_date': forms.DateTimeInput(attrs={'class': 'form-input', 'type': 'datetime-local'}, format='%Y-%m-%dT%H:%M'),
             'task_type': forms.Select(attrs={'class': 'form-input'}),
             'assigned_to': forms.Select(attrs={'class': 'form-input'}),
             'deal': forms.Select(attrs={'class': 'form-input'}),
@@ -103,8 +103,8 @@ class ProjectForm(forms.ModelForm):
             'goal': forms.Textarea(attrs={'class': 'form-input', 'rows': 2}),
             'color': forms.TextInput(attrs={'class': 'form-input', 'type': 'color', 'style': 'width: 80px; height: 40px; padding: 4px;'}),
             'status': forms.Select(attrs={'class': 'form-input'}),
-            'start_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
-            'end_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'start_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'),
+            'end_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'),
         }
 
     def save(self, commit=True):
@@ -165,8 +165,8 @@ class DealForm(forms.ModelForm):
             'amount': forms.NumberInput(attrs={'class': 'form-input', 'placeholder': '0.00', 'step': '0.01'}),
             'responsible': forms.Select(attrs={'class': 'form-input'}),
             'broker': forms.Select(attrs={'class': 'form-input'}),
-            'start_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
-            'end_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'start_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'),
+            'end_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'),
         }
 
     def __init__(self, *args, **kwargs):
@@ -204,14 +204,16 @@ class DealEditForm(forms.ModelForm):
             'responsible': forms.Select(attrs={'class': 'form-input'}),
             'stage_ref': forms.Select(attrs={'class': 'form-input'}),
             'dt_number': forms.TextInput(attrs={'class': 'form-input', 'placeholder': '10702000/250125/0001234'}),
-            'start_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
-            'end_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'start_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'),
+            'end_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'),
             'result_code': forms.Select(attrs={'class': 'form-input'}),
             'security_amount': forms.NumberInput(attrs={'class': 'form-input', 'step': '0.01'}),
-            'security_deadline': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'security_deadline': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'),
             'payment_type': forms.Select(attrs={'class': 'form-input'}),
             'is_paid': forms.CheckboxInput(attrs={'style': 'width: 20px; height: 20px;'}),
-            'payment_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'payment_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'),
+            'contract_number': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Номер договора'}),
+            'contract_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'),
             'notes': forms.Textarea(attrs={
                 'rows': 5,
                 'class': 'form-input',
@@ -339,7 +341,7 @@ class BrokerContractForm(forms.ModelForm):
             'broker': forms.Select(attrs={'class': 'form-input'}),
             'company': forms.Select(attrs={'class': 'form-input'}),
             'contract_number': forms.TextInput(attrs={'class': 'form-input', 'placeholder': '15/2026'}),
-            'contract_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'contract_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'),
             'deal': forms.Select(attrs={'class': 'form-input'}),
             'comment': forms.Textarea(attrs={'class': 'form-input', 'rows': 2}),
             'file': forms.FileInput(attrs={'class': 'form-input'}),
@@ -455,7 +457,7 @@ class ClosingDocumentForm(forms.ModelForm):
             'deal': forms.Select(attrs={'class': 'form-input'}),
             'doc_type': forms.Select(attrs={'class': 'form-input'}),
             'doc_number': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'А-123'}),
-            'doc_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'doc_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'),
             'amount': forms.NumberInput(attrs={'class': 'form-input', 'step': '0.01'}),
             'file': forms.FileInput(attrs={'class': 'form-input'}),
             'comment': forms.Textarea(attrs={'class': 'form-input', 'rows': 2}),
@@ -499,7 +501,7 @@ class EmployeePositionForm(forms.ModelForm):
         fields = ['user', 'position', 'hired_date']
         widgets = {
             'position': forms.Select(attrs={'class': 'form-input'}),
-            'hired_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'hired_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'),
         }
 
     def __init__(self, *args, **kwargs):

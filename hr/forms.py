@@ -32,7 +32,7 @@ class EmployeePositionForm(forms.ModelForm):
         widgets = {
             'user': forms.Select(attrs={'class': 'form-input'}),
             'position': forms.Select(attrs={'class': 'form-input'}),
-            'hired_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'hired_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'),
         }
 
 
@@ -45,5 +45,5 @@ class PenaltyForm(forms.ModelForm):
             'deal': forms.Select(attrs={'class': 'form-input'}),
             'amount': forms.NumberInput(attrs={'class': 'form-input', 'step': '0.01'}),
             'reason': forms.Textarea(attrs={'class': 'form-input', 'rows': 2}),
-            'date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'),
         }

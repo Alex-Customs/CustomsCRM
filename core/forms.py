@@ -18,12 +18,12 @@ class UserProfileForm(forms.ModelForm):
             'avatar': forms.FileInput(attrs={'class': 'form-input'}),
             'bg_image': forms.FileInput(attrs={'class': 'form-input'}),
             'phone': forms.TextInput(attrs={'class': 'form-input', 'placeholder': '+7 900 000-00-00'}),
-            'birth_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'birth_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'),
             'education_institution': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'МГУ им. Ломоносова'}),
             'education_faculty': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Экономический'}),
             'education_year': forms.NumberInput(attrs={'class': 'form-input', 'placeholder': '2015'}),
             'personnel_number': forms.TextInput(attrs={'class': 'form-input', 'placeholder': '001'}),
-            'hire_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'hire_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'),
             'theme': forms.Select(attrs={'class': 'form-input'}),
             'accent_color': forms.TextInput(attrs={'class': 'form-input', 'type': 'color'}),
             'bg_opacity': forms.NumberInput(attrs={'class': 'form-input', 'type': 'range', 'min': '0', 'max': '1', 'step': '0.05'}),
@@ -110,5 +110,5 @@ class ChildForm(forms.ModelForm):
         fields = ['name', 'birth_date']
         widgets = {
             'name': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Имя ребенка'}),
-            'birth_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
+            'birth_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'),
         }

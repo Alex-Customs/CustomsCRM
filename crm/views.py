@@ -594,6 +594,11 @@ def global_settings(request):
 @login_required
 def dashboard(request):
     from datetime import datetime, timedelta
+    try:
+        from .services_birthdays import ensure_birthday_tasks
+        ensure_birthday_tasks(days_ahead=7)
+    except Exception:
+        pass
     
     # Получаем параметры дат
     period = request.GET.get('period', 'month')
